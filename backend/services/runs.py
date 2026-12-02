@@ -48,6 +48,11 @@ PULL = "pull"
 TRANSCRIPTION_RERUN = "transcription_rerun"
 TRANSLATION_RERUN = "translation_rerun"
 KOBO_RESEND = "kobo_resend"
+# Reading Kobo's version history of a survey's transcripts and translations
+# (services/kobo_history.py): no items of its own, done when its task says so.
+KOBO_HISTORY = "kobo_history"
+# An import that has not finished in this long has lost its worker.
+STALLED_HISTORY_IMPORT = timedelta(hours=6)
 
 # Time left is estimated from what finished in this window, once this many
 # items are done -- earlier guesses swing too much to be worth showing.
@@ -621,6 +626,7 @@ def run_summary(db: Session, run: Run, survey: SurveyConfig | None = None) -> di
         "survey_id": str(run.survey_id),
         "survey_name": survey.survey_name if survey else None,
         "kind": run.kind,
+        "history": history_progress(run),
         "status": run.status,
         "stage": run.stage,
         "started_by": {
@@ -635,6 +641,21 @@ def run_summary(db: Session, run: Run, survey: SurveyConfig | None = None) -> di
         "pull": pull,
         **counts,
         "problems": run_problems(db, run, survey, counts),
+    }
+
+
+def history_progress(run: Run) -> dict[str, Any] | None:
+    """A Kobo history import's progress: submissions read, versions added."""
+    if run.kind != KOBO_HISTORY:
+        return None
+    stats = run.stats or {}
+    return {
+        "total": stats.get("history_total") or 0,
+        "checked": stats.get("history_checked") or 0,
+        "versions": stats.get("history_versions") or 0,
+        "out_of_date": stats.get("history_out_of_date") or 0,
+        "failed": stats.get("history_failed") or 0,
+        "done": bool(stats.get("history_done")),
     }
 
 
@@ -672,13 +693,31 @@ def _finished_text(summary: dict[str, Any]) -> tuple[str, str]:
         sentence = ", ".join(work)
         # Not str.capitalize(): it would lower-case "Kobo" and "AI".
         parts.append(sentence[0].upper() + sentence[1:] + ".")
+    history = summary.get("history")
+    if history:
+        parts.append(
+            f"{_plural(history['checked'], 'submission')} read from Kobo, "
+            f"{_plural(history['versions'], 'earlier version')} added."
+        )
+        if history["out_of_date"]:
+            parts.append(
+                f"{_plural(history['out_of_date'], 'translation')} made from an earlier "
+                "transcript: translate them again from the Translation settings."
+            )
+        if history["failed"]:
+            parts.append(f"{_plural(history['failed'], 'submission')} could not be read.")
     if summary.get("status") == "stopped":
-        parts.append("Stopped before the end; the rest is picked up by the next pull.")
+        parts.append(
+            "Stopped before the end."
+            if history
+            else "Stopped before the end; the rest is picked up by the next pull."
+        )
     title = {
         PULL: f"{name}: pull finished",
         TRANSCRIPTION_RERUN: f"{name}: transcription finished",
         TRANSLATION_RERUN: f"{name}: translation finished",
         KOBO_RESEND: f"{name}: transcripts sent to Kobo",
+        KOBO_HISTORY: f"{name}: history imported from Kobo",
     }.get(str(summary.get("kind") or ""), f"{name}: finished")
     return title, " ".join(parts) or "Nothing new."
 
@@ -696,7 +735,9 @@ def finish_if_done(db: Session, run_id: UUID | str | None) -> bool:
     if run is None or run.status != "background":
         db.commit()
         return False
-    if has_open_items(db, run.run_id):
+    if has_open_items(db, run.run_id) or (
+        run.kind == KOBO_HISTORY and not (run.stats or {}).get("history_done")
+    ):
         db.commit()
         return False
     run.status = "stopped" if (run.stats or {}).get("stop_requested") else "finished"
@@ -731,7 +772,11 @@ def fail_run(db: Session, run: Run, message: str) -> None:
         db,
         [run.started_by_user_id],
         kind=RUN_FAILED,
-        title=f"Couldn't pull {name} from Kobo",
+        title=(
+            f"Couldn't import {survey.survey_name if survey else 'the survey'}'s history from Kobo"
+            if run.kind == KOBO_HISTORY
+            else f"Couldn't pull {name} from Kobo"
+        ),
         body=message,
         severity="warning",
         survey_id=run.survey_id,
@@ -912,6 +957,20 @@ def sweep_runs(db: Session, now: datetime | None = None) -> dict[str, int]:
             else "The pull never started: the background worker is not running.",
         )
         swept["failed"] += 1
+
+    lost = (
+        db.query(Run)
+        .filter(
+            Run.kind == KOBO_HISTORY,
+            Run.status == "background",
+            Run.started_at < now - STALLED_HISTORY_IMPORT,
+        )
+        .all()
+    )
+    for run in lost:
+        fail_run(db, run, "The import stopped without finishing. Start it again to read the rest.")
+        swept["failed"] += 1
+    db.commit()
 
     background = [run_id for (run_id,) in db.query(Run.run_id).filter(Run.status == "background")]
     for run_id in background:

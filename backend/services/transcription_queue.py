@@ -39,6 +39,7 @@ from services.ai_allowance import Account
 from services.ai_errors import AUTH, NOT_CONFIGURED, PROVIDER_QUOTA
 from services.ai_usage import TRANSCRIPTION
 from services.email_confirmation import unconfirmed_owner_error
+from services.text_versions import record_removed_transcript, record_transcript
 from services.transcription_allowance import seconds_remaining
 from services.transcription_keys import client_for, resolve_transcription_key
 from services.transcription_languages import normalize_language
@@ -171,6 +172,7 @@ class TranscriptionQueuer:
         if found is None:
             if row is not None and row.source == SOURCE_KOBO:
                 # Removed in Kobo: transcribed here again, if the survey does.
+                record_removed_transcript(self.db, row)
                 self.db.delete(row)
                 del existing[question.path]
                 return True
@@ -222,6 +224,7 @@ class TranscriptionQueuer:
         row.kobo_status = "edited_in_kobo" if corrected else "sent"
         row.kobo_language = found.language_code
         row.kobo_last_error = None
+        record_transcript(self.db, row)
         self.stats["transcripts_from_kobo"] += 1
         return True
 

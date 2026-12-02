@@ -13,9 +13,11 @@ import SubmissionDetail from './SubmissionDetail';
 import QueueHeader from './review/QueueHeader';
 import ReviewToast from './review/ReviewToast';
 import { Decision } from './review/ReviewCard';
+import ColumnResizer from './ui/ColumnResizer';
 import ConfirmDialog from './ui/ConfirmDialog';
 import { Spinner } from './Spinner';
 import PageHeader from './ui/PageHeader';
+import { columnStyle, columnWidthClass, useColumnWidth } from '../hooks/useColumnWidth';
 
 // The list loads this many at a time, more as the reviewer gets near its end.
 const PAGE = 50;
@@ -92,6 +94,8 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
   const [approveError, setApproveError] = useState<string | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
+  const queueRef = useRef<HTMLElement>(null);
+  const queueWidth = useColumnWidth();
   const { runs } = useActivity();
   // Progress and outcome are in the activity indicator in the top bar; the
   // list below is re-read as the run moves on.
@@ -640,8 +644,10 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
 
       <div className="flex min-h-0 flex-1">
         <section
+          ref={queueRef}
           aria-label="Queue"
-          className={`${selected ? 'hidden md:flex' : 'flex'} ${focused ? 'md:hidden' : ''} min-h-0 w-full flex-shrink-0 flex-col border-r border-gray-200 bg-white md:w-[22rem] lg:w-[24rem] dark:border-gray-800 dark:bg-gray-950`}
+          style={columnStyle(queueWidth.width)}
+          className={`${selected ? 'hidden md:flex' : 'flex'} ${focused ? 'md:hidden' : ''} min-h-0 w-full flex-shrink-0 flex-col border-r border-gray-200 bg-white ${columnWidthClass(queueWidth.width)} dark:border-gray-800 dark:bg-gray-950`}
         >
           <QueueHeader
             filters={filters}
@@ -666,6 +672,17 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
             />
           </div>
         </section>
+        {!focused && (
+          <ColumnResizer
+            className="hidden md:block"
+            label="Resize the queue"
+            columnRef={queueRef}
+            width={queueWidth.width}
+            onResize={queueWidth.setWidth}
+            onSave={queueWidth.save}
+            onReset={queueWidth.reset}
+          />
+        )}
         <div className={`${selected ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col`}>
           <SubmissionDetail
             submission={selected}

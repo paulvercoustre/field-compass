@@ -29,6 +29,7 @@ from etl.audio import (
 )
 from etl.kobo_fetcher import KoboFetcher, KoboFetchError
 from forms.schema import load_form_schema
+from services import text_versions
 from services.ai_allowance import Account, month_start
 from services.auth import CurrentUser, get_user_kobo_token
 from services.database import DbSession
@@ -473,12 +474,21 @@ def get_submission_transcripts(
         )
     }
     data = submission.submission_data or {}
+    history = text_versions.versions(
+        db, survey.survey_id, submission._id, kind=text_versions.TRANSCRIPT
+    )
+    users = text_versions.users_of(db, history)
     answers = []
     for question in audio_questions(survey.config_data):
         filename = answer_filename(data, question)
         row = rows.get(question.path)
         if filename is None and row is None:
             continue
+        versions = [
+            text_versions.version_view(version, users)
+            for version in reversed(history)
+            if version.question_path == question.path
+        ]
         attachment = find_attachment(data, question, filename) if filename else None
         answers.append(
             {
@@ -487,6 +497,8 @@ def get_submission_transcripts(
                 "filename": filename,
                 "has_recording": bool(attachment and attachment.url and not attachment.deleted),
                 "transcribed": question.path in settings.questions and settings.enabled,
+                # Every text its transcript has had, newest first.
+                "versions": versions,
                 "transcript": None
                 if row is None
                 else {

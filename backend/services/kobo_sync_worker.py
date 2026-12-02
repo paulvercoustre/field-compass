@@ -48,6 +48,7 @@ from services.kobo_supplement import (
     send_translation,
 )
 from services.runs import finish_if_done, notify_pause
+from services.text_versions import TRANSCRIPT, TRANSLATION, attach_kobo_version, of_earlier_text
 from services.transcription_languages import kobo_language_code
 
 logger = logging.getLogger(__name__)
@@ -247,6 +248,15 @@ def run_kobo_send_job(payload: dict[str, Any], final_attempt: bool = True) -> di
         row.kobo_version_uuid = version
         row.kobo_language = language
         row.kobo_sent_at = datetime.utcnow()
+        attach_kobo_version(
+            db,
+            row.survey_id,
+            row.submission_id,
+            row.question_path,
+            TRANSCRIPT,
+            row.text,
+            version,
+        )
         result = done("sent")
         _send_its_translation(db, row, run_id)
         return result
@@ -345,13 +355,24 @@ def run_translation_kobo_send_job(
                 if row.kobo_version_uuid or error.category != NOT_FOUND:
                     raise
                 current = None
-            if row.kobo_version_uuid:
+            shown = (current.get("_data") or {}).get("value") if current else None
+            if shown and of_earlier_text(
+                db,
+                row.survey_id,
+                row.submission_id,
+                row.question_path,
+                row.language,
+                shown,
+                row.input_hash or "",
+            ):
+                pass  # Kobo shows one made from an earlier transcript: ours replaces it.
+            elif row.kobo_version_uuid:
                 if current is None or str(current.get("_uuid")) != row.kobo_version_uuid:
                     # Someone corrected (or removed) it in Kobo: theirs stands.
                     return done("edited_in_kobo")
-                if (current.get("_data") or {}).get("value") == row.text:
+                if shown == row.text:
                     return done("sent")
-            elif current is not None and (current.get("_data") or {}).get("value"):
+            elif shown:
                 # Kobo has a translation into this language of its own: it stands.
                 return done("edited_in_kobo")
             ensure_translation_feature(fetcher, asset_uid, row.question_path, language)
@@ -370,6 +391,16 @@ def run_translation_kobo_send_job(
         row.kobo_version_uuid = version
         row.kobo_language = language
         row.kobo_sent_at = datetime.utcnow()
+        attach_kobo_version(
+            db,
+            row.survey_id,
+            row.submission_id,
+            row.question_path,
+            TRANSLATION,
+            row.text,
+            version,
+            language=row.language,
+        )
         return done("sent")
     finally:
         db.close()
