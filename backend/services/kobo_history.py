@@ -51,8 +51,7 @@ from services.kobo_supplement import (
     KoboSupplementError,
     read_supplement,
 )
-from services.notifications import RUN_FAILED, notify
-from services.runs import KOBO_HISTORY, finish_if_done, stop_requested
+from services.runs import KOBO_HISTORY, fail_run, finish_if_done, stop_requested
 from services.text_versions import KOBO, TRANSCRIPT, TRANSLATION, known_input_hash, versions
 from services.transcription_languages import normalize_language
 
@@ -358,23 +357,7 @@ def _end(db: Session, run_id: UUID, error: str | None = None) -> None:
     if error:
         run = db.query(Run).filter(Run.run_id == run_id).first()
         if run is not None and run.status == "background":
-            run.status = "failed"
-            run.stage = "done"
-            run.error = error
-            run.finished_at = datetime.utcnow()
-            survey = db.get(SurveyConfig, run.survey_id)
-            notify(
-                db,
-                [run.started_by_user_id],
-                kind=RUN_FAILED,
-                title=f"Couldn't import {survey.survey_name if survey else 'the survey'}'s history from Kobo",
-                body=error,
-                severity="warning",
-                survey_id=run.survey_id,
-                run_id=run.run_id,
-                link={"view": "dashboard", "survey_id": str(run.survey_id)},
-            )
-            db.commit()
+            fail_run(db, run, error)
         return
     finish_if_done(db, run_id)
 

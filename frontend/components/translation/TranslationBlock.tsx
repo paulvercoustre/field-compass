@@ -29,6 +29,8 @@ const describeTranslation = (translation: Translation): { tone: Tone; text: stri
       };
     case 'skipped':
       return null;
+    case 'removed':
+      return { tone: 'muted', text: `No ${language} translation now` };
     case 'not_run_allowance':
       return {
         tone: 'warn',
@@ -62,7 +64,7 @@ interface TranslationBlockProps {
 export const TranslationBlock: React.FC<TranslationBlockProps> = ({ translation, sendToKobo = false }) => {
   if (!translation) return null;
   const state = describeTranslation(translation);
-  if (!state) return null;
+  if (!state) return <VersionHistory versions={translation.versions} kind="translation" />;
   // Kobo keeps translations of transcripts only; Kobo's own is already there.
   const kobo =
     sendToKobo && translation.source === 'transcript' && translation.origin === 'ai' && translation.status === 'success'

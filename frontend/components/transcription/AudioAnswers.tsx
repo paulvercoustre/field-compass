@@ -246,7 +246,8 @@ export const RecordingDetails: React.FC<
   const findings = issues.filter((issue) => issue.field === answer.question_path && issue.check.startsWith('audio_'));
   const showText = transcript?.status === 'success';
   const earlier = transcript?.status !== 'success' && transcript?.text;
-  const shownTranslation = showText ? translation : null;
+  // A removed translation shows its history even when its transcript is gone too.
+  const shownTranslation = showText || translation?.status === 'removed' ? translation : null;
   const history = (answer.versions?.length ?? 0) > 1;
   if (!showText && !earlier && findings.length === 0 && !kobo && !shownTranslation && !history) return null;
   return (

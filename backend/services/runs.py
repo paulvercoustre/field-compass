@@ -772,7 +772,11 @@ def fail_run(db: Session, run: Run, message: str) -> None:
         db,
         [run.started_by_user_id],
         kind=RUN_FAILED,
-        title=f"Couldn't pull {name} from Kobo",
+        title=(
+            f"Couldn't import {survey.survey_name if survey else 'the survey'}'s history from Kobo"
+            if run.kind == KOBO_HISTORY
+            else f"Couldn't pull {name} from Kobo"
+        ),
         body=message,
         severity="warning",
         survey_id=run.survey_id,
@@ -964,10 +968,7 @@ def sweep_runs(db: Session, now: datetime | None = None) -> dict[str, int]:
         .all()
     )
     for run in lost:
-        run.status = "failed"
-        run.stage = "done"
-        run.error = "The import stopped without finishing. Start it again to read the rest."
-        run.finished_at = now
+        fail_run(db, run, "The import stopped without finishing. Start it again to read the rest.")
         swept["failed"] += 1
     db.commit()
 

@@ -108,4 +108,43 @@ describe('TranslationBlock', () => {
     );
     expect(view.getByRole('button', { name: /Translation history · 2 versions/ })).toBeTruthy();
   });
+
+  it('shows the history of a translation that is no longer there', () => {
+    const view = render(
+      <TranslationBlock
+        translation={translation({
+          status: 'removed',
+          origin: 'kobo',
+          text: null,
+          versions: [
+            version({ version_id: 8, text: null, origin: 'kobo' }),
+            version({ version_id: 7, origin: 'kobo' }),
+          ],
+        })}
+      />
+    );
+    expect(view.container.textContent).toContain('No English translation now');
+    fireEvent.click(view.getByRole('button', { name: /Translation history · 2 versions/ }));
+    const items = view.getAllByRole('listitem').map((li) => li.textContent);
+    expect(items[0]).toContain('Removed in Kobo');
+    expect(items[1]).toContain('Il a plu');
+  });
+
+  it('keeps the history of an answer it no longer translates', () => {
+    const view = render(
+      <TranslationBlock
+        translation={translation({
+          status: 'skipped',
+          skip_reason: 'same_language',
+          text: null,
+          versions: [version({ version_id: 9, text: 'It rained hard' }), version({ version_id: 10 })],
+        })}
+      />
+    );
+    expect(view.getByRole('button', { name: /Translation history · 2 versions/ })).toBeTruthy();
+    cleanup();
+    expect(render(<TranslationBlock translation={translation({ status: 'skipped' })} />).container.textContent).toBe(
+      ''
+    );
+  });
 });

@@ -320,7 +320,7 @@ const QuestionRow: React.FC<QuestionRowProps> = ({
           {formatted}
         </span>
       )}
-      {translation && !isEmpty && (
+      {translation && (!isEmpty || translation.status === 'removed') && (
         <div className="col-span-2 empty:hidden">
           <TranslationBlock translation={translation} />
         </div>

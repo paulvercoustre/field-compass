@@ -5,6 +5,7 @@ against the test database with the AI and Kobo replaced by fakes. See
 docs/specs/version-history.md.
 """
 
+from datetime import timedelta
 from uuid import UUID
 
 from sqlalchemy.orm import sessionmaker
@@ -13,7 +14,13 @@ import services.database as database
 import services.kobo_history as kobo_history
 import tests.test_transcription_jobs as jobs
 import tests.test_translation as translating
-from database.models import AnswerTextVersion, AudioTranscript, Notification, Run
+from database.models import (
+    AnswerTextVersion,
+    AnswerTranslation,
+    AudioTranscript,
+    Notification,
+    Run,
+)
 from etl.audio import audio_questions
 from etl.translation import translation_input_hash
 from routers.kobo_history import import_history_from_kobo
@@ -407,6 +414,30 @@ class TestKoboHistory:
         test_db.expire_all()
         run = test_db.get(Run, UUID(run_id))
         assert run.status == "failed" and "Kobo API key" in run.error
+        note = test_db.query(Notification).one()
+        assert note.title == "Couldn't import Test Survey's history from Kobo"
+
+    def test_an_import_that_stalls_is_failed_and_its_starter_told(
+        self, test_db, survey, ai, owner, monkeypatch
+    ):
+        _recreated(test_db, survey)
+        monkeypatch.setattr(
+            kobo_history.import_kobo_history_task, "apply_async", lambda **kwargs: None
+        )
+        run_id = import_history_from_kobo(survey, test_db, owner)["run_id"]
+        started = test_db.get(Run, UUID(run_id)).started_at
+
+        sweep_runs(test_db, now=started + timedelta(hours=5))
+        test_db.expire_all()
+        assert test_db.get(Run, UUID(run_id)).status == "background"
+
+        sweep_runs(test_db, now=started + timedelta(hours=7))
+        test_db.expire_all()
+        run = test_db.get(Run, UUID(run_id))
+        assert run.status == "failed" and "stopped without finishing" in run.error
+        note = test_db.query(Notification).one()
+        assert note.title == "Couldn't import Test Survey's history from Kobo"
+        assert note.user_id == owner.user_id
 
 
 class TestShown:
@@ -424,6 +455,27 @@ class TestShown:
         ]
         assert story["versions"][1]["of_earlier_text"] is True
         assert story["versions"][1]["user_name"] == "Amina"
+
+    def test_a_removed_translation_still_shows_its_history(self, test_db, survey, ai, owner):
+        submission, transcript = _transcript(test_db, survey, source="kobo", kobo_status="sent")
+        _in_kobo(test_db, submission, {"languageCode": "en", "value": "It rained"})
+        text_versions.record_transcript(test_db, transcript)
+        _consider(test_db, survey, submission)
+        jobs._in_kobo(submission, test_db, value=None)  # removed in Kobo, with its translation
+        jobs._queue(test_db, survey, submission)
+        assert test_db.query(AnswerTranslation).filter_by(question_path=STORY).count() == 0
+
+        story = get_submission_translations(1, survey.survey_id, test_db, owner)["answers"][STORY]
+        assert (story["status"], story["text"], story["source"], story["origin"]) == (
+            "removed",
+            None,
+            "transcript",
+            "kobo",
+        )
+        assert [(v["text"], v["origin"]) for v in story["versions"]] == [
+            (None, "kobo"),
+            ("It rained", "kobo"),
+        ]
 
     def test_a_submissions_transcripts_carry_their_history(self, test_db, survey, ai, owner):
         submission, _ = _translated_and_sent(test_db, survey)

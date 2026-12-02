@@ -84,7 +84,8 @@ export interface Translation {
   source: 'text' | 'transcript';
   /** "kobo": the translation Kobo shows, typed or made there (or ours, corrected there). */
   origin: 'ai' | 'kobo';
-  status: 'pending' | 'running' | 'success' | 'failed' | 'skipped' | 'not_run_allowance' | 'cancelled';
+  /** "removed": there is none now (removed with its answer or transcript, or in Kobo); only its history is left. */
+  status: 'pending' | 'running' | 'success' | 'failed' | 'skipped' | 'not_run_allowance' | 'cancelled' | 'removed';
   skip_reason: 'same_language' | 'no_text' | null;
   language: string;
   language_name: string | null;

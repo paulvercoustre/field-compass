@@ -21,13 +21,14 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from database.models import (
+    AnswerTextVersion,
     AnswerTranslation,
     AudioTranscript,
     SubmissionCurrent,
     SurveyConfig,
     User,
 )
-from etl.audio import transcription_settings
+from etl.audio import audio_questions, transcription_settings
 from etl.translation import (
     ORIGIN_AI,
     ORIGIN_KOBO,
@@ -460,6 +461,31 @@ def translation_view(
     }
 
 
+def removed_translation_view(
+    found: list[AnswerTextVersion], users: dict[UUID, User], *, from_transcript: bool
+) -> dict[str, Any]:
+    """An answer's translation that is no longer there: only its history."""
+    latest = found[-1]
+    made = next((version for version in reversed(found) if version.text is not None), latest)
+    language = latest.language or ""
+    return {
+        "source": "transcript" if from_transcript else "text",
+        "origin": "kobo" if made.origin == text_versions.KOBO else "ai",
+        "status": "removed",
+        "skip_reason": None,
+        "language": language,
+        "language_name": language_name(language),
+        "text": None,
+        "last_error": None,
+        "finished_at": iso(latest.made_at),
+        "kobo_status": "not_sent",
+        "kobo_last_error": None,
+        "kobo_sent_at": None,
+        "out_of_date": False,
+        "versions": [text_versions.version_view(version, users) for version in reversed(found)],
+    }
+
+
 @router.get("/submissions/{kobo_id}/translations")
 def get_submission_translations(
     kobo_id: int,
@@ -514,6 +540,17 @@ def get_submission_translations(
             if version.question_path == row.question_path
         ]
         answers[row.question_path] = translation_view(row, transcript, versions)
+    # Translations no longer there (removed with their answer or transcript,
+    # or in Kobo) still show what they were.
+    gone: dict[str, list[AnswerTextVersion]] = {}
+    for version in history:
+        if version.question_path not in answers:
+            gone.setdefault(version.question_path, []).append(version)
+    audio_paths = (
+        {question.path for question in audio_questions(survey.config_data)} if gone else set()
+    )
+    for path, found in gone.items():
+        answers[path] = removed_translation_view(found, users, from_transcript=path in audio_paths)
     return {
         "enabled": settings.active,
         "language": settings.language if settings.active else None,
