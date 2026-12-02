@@ -40,6 +40,7 @@ from services.runs import (
     finish_if_done,
     notify_pause,
 )
+from services.text_versions import record_transcript
 from services.transcription_allowance import (
     max_recording_seconds,
     not_run_message,
@@ -389,6 +390,8 @@ def run_transcription_job(  # noqa: C901 -- split pending, see docs/code-quality
         )
         row.audio_seconds = Decimal(str(round(seconds, 2))) if seconds is not None else None
         row.model = client.model
+        row.finished_at = datetime.utcnow()
+        record_transcript(db, row)
         _finish(db, row, "success")
         _after_success(db, row, survey)
         _after_any(db, row, survey)

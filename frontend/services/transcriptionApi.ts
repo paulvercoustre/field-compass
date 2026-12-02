@@ -136,12 +136,36 @@ export interface Transcript {
   kobo_sent_at: string | null;
 }
 
+/**
+ * One version of an answer's transcript or translation: every text it has
+ * had, made here, saved in Kobo, or removed (no text). See
+ * docs/specs/version-history.md.
+ */
+export interface TextVersion {
+  version_id: number;
+  /** Null: removed. */
+  text: string | null;
+  /** "field_compass": made here by AI; "kobo": typed, corrected or made in Kobo. */
+  origin: 'field_compass' | 'kobo';
+  model: string | null;
+  /** When imported from Kobo: manual_transcription, automatic_google_translation… */
+  kobo_action: string | null;
+  language: string | null;
+  made_at: string | null;
+  /** Who started the work, when made here. */
+  user_name: string | null;
+  /** Translations: made from another text than the current transcript (null: unknown). */
+  of_earlier_text?: boolean | null;
+}
+
 export interface AudioAnswer {
   question_path: string;
   label: string;
   filename: string | null;
   has_recording: boolean;
   transcribed: boolean;
+  /** Every text its transcript has had, newest first. */
+  versions?: TextVersion[];
   transcript: Transcript | null;
 }
 

@@ -10,8 +10,11 @@ language, and tried again when it failed for a reason that can pass, was held
 back by the allowance, or was stopped.
 
 A transcript Kobo already shows a translation of, in the survey's language,
-is never translated here: the pull stores Kobo's translation instead (origin
-"kobo"), typed there, made by Kobo, or ours corrected there.
+is not translated here: the pull stores Kobo's translation instead (origin
+"kobo"), typed there, made by Kobo, or ours corrected there. Unless that
+translation was made from an earlier transcript: ours then is translated
+again, and Kobo's when the owner asks (docs/specs/version-history.md).
+Every text a translation has had is kept (services/text_versions.py).
 
 On the operator's key, each translated answer counts against the survey's
 included translations, apart from AI review's. See docs/specs/translation.md.
@@ -54,6 +57,14 @@ from services.ai_allowance import Account, translation_not_run_message, translat
 from services.ai_errors import NOT_CONFIGURED
 from services.ai_providers import translation_connection, translation_paused_error
 from services.email_confirmation import unconfirmed_owner_error
+from services.text_versions import (
+    KOBO,
+    TRANSLATION,
+    known_input_hash,
+    of_earlier_text,
+    record_removal,
+    record_translation,
+)
 from services.transcription_languages import normalize_language
 
 logger = logging.getLogger(__name__)
@@ -167,12 +178,21 @@ class TranslationQueuer:
         submission: SubmissionCurrent,
         question: TranslatableQuestion,
         transcript: AudioTranscript,
+        *,
+        force: bool = False,
+        replace_out_of_date: bool = False,
     ) -> tuple[AnswerTranslation | None, bool]:
         """
         Keep the stored translation in step with Kobo's: store Kobo's when it
         has one in the survey's language that is not ours, and forget Kobo's
-        once it is gone there. Returns the row and whether Kobo has one (then
+        once it is gone there. Returns the row and whether Kobo's stands (then
         nothing is translated here). Does not commit.
+
+        A translation made from an earlier transcript does not stand: ours is
+        translated again, as is ours sent to Kobo with ``force``; Kobo's only
+        with ``replace_out_of_date``, as someone may have typed it. Kobo still
+        showing a translation of an earlier transcript does not replace ours.
+        See docs/specs/version-history.md.
         """
         language = self._target_language()
         found = kobo_translation(
@@ -181,16 +201,41 @@ class TranslationQueuer:
         if found is None:
             if row is not None and row.origin == ORIGIN_KOBO:
                 # Removed in Kobo: translated here again.
+                record_removal(
+                    self.db,
+                    survey_id=row.survey_id,
+                    submission_id=row.submission_id,
+                    question_path=row.question_path,
+                    kind=TRANSLATION,
+                    origin=KOBO,
+                    language=row.language,
+                )
                 self.db.delete(row)
                 self.db.flush()
                 return None, False
             return row, False
+        current_hash = translation_input_hash(transcript.text, language)
         if row is not None and row.origin == ORIGIN_KOBO and row.language == language:
             if row.text == found.text:
-                return row, True
+                out_of_date = row.input_hash != current_hash
+                return row, not (out_of_date and replace_out_of_date)
         elif row is not None and row.language == language:
-            if row.status == "running" or (row.text or "").strip() == found.text:
-                return row, True  # ours as sent to Kobo, or settled on the next pull
+            if row.status == "running":
+                return row, True
+            if (row.text or "").strip() == found.text:
+                # Ours as sent to Kobo, or settled on the next pull: made
+                # again when its transcript changed since, or when asked.
+                return row, not (force or row.input_hash != current_hash)
+            if of_earlier_text(
+                self.db,
+                row.survey_id,
+                row.submission_id,
+                row.question_path,
+                language,
+                found.text,
+                current_hash,
+            ):
+                return row, False  # Kobo still shows one of an earlier transcript
             if row.kobo_version_uuid and row.kobo_status not in ("sent", "edited_in_kobo"):
                 # A newer one of ours is on its way to Kobo (or not sent);
                 # sending checks first that nobody corrected ours there.
@@ -207,7 +252,14 @@ class TranslationQueuer:
         row.source = SOURCE_TRANSCRIPT
         row.transcript_id = transcript.transcript_id
         row.language = language
-        row.input_hash = translation_input_hash(transcript.text, language)
+        # Of the current transcript, unless its text is known as a
+        # translation of another one.
+        row.input_hash = (
+            known_input_hash(
+                self.db, self.survey.survey_id, submission._id, question.path, language, found.text
+            )
+            or current_hash
+        )
         row.status = "success"
         row.skip_reason = None
         row.last_error = None
@@ -221,6 +273,7 @@ class TranslationQueuer:
         row.kobo_status = "edited_in_kobo" if corrected else "sent"
         row.kobo_language = found.language_code
         row.kobo_last_error = None
+        record_translation(self.db, row)
         self.stats["translations_from_kobo"] += 1
         return row, True
 
@@ -248,10 +301,12 @@ class TranslationQueuer:
         *,
         transcript: AudioTranscript | None = None,
         force: bool = False,
+        replace_kobo: bool = False,
     ) -> AnswerTranslation | None:
         language = self._target_language()
         input_hash = translation_input_hash(text, language)
-        if row is not None and row.origin == ORIGIN_KOBO and row.language == language:
+        replacing = row is not None and row.origin == ORIGIN_KOBO and row.language == language
+        if replacing and not replace_kobo:
             return None  # Kobo's translation stands
         if row is None:
             row = self._new_row(submission_id, question)
@@ -282,7 +337,9 @@ class TranslationQueuer:
         row.queued_at = datetime.utcnow()
         row.started_at = None
         row.finished_at = None
-        if row.kobo_status != "edited_in_kobo":
+        if row.kobo_status != "edited_in_kobo" or replacing:
+            # Replacing Kobo's: sent when the survey sends translations, as
+            # Kobo shows one made from an earlier transcript.
             row.kobo_status = "not_sent"
         row.kobo_last_error = None
         now = datetime.utcnow()
@@ -324,11 +381,15 @@ class TranslationQueuer:
         submission: SubmissionCurrent | None = None,
         *,
         force: bool = False,
+        replace_out_of_date: bool = False,
     ) -> AnswerTranslation | None:
         """
         A finished transcript: Kobo's translation of it when Kobo has one,
         else translated here. Returns the row when it is to be queued (or
         held back). Does not commit.
+
+        ``replace_out_of_date``: Kobo's translation, made from an earlier
+        transcript, is translated again here too.
         """
         if not self.active or transcript.status != "success":
             return None
@@ -346,7 +407,14 @@ class TranslationQueuer:
             )
         row = self._row(transcript.submission_id, question.path)
         if submission is not None:
-            row, from_kobo = self._take_from_kobo(row, submission, question, transcript)
+            row, from_kobo = self._take_from_kobo(
+                row,
+                submission,
+                question,
+                transcript,
+                force=force,
+                replace_out_of_date=replace_out_of_date,
+            )
             if from_kobo:
                 return None
         return self._consider(
@@ -356,6 +424,7 @@ class TranslationQueuer:
             (transcript.text or "").strip(),
             transcript=transcript,
             force=force,
+            replace_kobo=replace_out_of_date and row is not None and out_of_date(row, transcript),
         )
 
     def consider_submission(
@@ -389,7 +458,17 @@ class TranslationQueuer:
             row = self._row(submission._id, question.path)
             if text is None:
                 if row is not None and row.status not in ITEM_OPEN:
-                    self.db.delete(row)  # the answer was removed
+                    # The answer was removed (in Kobo).
+                    record_removal(
+                        self.db,
+                        survey_id=row.survey_id,
+                        submission_id=row.submission_id,
+                        question_path=row.question_path,
+                        kind=TRANSLATION,
+                        origin=KOBO,
+                        language=row.language,
+                    )
+                    self.db.delete(row)
                 continue
             row = self._consider(row, submission._id, question, text, force=force)
             if row is not None:
@@ -445,6 +524,40 @@ class TranslationQueuer:
                 self.stats["translations_queued"] -= 1
                 self.stats["translations_failed"] += 1
         return sent
+
+
+def out_of_date(translation: AnswerTranslation, transcript: AudioTranscript | None) -> bool:
+    """
+    A translation of a transcript made from another text than the
+    transcript's current one: the transcript was corrected (in Kobo, or made
+    again here) since. See docs/specs/version-history.md.
+    """
+    return (
+        transcript is not None
+        and translation.source == SOURCE_TRANSCRIPT
+        and translation.status == "success"
+        and translation.input_hash is not None
+        and translation.input_hash != translation_input_hash(transcript.text, translation.language)
+    )
+
+
+def out_of_date_pairs(
+    db: Session, survey: SurveyConfig, language: str
+) -> list[tuple[AnswerTranslation, AudioTranscript]]:
+    """The survey's translations into ``language`` made from an earlier transcript."""
+    pairs = (
+        db.query(AnswerTranslation, AudioTranscript)
+        .join(AudioTranscript, AudioTranscript.transcript_id == AnswerTranslation.transcript_id)
+        .filter(
+            AnswerTranslation.survey_id == survey.survey_id,
+            AnswerTranslation.language == language,
+            AnswerTranslation.source == SOURCE_TRANSCRIPT,
+            AnswerTranslation.status == "success",
+            AudioTranscript.status == "success",
+        )
+        .all()
+    )
+    return [(t, transcript) for t, transcript in pairs if out_of_date(t, transcript)]
 
 
 def sending_to_kobo(survey: SurveyConfig | None) -> bool:

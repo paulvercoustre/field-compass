@@ -460,6 +460,38 @@ COMMENT ON COLUMN answer_translations.status IS 'pending | running | success | f
 COMMENT ON COLUMN answer_translations.kobo_status IS 'not_sent | pending | sent | failed | unsupported | edited_in_kobo';
 
 -- ============================================================================
+-- Table: answer_text_versions
+-- ============================================================================
+-- Every version of each answer's transcript and translation: made here by
+-- AI, typed or corrected in Kobo, or removed. Append-only.
+-- See docs/specs/version-history.md.
+-- ============================================================================
+
+CREATE TABLE answer_text_versions (
+    version_id BIGSERIAL PRIMARY KEY,
+    survey_id UUID NOT NULL REFERENCES survey_configs(survey_id) ON DELETE CASCADE,
+    submission_id INTEGER NOT NULL,
+    question_path VARCHAR(255) NOT NULL,
+    kind VARCHAR(16) NOT NULL,
+    language VARCHAR(16),
+    text TEXT,
+    origin VARCHAR(16) NOT NULL,
+    model VARCHAR(64),
+    kobo_action VARCHAR(48),
+    kobo_version_uuid VARCHAR(64),
+    input_hash VARCHAR(64),
+    user_id UUID REFERENCES users(user_id) ON DELETE SET NULL,
+    made_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+COMMENT ON TABLE answer_text_versions IS 'Every version of each answer''s transcript and translation, for history and the cleaning report';
+COMMENT ON COLUMN answer_text_versions.kind IS 'transcript | translation';
+COMMENT ON COLUMN answer_text_versions.origin IS 'field_compass (made here by AI) | kobo (typed, corrected or made in Kobo)';
+COMMENT ON COLUMN answer_text_versions.text IS 'NULL for a removal';
+COMMENT ON COLUMN answer_text_versions.input_hash IS 'Translations: the text translated and the language (translation_input_hash)';
+
+-- ============================================================================
 -- Table: notifications
 -- ============================================================================
 
@@ -558,6 +590,8 @@ CREATE INDEX idx_audio_transcripts_submission ON audio_transcripts(survey_id, su
 CREATE INDEX idx_answer_translations_run ON answer_translations(run_id, status);
 CREATE INDEX idx_answer_translations_kobo_run ON answer_translations(kobo_run_id, kobo_status);
 CREATE INDEX idx_answer_translations_transcript ON answer_translations(transcript_id);
+CREATE INDEX idx_answer_text_versions_answer
+    ON answer_text_versions(survey_id, submission_id, question_path, kind);
 CREATE INDEX idx_notifications_user ON notifications(user_id, created_at);
 CREATE INDEX idx_notifications_dedupe ON notifications(user_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
 CREATE INDEX idx_app_events_kind_created ON app_events(kind, created_at);

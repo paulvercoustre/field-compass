@@ -833,6 +833,58 @@ class AnswerTranslation(Base):
     )
 
 
+class AnswerTextVersion(Base):
+    """
+    One version of an answer's transcript or translation: every text it has
+    had, made here by AI, typed or corrected in Kobo, or removed (no text).
+
+    Append-only: a version is never changed, except an import from Kobo
+    attaching Kobo's version id, and the text a translation was made from,
+    to one already recorded. See docs/specs/version-history.md.
+    """
+
+    __tablename__ = "answer_text_versions"
+
+    version_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    survey_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("survey_configs.survey_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    submission_id: Mapped[int] = mapped_column(Integer, nullable=False)  # Kobo _id
+    question_path: Mapped[str] = mapped_column(String(255), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)  # transcript | translation
+    # A transcript's language, or a translation's target (ISO 639-3)
+    language: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    text: Mapped[str | None] = mapped_column(Text, nullable=True)  # None: removed
+    # field_compass: made here by AI | kobo: typed, corrected or made in Kobo
+    origin: Mapped[str] = mapped_column(String(16), nullable=False)
+    model: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Kobo's action, when imported: manual_transcription, automatic_google_translation...
+    kobo_action: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    kobo_version_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Translations: what was translated (etl.translation.translation_input_hash)
+    input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Who started the work, when made here
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True
+    )
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow
+    )
+
+    __table_args__ = (
+        Index(
+            "idx_answer_text_versions_answer",
+            "survey_id",
+            "submission_id",
+            "question_path",
+            "kind",
+        ),
+    )
+
+
 class Notification(Base):
     """An in-app notification: a run finished or failed, or work paused."""
 

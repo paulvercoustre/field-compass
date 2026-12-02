@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { progressApi, getSurveyConfig, SurveyConfig } from '../services/progressApi';
 import { useSurvey } from '../contexts/SurveyContext';
 import { RequestedTab, useNavigation } from '../contexts/NavigationContext';
@@ -11,6 +11,8 @@ import SummaryTiles, { NoChecksNotice } from '../components/metrics/SummaryTiles
 import PeriodSelect from '../components/ui/PeriodSelect';
 import FollowUpTable from '../components/field-team/FollowUpTable';
 import EnumeratorList from '../components/field-team/EnumeratorList';
+import ColumnResizer from '../components/ui/ColumnResizer';
+import { columnStyle, columnWidthClass, useColumnWidth } from '../hooks/useColumnWidth';
 import CallSheet, { CallSheetLink } from '../components/field-team/CallSheet';
 import { NO_ENUMERATOR } from '../utils/filterUtils';
 import { Period, periodDates } from '../utils/period';
@@ -35,6 +37,8 @@ const EnumeratorPerformancePage: React.FC<EnumeratorPerformancePageProps> = ({
   const { selectedSurvey } = useSurvey();
   const { navigate } = useNavigation();
   const [performanceData, setPerformanceData] = useState<PerformanceData | null>(null);
+  const listRef = useRef<HTMLElement>(null);
+  const listWidth = useColumnWidth();
   const [config, setConfig] = useState<SurveyConfig | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +139,11 @@ const EnumeratorPerformancePage: React.FC<EnumeratorPerformancePageProps> = ({
         // As in Submissions: the list in its own scrolling column, the open
         // enumerator beside it; on a phone, the sheet alone.
         <div className="flex min-h-0 flex-1 text-gray-700 dark:text-gray-300">
-          <aside className="hidden min-h-0 w-[22rem] flex-shrink-0 overflow-y-auto border-r border-gray-200 bg-white md:block lg:w-[24rem] dark:border-gray-800 dark:bg-gray-950">
+          <aside
+            ref={listRef}
+            style={columnStyle(listWidth.width)}
+            className={`hidden min-h-0 flex-shrink-0 overflow-y-auto border-r border-gray-200 bg-white md:block ${columnWidthClass(listWidth.width)} dark:border-gray-800 dark:bg-gray-950`}
+          >
             <EnumeratorList
               enumerators={sheet.enumerators}
               team={sheet.team}
@@ -144,6 +152,15 @@ const EnumeratorPerformancePage: React.FC<EnumeratorPerformancePageProps> = ({
               onOpen={open}
             />
           </aside>
+          <ColumnResizer
+            className="hidden md:block"
+            label="Resize the list"
+            columnRef={listRef}
+            width={listWidth.width}
+            onResize={listWidth.setWidth}
+            onSave={listWidth.save}
+            onReset={listWidth.reset}
+          />
           <div className="min-w-0 flex-1 overflow-y-auto p-4 md:p-6">
             <CallSheet
               enumerator={sheet.enumerator}

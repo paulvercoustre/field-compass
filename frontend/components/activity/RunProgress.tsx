@@ -29,6 +29,7 @@ export const runTitle = (run: RunSummary): string => {
     transcription_rerun: 'Transcription',
     translation_rerun: 'Translation',
     kobo_resend: 'Sending to Kobo',
+    kobo_history: 'History import from Kobo',
   }[run.kind];
   return `${what} started${who}, ${time(run.started_at || run.created_at)}`;
 };
@@ -297,6 +298,40 @@ const RunProgress: React.FC<RunProgressProps> = ({ run, compact = false }) => {
               </Step>
             )}
           </>
+        )}
+
+        {run.history && run.status !== 'failed' && (
+          <Step
+            state={run.status === 'background' ? 'busy' : run.history.failed > 0 ? 'warn' : 'done'}
+            title={run.status === 'background' ? 'Reading history from Kobo…' : 'History read from Kobo'}
+            bar={{ done: run.history.checked, total: run.history.total }}
+          >
+            {run.history.total === 0 && !run.history.done
+              ? 'finding the submissions'
+              : `${number(run.history.checked)} of ${plural(run.history.total, 'submission')}`}
+            {run.history.versions > 0 && (
+              <>
+                {sep}
+                {plural(run.history.versions, 'earlier version')}
+              </>
+            )}
+            {run.history.out_of_date > 0 && (
+              <>
+                {sep}
+                <CountLink
+                  count={run.history.out_of_date}
+                  text={`${run.history.out_of_date === 1 ? 'translation' : 'translations'} of an earlier transcript`}
+                  tone="warn"
+                />
+              </>
+            )}
+            {run.history.failed > 0 && (
+              <>
+                {sep}
+                <CountLink count={run.history.failed} text="couldn't be read" tone="warn" />
+              </>
+            )}
+          </Step>
         )}
 
         {ai && allHandedOff(ai) && (

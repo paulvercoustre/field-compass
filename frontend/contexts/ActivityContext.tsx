@@ -47,7 +47,12 @@ export const useActivity = () => {
 
 const finishedTitle = (run: RunSummary): string => {
   const name = run.survey_name || 'Survey';
-  if (run.status === 'failed') return `Couldn't pull ${name} from Kobo`;
+  if (run.status === 'failed')
+    return run.kind === 'kobo_history'
+      ? `Couldn't import ${name}'s history from Kobo`
+      : `Couldn't pull ${name} from Kobo`;
+  if (run.kind === 'kobo_history') return `${name}: history imported from Kobo`;
+  if (run.kind === 'translation_rerun') return `${name}: translation finished`;
   if (run.kind === 'transcription_rerun') return `${name}: transcription finished`;
   if (run.kind === 'kobo_resend') return `${name}: transcripts sent to Kobo`;
   return `${name}: pull finished`;
@@ -57,6 +62,10 @@ const finishedBody = (run: RunSummary): string => {
   if (run.status === 'failed') return run.error || 'The pull failed.';
   const parts: string[] = [];
   if (run.pull) parts.push(`${run.pull.new} new, ${needReview(run.pull.needs_review)}.`);
+  if (run.history) {
+    parts.push(`${run.history.checked} submissions read, ${run.history.versions} earlier versions added.`);
+    if (run.history.out_of_date) parts.push(`${run.history.out_of_date} translations of an earlier transcript.`);
+  }
   if (run.ai_checks?.queued) parts.push(`${run.ai_checks.done} answers reviewed.`);
   if (run.transcripts?.queued) parts.push(`${run.transcripts.done} recordings transcribed.`);
   if (run.problems.length) parts.push(run.problems[0].text);

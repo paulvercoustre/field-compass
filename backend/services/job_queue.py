@@ -54,6 +54,7 @@ celery_app = Celery(
         "services.transcription_worker",
         "services.translation_worker",
         "services.kobo_sync_worker",
+        "services.kobo_history",
         "services.retention_worker",
         "services.ai_budget_worker",
     ],

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useActivity } from '../../contexts/ActivityContext';
 import {
   getTranslationOverview,
+  importKoboHistory,
   saveTranslationSettings,
   sendTranslationsToKobo,
   TranslatableQuestion,
@@ -108,7 +109,8 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [starting, setStarting] = useState(false);
+  /** What is being started: a translation run (by mode), or the history import. */
+  const [starting, setStarting] = useState<'missing' | 'all' | 'out_of_date' | 'history' | null>(null);
   const [translateAgain, setTranslateAgain] = useState(false);
 
   const load = useCallback(async () => {
@@ -164,6 +166,8 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
       ? 'Field Compass’s AI, within the included translations'
       : null;
   const toRetry = counts.missing + counts.failed + counts.not_run;
+  const outOfDate = counts.out_of_date ?? 0;
+  const outOfDateFromKobo = counts.out_of_date_from_kobo ?? 0;
   const pause = settings.send_to_kobo ? overview.kobo_pause : null;
 
   const save = async () => {
@@ -185,9 +189,9 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
     }
   };
 
-  const translate = async (mode: 'missing' | 'all') => {
+  const translate = async (mode: 'missing' | 'all' | 'out_of_date') => {
     setError(null);
-    setStarting(true);
+    setStarting(mode);
     try {
       trackRun(await translateNow(surveyId, mode));
       setTranslateAgain(false);
@@ -197,7 +201,23 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
       setError(err instanceof Error ? err.message : 'Could not start translating.');
       setTranslateAgain(false);
     } finally {
-      setStarting(false);
+      setStarting(null);
+    }
+  };
+
+  const importHistory = async () => {
+    setError(null);
+    setStarting('history');
+    try {
+      trackRun(await importKoboHistory(surveyId));
+      setNotice(
+        'Reading the history from Kobo. Follow it in Activity; earlier versions show in each answer once read.'
+      );
+      setPanelOpen(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start the import.');
+    } finally {
+      setStarting(null);
     }
   };
 
@@ -460,6 +480,12 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
               )}
               {counts.not_run > 0 && <> · {counts.not_run} not run</>}
               {counts.missing > 0 && <> · {counts.missing.toLocaleString()} not translated yet</>}
+              {outOfDate > 0 && (
+                <span className="text-amber-700 dark:text-amber-300">
+                  {' '}
+                  · {outOfDate.toLocaleString()} made from an earlier transcript
+                </span>
+              )}
               {counts.skipped > 0 && (
                 <>
                   {' '}
@@ -499,13 +525,40 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
                 </div>
               )}
 
+            {outOfDate > 0 && (
+              <div className="space-y-2 rounded-md bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                <p>
+                  {plural(outOfDate, 'translation')} {outOfDate === 1 ? 'was' : 'were'} made from an earlier transcript:
+                  the transcript was corrected since, in Kobo or here.
+                  {outOfDateFromKobo > 0 &&
+                    (outOfDateFromKobo === outOfDate
+                      ? ` ${outOfDate === 1 ? 'It is' : 'They are'} Kobo's, so ${outOfDate === 1 ? 'it is' : 'they are'} kept until you translate ${outOfDate === 1 ? 'it' : 'them'} again.`
+                      : ` ${outOfDateFromKobo.toLocaleString()} of them are Kobo's, kept until you translate them again; ours are redone on the next pull.`)}
+                  {outOfDateFromKobo === 0 && ' They are translated again on the next pull.'}
+                </p>
+                {canEdit && overview.available && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => translate('out_of_date')}
+                      loading={starting === 'out_of_date'}
+                    >
+                      Translate {outOfDate === 1 ? 'it' : `${outOfDate.toLocaleString()}`} again
+                    </Button>
+                    <span className="text-xs">Only the translations are redone; nothing is transcribed again.</span>
+                  </div>
+                )}
+              </div>
+            )}
+
             {canEdit && overview.available && (
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   size="sm"
                   variant="secondary"
                   onClick={() => translate('missing')}
-                  loading={starting && !translateAgain}
+                  loading={starting === 'missing'}
                   disabled={toRetry === 0}
                 >
                   {toRetry > 0 ? `Translate ${toRetry.toLocaleString()} now` : 'Everything is translated'}
@@ -528,6 +581,21 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
             )}
           </div>
         )}
+
+        {canEdit && audio.length > 0 && (
+          <div className="ml-7 space-y-2 border-t border-gray-100 pt-4 dark:border-gray-800">
+            <p className="text-sm font-medium text-gray-900 dark:text-white">History from Kobo</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Kobo keeps every transcript and translation saved for an answer; a pull reads only the current ones.
+              Importing reads each recorded answer's history once, so earlier versions show in the answer's history and
+              translations made from an earlier transcript are found. Nothing is changed in Kobo and nothing is
+              translated.
+            </p>
+            <Button size="sm" variant="secondary" onClick={importHistory} loading={starting === 'history'}>
+              Import history from Kobo
+            </Button>
+          </div>
+        )}
       </div>
 
       <ConfirmDialog
@@ -535,7 +603,7 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
         title="Translate every answer again?"
         confirmLabel="Translate all again"
         tone="primary"
-        busy={starting}
+        busy={starting === 'all'}
         onConfirm={() => translate('all')}
         onCancel={() => setTranslateAgain(false)}
       >
@@ -546,8 +614,8 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
             ` ${allowance.remaining.toLocaleString()} included translations are left this month across your surveys; the rest wait until next month.`}
         </p>
         <p>
-          Translations made in Kobo are kept. Ours already sent to Kobo are only replaced where nobody corrected them
-          there.
+          Translations made or corrected in Kobo are kept. Ours are all translated again, including those already sent
+          to Kobo. To redo only the translations of corrected transcripts, use “Translate again” on those instead.
         </p>
       </ConfirmDialog>
     </section>

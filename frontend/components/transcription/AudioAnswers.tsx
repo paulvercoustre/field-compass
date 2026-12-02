@@ -8,6 +8,7 @@ import {
   Transcript,
 } from '../../services/transcriptionApi';
 import { Translation } from '../../services/translationApi';
+import VersionHistory from '../history/VersionHistory';
 import { Spinner } from '../Spinner';
 import { QualityIssue } from '../../types';
 import { issueName } from '../../utils/issueNames';
@@ -246,7 +247,8 @@ export const RecordingDetails: React.FC<
   const showText = transcript?.status === 'success';
   const earlier = transcript?.status !== 'success' && transcript?.text;
   const shownTranslation = showText ? translation : null;
-  if (!showText && !earlier && findings.length === 0 && !kobo && !shownTranslation) return null;
+  const history = (answer.versions?.length ?? 0) > 1;
+  if (!showText && !earlier && findings.length === 0 && !kobo && !shownTranslation && !history) return null;
   return (
     <div className="space-y-2">
       {showText && transcript && (
@@ -255,8 +257,10 @@ export const RecordingDetails: React.FC<
             <TranscriptText transcript={transcript} />
           </div>
           {kobo && <p className={`text-xs ${toneClass[kobo.tone]}`}>{kobo.text}</p>}
+          <VersionHistory versions={answer.versions} kind="transcript" />
         </div>
       )}
+      {!showText && <VersionHistory versions={answer.versions} kind="transcript" />}
       {earlier && (
         <p className="text-xs text-gray-500 dark:text-gray-400">
           Earlier transcript: <span className="text-gray-700 dark:text-gray-300">{transcript?.text}</span>

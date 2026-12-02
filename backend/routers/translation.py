@@ -36,8 +36,10 @@ from etl.translation import (
     selected_questions,
     text_answer,
     translatable_questions,
+    translation_input_hash,
     translation_settings,
 )
+from services import text_versions
 from services.ai_allowance import (
     Account,
     allowance_enabled,
@@ -70,6 +72,8 @@ from services.transcription_languages import language_name, normalize_language, 
 from services.translation_queue import (
     TranslationQueuer,
     dispatch_translation_send,
+    out_of_date,
+    out_of_date_pairs,
     queue_translation_send,
     sendable,
     sending_to_kobo,
@@ -139,8 +143,13 @@ def _counts(db: Session, survey: SurveyConfig) -> dict[str, Any]:
         AnswerTranslation.source == "transcript",
         AnswerTranslation.status == "success",
     )
+    stale = out_of_date_pairs(db, survey, settings.language) if settings.language else []
     return {
         "success": status.get("success", 0),
+        # Made from an earlier transcript: ours are made again on the next
+        # pull, Kobo's when the owner asks.
+        "out_of_date": len(stale),
+        "out_of_date_from_kobo": sum(1 for row, _ in stale if row.origin == ORIGIN_KOBO),
         "in_progress": status.get("pending", 0) + status.get("running", 0),
         "failed": status.get("failed", 0),
         "not_run": status.get("not_run_allowance", 0) + status.get("cancelled", 0),
@@ -314,13 +323,15 @@ def translate_now(
     survey: OwnedSurvey,
     db: DbSession,
     current_user: CurrentUser,
-    mode: Annotated[str, Query(pattern="^(missing|all)$")] = "missing",
+    mode: Annotated[str, Query(pattern="^(missing|all|out_of_date)$")] = "missing",
 ):
     """
     Translate answers already pulled, without waiting for the next pull
     (owner). ``missing``: those with no translation in the survey's language
-    yet, or whose last attempt can be retried. ``all``: every answer again,
-    except translations Kobo has.
+    yet, whose transcript changed since, or whose last attempt can be
+    retried. ``all``: every answer again, except translations Kobo has.
+    ``out_of_date``: only translations made from an earlier transcript,
+    Kobo's too. Nothing is transcribed.
     """
     require_confirmed_for_ai(current_user)
     if not translation_settings(survey.config_data).active:
@@ -331,23 +342,50 @@ def translate_now(
 
     run = start_background_run(db, survey, TRANSLATION_RERUN, current_user, stats={"mode": mode})
     queuer = TranslationQueuer(db, survey, run_id=run.run_id, user_id=current_user.user_id)
-    submissions = (
-        db.query(SubmissionCurrent)
-        .filter(SubmissionCurrent.survey_id == survey.survey_id)
-        .order_by(SubmissionCurrent._submission_time.desc())
-        .all()
-    )
-    for submission in submissions:
-        rows = queuer.consider_submission(submission, force=mode == "all")
-        if rows:
-            db.flush()
-            queuer.queue(rows)
+    if mode == "out_of_date":
+        _queue_out_of_date(db, survey, queuer)
+    else:
+        submissions = (
+            db.query(SubmissionCurrent)
+            .filter(SubmissionCurrent.survey_id == survey.survey_id)
+            .order_by(SubmissionCurrent._submission_time.desc())
+            .all()
+        )
+        for submission in submissions:
+            rows = queuer.consider_submission(submission, force=mode == "all")
+            if rows:
+                db.flush()
+                queuer.queue(rows)
     update_stats(run, **dict(queuer.stats))
     db.commit()
     queuer.dispatch()
     finish_if_done(db, run.run_id)
     db.refresh(run)
     return run_summary(db, run, survey)
+
+
+def _queue_out_of_date(db: Session, survey: SurveyConfig, queuer: TranslationQueuer) -> None:
+    """Translate again the translations made from an earlier transcript, Kobo's too."""
+    language = translation_settings(survey.config_data).language
+    pairs = out_of_date_pairs(db, survey, language) if language else []
+    ids = {transcript.submission_id for _, transcript in pairs}
+    submissions = {
+        submission._id: submission
+        for submission in db.query(SubmissionCurrent).filter(
+            SubmissionCurrent.survey_id == survey.survey_id, SubmissionCurrent._id.in_(ids)
+        )
+    }
+    rows = []
+    for _, transcript in pairs:
+        submission = submissions.get(transcript.submission_id)
+        if submission is None:
+            continue
+        row = queuer.consider_transcript(transcript, submission, replace_out_of_date=True)
+        if row is not None:
+            rows.append(row)
+    if rows:
+        db.flush()
+        queuer.queue(rows)
 
 
 @router.post("/surveys/{survey_id}/translations/send-to-kobo", status_code=202)
@@ -394,7 +432,11 @@ def send_translations_to_kobo(
     return run_summary(db, run, survey)
 
 
-def translation_view(row: AnswerTranslation | None) -> dict[str, Any] | None:
+def translation_view(
+    row: AnswerTranslation | None,
+    transcript: AudioTranscript | None = None,
+    versions: list[dict[str, Any]] | None = None,
+) -> dict[str, Any] | None:
     if row is None:
         return None
     return {
@@ -411,6 +453,10 @@ def translation_view(row: AnswerTranslation | None) -> dict[str, Any] | None:
         "kobo_status": row.kobo_status,
         "kobo_last_error": row.kobo_last_error,
         "kobo_sent_at": iso(row.kobo_sent_at),
+        # Made from an earlier transcript than the one it is shown with.
+        "out_of_date": out_of_date(row, transcript),
+        # Every text it has had, newest first.
+        "versions": versions or [],
     }
 
 
@@ -435,11 +481,44 @@ def get_submission_translations(
         if settings.active
         else []
     )
+    transcripts = {
+        transcript.transcript_id: transcript
+        for transcript in db.query(AudioTranscript).filter(
+            AudioTranscript.survey_id == survey.survey_id,
+            AudioTranscript.submission_id == submission._id,
+        )
+    }
+    history = (
+        text_versions.versions(
+            db,
+            survey.survey_id,
+            submission._id,
+            kind=text_versions.TRANSLATION,
+            language=settings.language,
+        )
+        if settings.active
+        else []
+    )
+    users = text_versions.users_of(db, history)
+    answers = {}
+    for row in rows:
+        transcript = transcripts.get(row.transcript_id) if row.transcript_id else None
+        current_hash = (
+            translation_input_hash(transcript.text, row.language)
+            if transcript is not None
+            else row.input_hash
+        )
+        versions = [
+            text_versions.version_view(version, users, current_hash)
+            for version in reversed(history)
+            if version.question_path == row.question_path
+        ]
+        answers[row.question_path] = translation_view(row, transcript, versions)
     return {
         "enabled": settings.active,
         "language": settings.language if settings.active else None,
         "language_name": language_name(settings.language) if settings.active else None,
         "send_to_kobo": settings.sending_to_kobo,
         "questions": list(settings.questions) if settings.active else [],
-        "answers": {row.question_path: translation_view(row) for row in rows},
+        "answers": answers,
     }

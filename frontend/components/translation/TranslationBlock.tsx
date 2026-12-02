@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useActivity } from '../../contexts/ActivityContext';
 import { getSubmissionTranslations, SubmissionTranslations, Translation } from '../../services/translationApi';
+import VersionHistory from '../history/VersionHistory';
 import { Spinner } from '../Spinner';
 import { koboState, Tone, toneClass } from '../transcription/koboState';
 
@@ -78,7 +79,16 @@ export const TranslationBlock: React.FC<TranslationBlockProps> = ({ translation,
           <p className="whitespace-pre-wrap text-sm text-gray-800 dark:text-gray-200">{translation.text}</p>
         </div>
       )}
+      {translation.out_of_date && (
+        <p className={`text-xs ${toneClass.warn}`}>
+          Made from an earlier transcript: the transcript was corrected since.{' '}
+          {translation.origin === 'kobo'
+            ? 'Kept as Kobo has it until the survey owner translates out-of-date answers again (Survey settings › Translation).'
+            : 'It is translated again on the next pull.'}
+        </p>
+      )}
       {kobo && <p className={`text-xs ${toneClass[kobo.tone]}`}>{kobo.text}</p>}
+      <VersionHistory versions={translation.versions} kind="translation" />
     </div>
   );
 };

@@ -30,7 +30,7 @@ transcription:
 | Key | `survey_configs.translation_connection_id`: one of the owner's OpenAI-compatible keys, picked per survey in Account settings › AI integration, separately from AI review's `ai_connection_id`. |
 | Included usage | Counted in translated answers per account per month, shared by all the account's surveys (`AI_ALLOWANCE_TRANSLATIONS_PER_USER_MONTH`, default 500; the older `..._PER_SURVEY_MONTH` name is still read), on top of and apart from AI reviews. One call that cost credit = one translation. |
 | What AI review reads | The original answer, unchanged. |
-| Kobo's translations | Read from `_supplementalDetails` on pull. A translation Kobo shows in the survey's language is stored (origin `kobo`) and never translated here. |
+| Kobo's translations | Read from `_supplementalDetails` on pull. A translation Kobo shows in the survey's language is stored (origin `kobo`) and not translated here, unless it was made from an earlier transcript and the owner asks ([version-history.md](version-history.md)). |
 
 ## 3. Data
 
@@ -54,7 +54,7 @@ Calls go to `ai_usage` with feature `translation` and the submission's id.
 
 1. **Queueing** (`services/translation_queue.py`, `TranslationQueuer`), from
    the pull, after a transcription, and from
-   `POST /api/surveys/{id}/translations/run?mode=missing|all`:
+   `POST /api/surveys/{id}/translations/run?mode=missing|all|out_of_date`:
    - an answer with no letters (`-99`, a number) is skipped (`no_text`);
    - a transcript the speech model is sure is already in the language is
      skipped (`same_language`); for typed answers the AI says so
@@ -65,8 +65,11 @@ Calls go to `ai_usage` with feature `translation` and the submission's id.
    by language code: `{"translation": {"en": {"languageCode": "en", "value":
    "…"}}}`, with `pendingReview` and an empty value while one waits for review.
    - Kobo has one in the survey's language → stored as origin `kobo`; nothing
-     is sent to the AI, even by "Translate all again".
-   - It is ours as sent (same text) → stays ours.
+     is sent to the AI, even by "Translate all again". Made from an earlier
+     transcript → counted as out of date, translated again only with
+     `mode=out_of_date` ([version-history.md](version-history.md)).
+   - It is ours as sent (same text) → stays ours, unless its transcript
+     changed since (translated again) or "Translate all again" redoes it.
    - Ours, changed in Kobo → Kobo's stands, marked "corrected in Kobo".
    - Gone from Kobo → the row is removed and the answer translated here again.
    - Waiting for review, or in another language only → not counted.
@@ -91,7 +94,8 @@ Calls go to `ai_usage` with feature `translation` and the submission's id.
          {"_version": "20250820", "q": {"manual_translation": {"language": "en", "value": "…"}}}
    ```
 
-   A translation corrected in Kobo, or made by Kobo, is never overwritten.
+   A translation corrected in Kobo, or made by Kobo, is never overwritten,
+   except one known to be of an earlier transcript.
 
 ## 5. What people see
 

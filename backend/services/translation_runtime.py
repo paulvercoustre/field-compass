@@ -38,6 +38,7 @@ from services.ai_service import AIService
 from services.ai_usage import TRANSLATION, usage_recorder
 from services.database import SessionLocal
 from services.runs import fail_stalled_items, fail_stalled_kobo_sends, finish_if_done
+from services.text_versions import record_translation
 from services.transcription_languages import language_name
 from services.translation_queue import send_translation_when_ready
 
@@ -179,6 +180,8 @@ def run_translation_job(
             finish_if_done(db, run_id)
             return {"status": "skipped", "translation_id": translation_id}
         row.text = translated
+        row.finished_at = datetime.utcnow()
+        record_translation(db, row)
         _finish(db, row, "success")
         if transcript is not None:
             try:

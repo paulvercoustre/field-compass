@@ -7,7 +7,7 @@
 
 import { request } from './apiBase';
 import { RunSummary } from './activityApi';
-import { KoboPause, KoboStatus, TranscriptionLanguage } from './transcriptionApi';
+import { KoboPause, KoboStatus, TextVersion, TranscriptionLanguage } from './transcriptionApi';
 
 export interface TranslatableQuestion {
   path: string;
@@ -71,6 +71,10 @@ export interface TranslationOverview {
     from_kobo: number;
     /** Answers with no translation in the survey's language yet. */
     missing: number;
+    /** Translations made from an earlier transcript: ours are made again on the next pull. */
+    out_of_date?: number;
+    /** Of those, Kobo's: kept until the owner translates them again. */
+    out_of_date_from_kobo?: number;
     kobo: TranslationKobo;
   };
   can_edit: boolean;
@@ -90,6 +94,10 @@ export interface Translation {
   kobo_status: KoboStatus;
   kobo_last_error: string | null;
   kobo_sent_at: string | null;
+  /** Made from an earlier transcript than the one it is shown with. */
+  out_of_date?: boolean;
+  /** Every text it has had, newest first. */
+  versions?: TextVersion[];
 }
 
 export interface SubmissionTranslations {
@@ -112,9 +120,19 @@ export const saveTranslationSettings = (surveyId: string, input: TranslationSett
     body: JSON.stringify(input),
   });
 
-/** Translate answers already pulled, now; returns the run to follow. */
-export const translateNow = (surveyId: string, mode: 'missing' | 'all') =>
+/**
+ * Translate answers already pulled, now; returns the run to follow.
+ * "out_of_date": only translations made from an earlier transcript, Kobo's too.
+ */
+export const translateNow = (surveyId: string, mode: 'missing' | 'all' | 'out_of_date') =>
   request<RunSummary>(`/api/surveys/${surveyId}/translations/run?mode=${mode}`, { method: 'POST' });
+
+/**
+ * Read every transcript and translation Kobo saved for the survey's audio
+ * answers, in the background; returns the run to follow.
+ */
+export const importKoboHistory = (surveyId: string) =>
+  request<RunSummary>(`/api/surveys/${surveyId}/kobo-history/import`, { method: 'POST' });
 
 /** Translated transcripts not yet in Kobo, whose transcript Kobo shows. */
 export const sendTranslationsToKobo = (surveyId: string) =>
