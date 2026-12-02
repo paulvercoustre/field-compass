@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 
 /** The list column's width limits, in pixels. */
 export const COLUMN_MIN = 280;
-export const COLUMN_MAX = 720;
+const COLUMN_MAX = 720;
 /** Room always left for what is beside the column. */
 const ROOM_BESIDE = 360;
 
