@@ -735,8 +735,13 @@ def finish_if_done(db: Session, run_id: UUID | str | None) -> bool:
     if run is None or run.status != "background":
         db.commit()
         return False
+    stats = run.stats or {}
+    # A history import ends when it has read everything, or at once when
+    # stopped: one stopped while reading stops after the submission it is on.
     if has_open_items(db, run.run_id) or (
-        run.kind == KOBO_HISTORY and not (run.stats or {}).get("history_done")
+        run.kind == KOBO_HISTORY
+        and not stats.get("history_done")
+        and not stats.get("stop_requested")
     ):
         db.commit()
         return False
