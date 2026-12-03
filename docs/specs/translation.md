@@ -30,7 +30,7 @@ transcription:
 | Key | `survey_configs.translation_connection_id`: one of the owner's OpenAI-compatible keys, picked per survey in Account settings › AI integration, separately from AI review's `ai_connection_id`. |
 | Included usage | Counted in translated answers per account per month, shared by all the account's surveys (`AI_ALLOWANCE_TRANSLATIONS_PER_USER_MONTH`, default 500; the older `..._PER_SURVEY_MONTH` name is still read), on top of and apart from AI reviews. One call that cost credit = one translation. |
 | What AI review reads | The original answer, unchanged. |
-| Kobo's translations | Read from `_supplementalDetails` on pull. A translation Kobo shows in the survey's language is stored (origin `kobo`) and not translated here, unless it was made from an earlier transcript and the owner asks ([version-history.md](version-history.md)). |
+| Kobo's translations | Read from `_supplementalDetails` on pull. A translation Kobo shows in the survey's language is stored (origin `kobo`) and not translated here, unless the owner asks: for one made from an earlier transcript ([version-history.md](version-history.md)), or for all of them with "Translate all again" and "Also translate again the translations from Kobo". Kobo's text stays in the answer's history. |
 
 ## 3. Data
 
@@ -54,7 +54,8 @@ Calls go to `ai_usage` with feature `translation` and the submission's id.
 
 1. **Queueing** (`services/translation_queue.py`, `TranslationQueuer`), from
    the pull, after a transcription, and from
-   `POST /api/surveys/{id}/translations/run?mode=missing|all|out_of_date`:
+   `POST /api/surveys/{id}/translations/run?mode=missing|all|out_of_date`
+   (with `mode=all`, `include_kobo=true` redoes Kobo's translations too):
    - an answer with no letters (`-99`, a number) is skipped (`no_text`);
    - a transcript the speech model is sure is already in the language is
      skipped (`same_language`); for typed answers the AI says so
@@ -65,9 +66,14 @@ Calls go to `ai_usage` with feature `translation` and the submission's id.
    by language code: `{"translation": {"en": {"languageCode": "en", "value":
    "…"}}}`, with `pendingReview` and an empty value while one waits for review.
    - Kobo has one in the survey's language → stored as origin `kobo`; nothing
-     is sent to the AI, even by "Translate all again". Made from an earlier
-     transcript → counted as out of date, translated again only with
-     `mode=out_of_date` ([version-history.md](version-history.md)).
+     is sent to the AI, unless the owner includes Kobo's in "Translate all
+     again" (`include_kobo`). Made from an earlier transcript → counted as out
+     of date, translated again with `mode=out_of_date`
+     ([version-history.md](version-history.md)).
+   - Kobo's, replaced at the owner's request → ours keeps the text it
+     replaced (`kobo_replaces`). While Kobo still shows that text, a pull
+     keeps ours and sending replaces it; a different one, typed in Kobo
+     since, stands.
    - It is ours as sent (same text) → stays ours, unless its transcript
      changed since (translated again) or "Translate all again" redoes it.
    - Ours, changed in Kobo → Kobo's stands, marked "corrected in Kobo".
@@ -95,7 +101,8 @@ Calls go to `ai_usage` with feature `translation` and the submission's id.
    ```
 
    A translation corrected in Kobo, or made by Kobo, is never overwritten,
-   except one known to be of an earlier transcript.
+   except one known to be of an earlier transcript, or one the owner chose
+   to replace (`kobo_replaces`) that Kobo still shows unchanged.
 
 ## 5. What people see
 

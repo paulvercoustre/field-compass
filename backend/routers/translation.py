@@ -325,14 +325,18 @@ def translate_now(
     db: DbSession,
     current_user: CurrentUser,
     mode: Annotated[str, Query(pattern="^(missing|all|out_of_date)$")] = "missing",
+    include_kobo: Annotated[
+        bool, Query(description="With mode=all: Kobo's translations are translated again too")
+    ] = False,
 ):
     """
     Translate answers already pulled, without waiting for the next pull
     (owner). ``missing``: those with no translation in the survey's language
     yet, whose transcript changed since, or whose last attempt can be
-    retried. ``all``: every answer again, except translations Kobo has.
-    ``out_of_date``: only translations made from an earlier transcript,
-    Kobo's too. Nothing is transcribed.
+    retried. ``all``: every answer again; translations Kobo has (made or
+    corrected there) only with ``include_kobo``, their text kept in each
+    answer's history. ``out_of_date``: only translations made from an earlier
+    transcript, Kobo's too. Nothing is transcribed.
     """
     require_confirmed_for_ai(current_user)
     if not translation_settings(survey.config_data).active:
@@ -341,7 +345,14 @@ def translate_now(
             detail="Turn translation on and choose a language and questions first.",
         )
 
-    run = start_background_run(db, survey, TRANSLATION_RERUN, current_user, stats={"mode": mode})
+    replace_kobo = mode == "all" and include_kobo
+    run = start_background_run(
+        db,
+        survey,
+        TRANSLATION_RERUN,
+        current_user,
+        stats={"mode": mode, **({"include_kobo": True} if replace_kobo else {})},
+    )
     queuer = TranslationQueuer(db, survey, run_id=run.run_id, user_id=current_user.user_id)
     if mode == "out_of_date":
         _queue_out_of_date(db, survey, queuer)
@@ -353,7 +364,9 @@ def translate_now(
             .all()
         )
         for submission in submissions:
-            rows = queuer.consider_submission(submission, force=mode == "all")
+            rows = queuer.consider_submission(
+                submission, force=mode == "all", replace_kobo=replace_kobo
+            )
             if rows:
                 db.flush()
                 queuer.queue(rows)

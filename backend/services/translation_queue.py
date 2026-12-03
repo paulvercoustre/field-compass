@@ -181,6 +181,7 @@ class TranslationQueuer:
         *,
         force: bool = False,
         replace_out_of_date: bool = False,
+        replace_kobo: bool = False,
     ) -> tuple[AnswerTranslation | None, bool]:
         """
         Keep the stored translation in step with Kobo's: store Kobo's when it
@@ -190,9 +191,11 @@ class TranslationQueuer:
 
         A translation made from an earlier transcript does not stand: ours is
         translated again, as is ours sent to Kobo with ``force``; Kobo's only
-        with ``replace_out_of_date``, as someone may have typed it. Kobo still
-        showing a translation of an earlier transcript does not replace ours.
-        See docs/specs/version-history.md.
+        with ``replace_out_of_date``, as someone may have typed it, or with
+        ``replace_kobo`` (the owner translating everything again, Kobo's
+        too). Kobo still showing a translation of an earlier transcript, or
+        the one the owner chose to replace, does not replace ours. See
+        docs/specs/version-history.md.
         """
         language = self._target_language()
         found = kobo_translation(
@@ -218,7 +221,7 @@ class TranslationQueuer:
         if row is not None and row.origin == ORIGIN_KOBO and row.language == language:
             if row.text == found.text:
                 out_of_date = row.input_hash != current_hash
-                return row, not (out_of_date and replace_out_of_date)
+                return row, not (replace_kobo or (out_of_date and replace_out_of_date))
         elif row is not None and row.language == language:
             if row.status == "running":
                 return row, True
@@ -226,6 +229,8 @@ class TranslationQueuer:
                 # Ours as sent to Kobo, or settled on the next pull: made
                 # again when its transcript changed since, or when asked.
                 return row, not (force or row.input_hash != current_hash)
+            if row.kobo_replaces is not None and found.text == row.kobo_replaces.strip():
+                return row, False  # Kobo still shows the one the owner chose to replace
             if of_earlier_text(
                 self.db,
                 row.survey_id,
@@ -273,9 +278,10 @@ class TranslationQueuer:
         row.kobo_status = "edited_in_kobo" if corrected else "sent"
         row.kobo_language = found.language_code
         row.kobo_last_error = None
+        row.kobo_replaces = None
         record_translation(self.db, row)
         self.stats["translations_from_kobo"] += 1
-        return row, True
+        return row, not replace_kobo
 
     def _new_row(self, submission_id: int, question: TranslatableQuestion) -> AnswerTranslation:
         row = AnswerTranslation(
@@ -321,6 +327,10 @@ class TranslationQueuer:
             row.kobo_version_uuid = None
             row.kobo_language = None
             row.kobo_status = "not_sent"
+        if replacing:
+            # Replacing Kobo's, as the owner asked: ours stands over it on the
+            # next pull, and is sent over it when the survey sends translations.
+            row.kobo_replaces = row.text
         row.origin = ORIGIN_AI
         row.source = SOURCE_TRANSCRIPT if transcript is not None else SOURCE_TEXT
         row.transcript_id = transcript.transcript_id if transcript is not None else None
@@ -338,8 +348,6 @@ class TranslationQueuer:
         row.started_at = None
         row.finished_at = None
         if row.kobo_status != "edited_in_kobo" or replacing:
-            # Replacing Kobo's: sent when the survey sends translations, as
-            # Kobo shows one made from an earlier transcript.
             row.kobo_status = "not_sent"
         row.kobo_last_error = None
         now = datetime.utcnow()
@@ -382,6 +390,7 @@ class TranslationQueuer:
         *,
         force: bool = False,
         replace_out_of_date: bool = False,
+        replace_kobo: bool = False,
     ) -> AnswerTranslation | None:
         """
         A finished transcript: Kobo's translation of it when Kobo has one,
@@ -389,7 +398,8 @@ class TranslationQueuer:
         held back). Does not commit.
 
         ``replace_out_of_date``: Kobo's translation, made from an earlier
-        transcript, is translated again here too.
+        transcript, is translated again here too. ``replace_kobo``: Kobo's
+        translation is translated again here whatever it was made from.
         """
         if not self.active or transcript.status != "success":
             return None
@@ -414,6 +424,7 @@ class TranslationQueuer:
                 transcript,
                 force=force,
                 replace_out_of_date=replace_out_of_date,
+                replace_kobo=replace_kobo,
             )
             if from_kobo:
                 return None
@@ -424,15 +435,17 @@ class TranslationQueuer:
             (transcript.text or "").strip(),
             transcript=transcript,
             force=force,
-            replace_kobo=replace_out_of_date and row is not None and out_of_date(row, transcript),
+            replace_kobo=replace_kobo
+            or (replace_out_of_date and row is not None and out_of_date(row, transcript)),
         )
 
     def consider_submission(
-        self, submission: SubmissionCurrent, *, force: bool = False
+        self, submission: SubmissionCurrent, *, force: bool = False, replace_kobo: bool = False
     ) -> list[AnswerTranslation]:
         """
         Every chosen question of a submission: its typed answer, or its
         finished transcript. Returns the rows to queue. Does not commit.
+        ``replace_kobo``: Kobo's translations are translated again too.
         """
         if not self.active:
             return []
@@ -450,7 +463,9 @@ class TranslationQueuer:
             if question.kind == "audio":
                 transcript = transcripts.get(question.path)
                 if transcript is not None:
-                    row = self.consider_transcript(transcript, submission, force=force)
+                    row = self.consider_transcript(
+                        transcript, submission, force=force, replace_kobo=replace_kobo
+                    )
                     if row is not None:
                         touched.append(row)
                 continue

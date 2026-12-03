@@ -112,6 +112,8 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
   /** What is being started: a translation run (by mode), or the history import. */
   const [starting, setStarting] = useState<'missing' | 'all' | 'out_of_date' | 'history' | null>(null);
   const [translateAgain, setTranslateAgain] = useState(false);
+  /** In “Translate all again”: Kobo's translations are redone too. */
+  const [includeKobo, setIncludeKobo] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -193,7 +195,7 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
     setError(null);
     setStarting(mode);
     try {
-      trackRun(await translateNow(surveyId, mode));
+      trackRun(await translateNow(surveyId, mode, { includeKobo: mode === 'all' && includeKobo }));
       setTranslateAgain(false);
       setPanelOpen(true);
       load();
@@ -255,7 +257,8 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
       </div>
       <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
         Answers to the questions you choose are translated into one language by AI, so everyone can read them: typed
-        answers, and the transcripts of recorded ones. Translations already made in Kobo are kept, not redone.
+        answers, and the transcripts of recorded ones. Translations already made in Kobo are kept, unless you choose to
+        translate them again.
       </p>
       {key.viewer_is_owner && (
         <div className="mb-4">
@@ -568,10 +571,13 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
                     Send {counts.kobo.unsent.toLocaleString()} to Kobo
                   </Button>
                 )}
-                {counts.success > 0 && (
+                {counts.success + counts.from_kobo > 0 && (
                   <button
                     type="button"
-                    onClick={() => setTranslateAgain(true)}
+                    onClick={() => {
+                      setIncludeKobo(false);
+                      setTranslateAgain(true);
+                    }}
                     className="text-xs font-medium text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
                   >
                     Translate all again
@@ -608,15 +614,39 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
         onCancel={() => setTranslateAgain(false)}
       >
         <p>
-          About {plural(counts.success + counts.missing, 'answer')} are sent to {whoTranslates ?? 'the AI provider'}{' '}
-          again.
+          About {plural(counts.success + counts.missing + (includeKobo ? counts.from_kobo : 0), 'answer')} are sent to{' '}
+          {whoTranslates ?? 'the AI provider'} again.
           {allowance &&
             ` ${allowance.remaining.toLocaleString()} included translations are left this month across your surveys; the rest wait until next month.`}
         </p>
-        <p>
-          Translations made or corrected in Kobo are kept. Ours are all translated again, including those already sent
-          to Kobo. To redo only the translations of corrected transcripts, use “Translate again” on those instead.
-        </p>
+        <p>Ours are all translated again, including those already sent to Kobo. Nothing is transcribed again.</p>
+        {counts.from_kobo > 0 && (
+          <div className="flex items-start">
+            <input
+              id="translate-again-kobo"
+              type="checkbox"
+              className={`mt-0.5 ${checkboxClass}`}
+              checked={includeKobo}
+              onChange={(e) => setIncludeKobo(e.target.checked)}
+            />
+            <label htmlFor="translate-again-kobo" className="ml-3">
+              <span className="font-medium">
+                Also translate again the {plural(counts.from_kobo, 'translation')} from Kobo
+              </span>
+              <span className="block text-xs text-gray-500 dark:text-gray-400">
+                Made or corrected in Kobo, by someone or by Kobo, or made here before the survey was added again. Each
+                one’s text is kept in the answer’s history{settings.send_to_kobo && ', and Kobo keeps it in its own'}.
+                {settings.send_to_kobo && ' Ours replace them in Kobo, unless someone changes them there first.'}
+              </span>
+            </label>
+          </div>
+        )}
+        {outOfDate > 0 && !includeKobo && (
+          <p>
+            To redo only the {plural(outOfDate, 'translation')} made from an earlier transcript, use “Translate{' '}
+            {outOfDate === 1 ? 'it' : outOfDate.toLocaleString()} again” instead.
+          </p>
+        )}
       </ConfirmDialog>
     </section>
   );

@@ -265,6 +265,81 @@ class TestOutOfDate:
         assert (latest.text, latest.kobo_version_uuid) == ("It rained a lot", "t-new")
 
 
+def _kobos_own(test_db, survey, text="It rained hard"):
+    """A translation Kobo shows of the current transcript: typed there, or made there."""
+    submission, transcript = _transcript(test_db, survey, source="kobo", kobo_status="sent")
+    _in_kobo(test_db, submission, {"languageCode": "en", "value": text})
+    _consider(test_db, survey, submission)
+    assert (_row(test_db).origin, _row(test_db).text) == ("kobo", text)
+    return submission, transcript
+
+
+def _kobo_shows(kobo, text, uuid="t-kobo"):
+    version = {
+        "_uuid": uuid,
+        "_dateCreated": "2026-10-06T10:00:00Z",
+        "_data": {"language": "en", "value": text},
+    }
+    kobo.replies[("GET", "/supplement/")] = jobs._kobo_response(
+        200, {STORY: {"manual_translation": {"en": {"_versions": [version]}}}}
+    )
+
+
+class TestTranslateEverything:
+    def test_kobos_are_kept_unless_the_owner_includes_them(self, test_db, survey, ai, owner):
+        submission, _ = _kobos_own(test_db, survey)
+        translate_now(survey, test_db, owner, mode="all")
+        assert (_row(test_db).origin, _row(test_db).status) == ("kobo", "success")
+
+        summary = translate_now(survey, test_db, owner, mode="all", include_kobo=True)
+        assert summary["translations"]["queued"] == 2  # the story, and the typed answer again
+        row = _row(test_db)
+        assert (row.origin, row.status, row.kobo_replaces) == ("ai", "pending", "It rained hard")
+
+        # The next pull keeps ours: Kobo still shows the one replaced.
+        _consider(test_db, survey, submission)
+        assert (_row(test_db).origin, _row(test_db).status) == ("ai", "pending")
+        _translate(test_db, _row(test_db))
+        _consider(test_db, survey, submission)
+        assert (_row(test_db).origin, _row(test_db).text) == ("ai", "It rained")
+        assert _versions(test_db, "translation") == [
+            ("It rained hard", "kobo"),
+            ("It rained", "field_compass"),
+        ]
+
+    def test_one_typed_in_kobo_after_still_stands(self, test_db, survey, ai, owner):
+        submission, _ = _kobos_own(test_db, survey)
+        translate_now(survey, test_db, owner, mode="all", include_kobo=True)
+        _translate(test_db, _row(test_db))
+        _in_kobo(test_db, submission, {"languageCode": "en", "value": "It poured"})
+        _consider(test_db, survey, submission)
+        row = _row(test_db)
+        assert (row.origin, row.text, row.kobo_replaces) == ("kobo", "It poured", None)
+
+    def test_sent_over_the_one_replaced(self, test_db, survey, ai, owner, kobo):
+        _translating(test_db, survey, send_to_kobo=True)
+        _kobos_own(test_db, survey)
+        translate_now(survey, test_db, owner, mode="all", include_kobo=True)
+        _translate(test_db, _row(test_db))
+        row = _row(test_db)
+        assert row.kobo_status == "pending"
+        _kobo_shows(kobo, "It rained hard")
+        kobo.replies[("PATCH", "/supplement/")] = _translation_reply(uuid="t-new")
+        assert _send(test_db, row)["status"] == "sent"
+        assert any(m == "PATCH" for m, _, _ in kobo.calls)
+        row = _row(test_db)
+        assert (row.kobo_version_uuid, row.kobo_replaces) == ("t-new", None)
+
+    def test_not_sent_over_one_typed_in_kobo_since(self, test_db, survey, ai, owner, kobo):
+        _translating(test_db, survey, send_to_kobo=True)
+        _kobos_own(test_db, survey)
+        translate_now(survey, test_db, owner, mode="all", include_kobo=True)
+        _translate(test_db, _row(test_db))
+        _kobo_shows(kobo, "It poured")
+        assert _send(test_db, _row(test_db))["status"] == "edited_in_kobo"
+        assert not any(m == "PATCH" for m, _, _ in kobo.calls)
+
+
 def _supplement():
     """Kobo's history: ours sent from the old survey, then a native speaker's correction."""
     return {
