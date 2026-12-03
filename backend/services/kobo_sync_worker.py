@@ -356,7 +356,10 @@ def run_translation_kobo_send_job(
                     raise
                 current = None
             shown = (current.get("_data") or {}).get("value") if current else None
-            if shown and of_earlier_text(
+            replaced = (row.kobo_replaces or "").strip()
+            if shown and replaced and str(shown).strip() == replaced:
+                pass  # Kobo shows the one the owner chose to replace: ours replaces it.
+            elif shown and of_earlier_text(
                 db,
                 row.survey_id,
                 row.submission_id,
@@ -391,6 +394,7 @@ def run_translation_kobo_send_job(
         row.kobo_version_uuid = version
         row.kobo_language = language
         row.kobo_sent_at = datetime.utcnow()
+        row.kobo_replaces = None
         attach_kobo_version(
             db,
             row.survey_id,

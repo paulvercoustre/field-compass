@@ -114,7 +114,8 @@ On each pull, for a transcript's translation that Kobo shows:
 
 The Kobo send job checks what Kobo shows first, as before: it does not
 overwrite a translation someone made in Kobo, except one known to be of an
-earlier transcript.
+earlier transcript, or one the owner chose to replace that Kobo still shows
+unchanged.
 
 ### Importing Kobo's history
 
@@ -150,8 +151,11 @@ an earlier transcript says so: "Made from an earlier transcript".
   transcribed.
 - **Import history from Kobo** (owner), with what it does, when the survey
   has audio questions; then the run's progress, like any run.
-- "Translate all again" says what it now does: Kobo's own translations are
-  kept; ours, even sent to Kobo, are translated again.
+- "Translate all again" says what it does: ours, even sent to Kobo, are
+  translated again; Kobo's are kept unless the owner ticks "Also translate
+  again the N translations from Kobo" (each one's text stays in the answer's
+  history). It names the out-of-date button ("Translate N again") when there
+  are some.
 
 ## 7. Phases
 

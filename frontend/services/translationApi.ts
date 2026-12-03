@@ -67,7 +67,7 @@ export interface TranslationOverview {
     not_run: number;
     /** Already in the language, or nothing to translate. */
     skipped: number;
-    /** Translations Kobo already had: never translated here. */
+    /** Translations Kobo already had: kept unless the owner translates them again. */
     from_kobo: number;
     /** Answers with no translation in the survey's language yet. */
     missing: number;
@@ -124,9 +124,18 @@ export const saveTranslationSettings = (surveyId: string, input: TranslationSett
 /**
  * Translate answers already pulled, now; returns the run to follow.
  * "out_of_date": only translations made from an earlier transcript, Kobo's too.
+ * "all" with `includeKobo`: the translations made or corrected in Kobo are
+ * redone too (their text stays in each answer's history).
  */
-export const translateNow = (surveyId: string, mode: 'missing' | 'all' | 'out_of_date') =>
-  request<RunSummary>(`/api/surveys/${surveyId}/translations/run?mode=${mode}`, { method: 'POST' });
+export const translateNow = (
+  surveyId: string,
+  mode: 'missing' | 'all' | 'out_of_date',
+  { includeKobo = false }: { includeKobo?: boolean } = {}
+) =>
+  request<RunSummary>(
+    `/api/surveys/${surveyId}/translations/run?mode=${mode}${includeKobo ? '&include_kobo=true' : ''}`,
+    { method: 'POST' }
+  );
 
 /**
  * Read every transcript and translation Kobo saved for the survey's audio

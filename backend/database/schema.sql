@@ -444,6 +444,7 @@ CREATE TABLE answer_translations (
     kobo_status VARCHAR(20) NOT NULL DEFAULT 'not_sent',
     kobo_language VARCHAR(16),
     kobo_version_uuid VARCHAR(64),
+    kobo_replaces TEXT,
     kobo_attempted_at TIMESTAMP WITH TIME ZONE,
     kobo_sent_at TIMESTAMP WITH TIME ZONE,
     kobo_last_error TEXT,
@@ -454,7 +455,8 @@ CREATE TABLE answer_translations (
 );
 
 COMMENT ON TABLE answer_translations IS 'Answers (typed, or transcripts) translated by the survey''s AI provider, and whether each transcript translation was sent to Kobo';
-COMMENT ON COLUMN answer_translations.origin IS 'ai (translated by Field Compass) | kobo (the translation Kobo shows, read on pull; never translated again)';
+COMMENT ON COLUMN answer_translations.origin IS 'ai (translated by Field Compass) | kobo (the translation Kobo shows, read on pull; translated again only when the owner asks)';
+COMMENT ON COLUMN answer_translations.kobo_replaces IS 'Kobo''s translation the owner chose to replace with this one: while Kobo still shows it, a pull keeps ours and sending replaces it';
 COMMENT ON COLUMN answer_translations.source IS 'text (a typed answer) | transcript (an audio answer''s transcript)';
 COMMENT ON COLUMN answer_translations.status IS 'pending | running | success | failed | skipped | not_run_allowance | cancelled';
 COMMENT ON COLUMN answer_translations.kobo_status IS 'not_sent | pending | sent | failed | unsupported | edited_in_kobo';

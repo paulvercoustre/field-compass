@@ -810,6 +810,9 @@ class AnswerTranslation(Base):
     kobo_version_uuid: Mapped[str | None] = mapped_column(
         String(64), nullable=True
     )  # the version we created
+    # Kobo's translation the owner chose to replace with this one: while Kobo
+    # still shows it, a pull keeps ours and sending replaces it.
+    kobo_replaces: Mapped[str | None] = mapped_column(Text, nullable=True)
     kobo_attempted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
