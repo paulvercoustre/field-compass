@@ -78,6 +78,9 @@ celery_app.conf.update(
         # Pulls, transcriptions and Kobo sends on their own queues, so a long
         # recording never holds up AI reviews and the two scale separately.
         "services.pull_worker.run_pull_task": {"queue": "pulls"},
+        # Reads from Kobo, like a pull. tests/test_job_queue.py fails for a
+        # task left out here: it would go to "default", which no worker reads.
+        "services.kobo_history.import_kobo_history_task": {"queue": "pulls"},
         "services.transcription_worker.transcribe_recording_task": {"queue": "transcriptions"},
         "services.transcription_worker.sweep_background_work": {"queue": "transcriptions"},
         "services.kobo_sync_worker.send_transcript_to_kobo_task": {"queue": "kobo_sync"},

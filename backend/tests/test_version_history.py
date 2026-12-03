@@ -23,6 +23,7 @@ from database.models import (
 )
 from etl.audio import audio_questions
 from etl.translation import translation_input_hash
+from routers.activity import stop_run_endpoint
 from routers.kobo_history import import_history_from_kobo
 from routers.transcription import get_submission_transcripts
 from routers.translation import _counts, get_submission_translations, translate_now
@@ -416,6 +417,22 @@ class TestKoboHistory:
         assert run.status == "failed" and "Kobo API key" in run.error
         note = test_db.query(Notification).one()
         assert note.title == "Couldn't import Test Survey's history from Kobo"
+
+    def test_stopping_an_import_that_never_started_ends_it(
+        self, test_db, survey, ai, owner, monkeypatch
+    ):
+        _recreated(test_db, survey)
+        monkeypatch.setattr(database, "SessionLocal", sessionmaker(bind=test_db.get_bind()))
+        monkeypatch.setattr(
+            kobo_history.import_kobo_history_task, "apply_async", lambda **kwargs: None
+        )
+        run_id = import_history_from_kobo(survey, test_db, owner)["run_id"]
+
+        summary = stop_run_endpoint(run_id, test_db, owner)
+        assert summary["status"] == "stopped"
+        # Its task, if it ever arrives, does nothing; a new import can start.
+        assert kobo_history.run_history_import(run_id, pause=0) == {"status": "stale"}
+        assert import_history_from_kobo(survey, test_db, owner)["status"] == "background"
 
     def test_an_import_that_stalls_is_failed_and_its_starter_told(
         self, test_db, survey, ai, owner, monkeypatch
