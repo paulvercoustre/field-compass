@@ -31,6 +31,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
+import regex as safe_regex
+
 from etl.dk_utils import is_dk_value
 from forms.answers import find_answer
 from forms.xpath import REF, to_python
@@ -52,6 +54,8 @@ AGGREGATES = frozenset({"sum", "count", "min", "max", "dont_know"})
 
 _MAX_REGEX = 200
 _MAX_REGEX_INPUT = 2000
+# A pattern that backtracks without end ((a|aa)+$) is stopped, not waited for.
+_REGEX_TIMEOUT_SECONDS = 0.05
 _ISO_DATE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})")
 _EPOCH = date(1970, 1, 1)
 
@@ -555,10 +559,14 @@ def _text_test(test: Callable[[str, str], bool]) -> Callable[[Any, Any], Any]:
     return apply
 
 
-_REGEX_CACHE: dict[str, re.Pattern[str]] = {}
+_REGEX_CACHE: dict[str, Any] = {}
 
 
 def _regex(value: Any, pattern: Any) -> Any:
+    """
+    The `regex` module, not `re`: it takes a timeout, so one pattern that
+    backtracks without end can't stall a pull or a preview.
+    """
     text, source = to_text(value), to_text(pattern)
     if text is UNKNOWN or source is UNKNOWN:
         return UNKNOWN
@@ -566,8 +574,17 @@ def _regex(value: Any, pattern: Any) -> Any:
         raise FormulaError(f"regex() patterns are limited to {_MAX_REGEX} characters.")
     compiled = _REGEX_CACHE.get(source)
     if compiled is None:
-        compiled = _REGEX_CACHE[source] = re.compile(source)
-    return compiled.search(text[:_MAX_REGEX_INPUT]) is not None
+        try:
+            compiled = _REGEX_CACHE[source] = safe_regex.compile(source)
+        except safe_regex.error as exc:
+            raise FormulaError(f"regex() can't read the pattern: {exc}") from None
+    try:
+        return compiled.search(text[:_MAX_REGEX_INPUT], timeout=_REGEX_TIMEOUT_SECONDS) is not None
+    except TimeoutError:
+        raise FormulaError(
+            "regex() took too long on an answer: simplify the pattern (nested repeats such as "
+            "(a|aa)+ make it backtrack)."
+        ) from None
 
 
 def _date(value: Any) -> Any:
