@@ -7,7 +7,8 @@ use -- are kept for
 USAGE_RETENTION_MONTHS (24 unless set), as the privacy notice says, and
 deleted by a nightly task on Celery beat. The same task deletes emailed links
 a day after they expire or are used, and survey invitations 30 days after
-they are accepted or expire.
+they are accepted or expire, and AI assistants' tokens once they stop
+working (expired, revoked, or made before a password reset).
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from database.models import AIUsage, AppEvent
-from services import email_tokens, invitations
+from services import api_tokens, email_tokens, invitations
 from services.database import SessionLocal
 from services.job_queue import celery_app
 from settings import get_settings
@@ -61,12 +62,22 @@ def delete_finished_links(db: Session, now: datetime | None = None) -> tuple[int
     return links, finished
 
 
+def delete_finished_tokens(db: Session, now: datetime | None = None) -> int:
+    """Delete AI assistants' tokens that expired or were revoked, and commit."""
+    tokens = api_tokens.delete_finished(db, now)
+    db.commit()
+    return tokens
+
+
 @celery_app.task(name="services.retention_worker.delete_old_usage_records_task")
 def delete_old_usage_records_task() -> dict[str, int]:
     """Run nightly on beat; deleting nothing the second time is not an error."""
     with SessionLocal() as db:
         events, usage = delete_old_usage_records(db)
         links, finished = delete_finished_links(db)
+        tokens = delete_finished_tokens(db)
+    if tokens:
+        logger.info("Deleted %s assistant tokens that expired or were revoked", tokens)
     if events or usage:
         logger.info("Deleted %s usage events and %s AI usage rows past retention", events, usage)
     if links or finished:
@@ -76,4 +87,5 @@ def delete_old_usage_records_task() -> dict[str, int]:
         "ai_usage": usage,
         "email_tokens": links,
         "survey_invitations": finished,
+        "api_tokens": tokens,
     }

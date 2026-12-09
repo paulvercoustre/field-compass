@@ -144,3 +144,51 @@ def test_formula_checks_change_the_validation_hash(test_db, survey):
     )
     test_db.commit()
     assert HFCEngine(test_db, survey).compute_validation_hash() != before
+
+
+def _days(monkeypatch):
+    """Lets a test move today() on, as the engine sees it."""
+    from datetime import date
+
+    import etl.hfc_engine as hfc_engine
+
+    class Day(date):
+        current = date(2026, 12, 9)
+
+        @classmethod
+        def today(cls):
+            return cls.current
+
+    monkeypatch.setattr(hfc_engine, "date", Day)
+    return Day
+
+
+def test_a_check_on_today_is_rerun_each_day(test_db, survey, monkeypatch):
+    create_rule(
+        test_db,
+        survey,
+        None,
+        rule_name="Interview in the future",
+        rule_data={"syntax": "xlsform", "check_expression": "${today} > today()"},
+    )
+    test_db.commit()
+    day = _days(monkeypatch)
+    first = HFCEngine(test_db, survey).compute_validation_hash()
+    assert HFCEngine(test_db, survey).compute_validation_hash() == first
+    day.current = day(2026, 12, 10)
+    assert HFCEngine(test_db, survey).compute_validation_hash() != first
+
+
+def test_checks_without_today_keep_their_hash_across_days(test_db, survey, monkeypatch):
+    create_rule(
+        test_db,
+        survey,
+        None,
+        rule_name="Low reliability",
+        rule_data={"syntax": "xlsform", "check_expression": "${debrief_reliability} = 'low'"},
+    )
+    test_db.commit()
+    day = _days(monkeypatch)
+    first = HFCEngine(test_db, survey).compute_validation_hash()
+    day.current = day(2026, 12, 10)
+    assert HFCEngine(test_db, survey).compute_validation_hash() == first

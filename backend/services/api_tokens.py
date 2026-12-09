@@ -123,6 +123,21 @@ def listed(db: Session, user: User) -> list[ApiToken]:
     return [token for token in tokens if is_live(token, user)]
 
 
+def delete_finished(db: Session, now: datetime | None = None) -> int:
+    """
+    Delete tokens that no longer work -- expired, revoked, or made before a
+    password reset -- in the caller's transaction. The nightly retention task
+    runs it, as the privacy notice says: kept until it stops working.
+    """
+    now = now or datetime.utcnow()
+    finished = 0
+    for token, user in db.query(ApiToken, User).join(User, User.user_id == ApiToken.user_id).all():
+        if not is_live(token, user, now):
+            db.delete(token)
+            finished += 1
+    return finished
+
+
 def revoke(db: Session, user: User, token_id: UUID) -> bool:
     """
     Revoke one of the user's tokens. Revoking a connected app's refresh token

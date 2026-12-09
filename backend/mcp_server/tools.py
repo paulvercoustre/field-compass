@@ -298,6 +298,10 @@ def test_check(
             )
         except FormulaError as exc:
             raise ToolError(str(exc)) from None
+        # The submission number lets the user open the example; when it came in
+        # says nothing about the check, so it stays here.
+        for example in result["examples"]:
+            example.pop("submitted_at", None)
         return {**report.as_dict(), **result}
 
 
