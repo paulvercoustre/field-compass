@@ -24,20 +24,24 @@ language can do.
 from __future__ import annotations
 
 import ast
+import functools
 import math
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import regex as safe_regex
 
 from etl.dk_utils import is_dk_value
 from forms.answers import find_answer
-from forms.xpath import REF, to_python
+from forms.xpath import references, to_python
 
 SYNTAX = "xlsform"
+MAX_FORMULA_LENGTH = 4000
+_MAX_AST_DEPTH = 60
+_MAX_AST_NODES = 600
 
 # Python name of a function -> how the formula writes it, for messages.
 _SPELLING = {
@@ -57,7 +61,6 @@ _MAX_REGEX_INPUT = 2000
 # A pattern that backtracks without end ((a|aa)+$) is stopped, not waited for.
 _REGEX_TIMEOUT_SECONDS = 0.05
 _ISO_DATE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})")
-_EPOCH = date(1970, 1, 1)
 
 
 def is_formula_rule(rule_data: Mapping[str, Any] | None) -> bool:
@@ -66,6 +69,10 @@ def is_formula_rule(rule_data: Mapping[str, Any] | None) -> bool:
 
 class FormulaError(ValueError):
     """A formula (or message template) that cannot be read."""
+
+
+class FormulaTimeoutError(FormulaError):
+    """A formula evaluation (such as catastrophic regex backtracking) that ran out of time."""
 
 
 class _Unknown:
@@ -119,9 +126,13 @@ class Context:
     shown: Callable[[str], bool | None] | None = None
     # Names of the questions that live inside a repeat, from the form.
     repeat_questions: frozenset[str] = frozenset()
+    # Question name -> the repeat it lives directly inside, from the form.
+    question_repeats: Mapping[str, str] = field(default_factory=dict)
     today: date = field(default_factory=date.today)
     # Formats an answer for a message; the preview redacts free text with it.
     display: Callable[[Answer], str] | None = None
+    # Whether a question's answer is safe to expose verbatim in redacted previews.
+    is_safe: Callable[[str, Any], bool] | None = None
 
 
 # --------------------------------------------------------------------------
@@ -143,8 +154,12 @@ _ARITHMETIC = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod)
 
 def compile_formula(source: str) -> Formula:
     """Read a formula once; raise FormulaError saying what is wrong."""
+    if not isinstance(source, str):
+        raise FormulaError("The formula must be text.")
     if not source or not source.strip():
         raise FormulaError("The formula is empty.")
+    if len(source) > MAX_FORMULA_LENGTH:
+        raise FormulaError(f"The formula is too long (over {MAX_FORMULA_LENGTH} characters).")
     _check_balance(source)
     refs: dict[str, str] = {}
     python = to_python(source, refs)
@@ -154,6 +169,8 @@ def compile_formula(source: str) -> Formula:
         tree = ast.parse(python, mode="eval")
     except SyntaxError as exc:
         raise FormulaError(_syntax_message(python, exc, aliases)) from None
+    except (RecursionError, MemoryError):
+        raise FormulaError("The formula is too deeply nested: simplify it.") from None
     _check_nodes(tree, aliases)
     return Formula(source=source, tree=tree, aliases=aliases, names=tuple(refs))
 
@@ -173,6 +190,8 @@ def _check_balance(source: str) -> None:
             end = source.find("}", index)
             if end == -1:
                 raise FormulaError("A `${` is never closed: write `${question_name}`.")
+            if not source[index + 2 : end].strip():
+                raise FormulaError("The formula has an empty `${}`.")
             index = end
         elif char == "(":
             depth += 1
@@ -208,12 +227,21 @@ def _syntax_message(python: str, exc: SyntaxError, aliases: dict[str, str]) -> s
 
 
 def _check_nodes(tree: ast.Expression, aliases: dict[str, str]) -> None:
-    callees = {
-        id(node.func)
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-    }
-    for node in ast.walk(tree):
+    nodes: list[ast.AST] = []
+    callees: set[int] = set()
+    stack: list[tuple[ast.AST, int]] = [(tree, 0)]
+    while stack:
+        current, depth = stack.pop()
+        if depth > _MAX_AST_DEPTH or len(nodes) >= _MAX_AST_NODES:
+            raise FormulaError(
+                "The formula is too deeply nested or has too many parts: split it into smaller checks."
+            )
+        nodes.append(current)
+        if isinstance(current, ast.Call) and isinstance(current.func, ast.Name):
+            callees.add(id(current.func))
+        stack.extend((child, depth + 1) for child in ast.iter_child_nodes(current))
+
+    for node in nodes:
         if isinstance(node, ast.Expression | ast.Load | ast.And | ast.Or | ast.Not):
             continue
         if id(node) in callees:
@@ -274,6 +302,8 @@ def _describe_arity(arity: tuple[int, float]) -> str:
 # Values
 # --------------------------------------------------------------------------
 
+_EPOCH = date(1970, 1, 1)
+
 
 def _parse_number(text: str) -> Any:
     try:
@@ -308,7 +338,10 @@ def to_number(value: Any) -> Any:
     if isinstance(value, bool):
         return 1.0 if value else 0.0
     if isinstance(value, int | float):
-        number = float(value)
+        try:
+            number = float(value)
+        except OverflowError:
+            return UNKNOWN
         return number if not math.isnan(number) else UNKNOWN
     if isinstance(value, date):
         return float((_as_date(value) - _EPOCH).days)  # type: ignore[operator]
@@ -336,6 +369,45 @@ def to_bool(value: Any) -> Any:
     return UNKNOWN
 
 
+def _as_bool_literal(value: Any) -> Any:
+    """Boolean meaning of an answer or value when compared with true() or false()."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int | float):
+        if math.isnan(value):
+            return UNKNOWN
+        if value == 1:
+            return True
+        if value == 0:
+            return False
+        return UNKNOWN
+    if isinstance(value, Answer | str):
+        if isinstance(value, Answer) and value.missing:
+            return UNKNOWN
+        text = (value.text if isinstance(value, Answer) else value).strip().lower()
+        if text in ("true", "1", "yes"):
+            return True
+        if text in ("false", "0", "no"):
+            return False
+        return UNKNOWN
+    return UNKNOWN
+
+
+def _matches_dk_literal(raw: Any, literal: Any) -> bool:
+    if literal is UNKNOWN or isinstance(literal, bool | Answer | Repeat):
+        return False
+    raw_text = str(raw).strip()
+    lit_text = str(literal).strip()
+    if not raw_text or not lit_text:
+        return False
+    if raw_text.lower() == lit_text.lower():
+        return True
+    raw_num, lit_num = _parse_number(raw_text), _parse_number(lit_text)
+    if raw_num is not UNKNOWN and lit_num is not UNKNOWN:
+        return bool(raw_num == lit_num)
+    return False
+
+
 def to_text(value: Any) -> Any:
     if value is UNKNOWN or isinstance(value, Repeat):
         return UNKNOWN
@@ -343,7 +415,7 @@ def to_text(value: Any) -> Any:
         return UNKNOWN if value.missing else value.text
     if isinstance(value, bool):
         return "true" if value else "false"
-    if isinstance(value, float) and value.is_integer():
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
         return str(int(value))
     if isinstance(value, date):
         return value.isoformat()
@@ -365,11 +437,20 @@ def _compare(op: ast.cmpop, left: Any, right: Any) -> Any:
         if isinstance(answer, Answer) and is_empty_text and isinstance(op, ast.Eq | ast.NotEq):
             empty = answer.missing and not answer.dk
             return empty if isinstance(op, ast.Eq) else not empty
+        # An explicit `${q} = 'dont_know'` (or `= -99`) matches that DK choice;
+        # every other comparison with a DK answer stays UNKNOWN.
+        if (
+            isinstance(answer, Answer)
+            and answer.dk
+            and isinstance(op, ast.Eq)
+            and _matches_dk_literal(answer.raw, other)
+        ):
+            return True
     if any(isinstance(side, Answer) and side.missing for side in (left, right)):
         return UNKNOWN
 
     if isinstance(left, bool) or isinstance(right, bool):
-        a, b = to_bool(left), to_bool(right)
+        a, b = _as_bool_literal(left), _as_bool_literal(right)
         if a is UNKNOWN or b is UNKNOWN or not isinstance(op, ast.Eq | ast.NotEq):
             return UNKNOWN
         return (a == b) if isinstance(op, ast.Eq) else (a != b)
@@ -423,25 +504,57 @@ def _days(value: Any) -> Any:
 
 
 def _arithmetic(op: ast.operator, left: Any, right: Any) -> Any:
+    if left is UNKNOWN or right is UNKNOWN:
+        return UNKNOWN
+    if isinstance(left, Repeat) or isinstance(right, Repeat):
+        return UNKNOWN
+    if any(isinstance(side, Answer) and side.missing for side in (left, right)):
+        return UNKNOWN
+
+    left_date, right_date = _as_date(left), _as_date(right)
+    if isinstance(op, ast.Sub) and left_date is not None and right_date is not None:
+        return float((left_date - right_date).days)
+    if isinstance(op, ast.Add | ast.Sub) and (isinstance(left, date) or isinstance(right, date)):
+        if isinstance(left, date) and right_date is None:
+            delta = to_number(right)
+            if delta is UNKNOWN or not math.isfinite(delta):
+                return UNKNOWN
+            offset = delta if isinstance(op, ast.Add) else -delta
+            try:
+                return left + timedelta(days=round(offset))
+            except (OverflowError, ValueError):
+                return UNKNOWN
+        if isinstance(right, date) and isinstance(op, ast.Add) and left_date is None:
+            delta = to_number(left)
+            if delta is UNKNOWN or not math.isfinite(delta):
+                return UNKNOWN
+            try:
+                return right + timedelta(days=round(delta))
+            except (OverflowError, ValueError):
+                return UNKNOWN
+
     if isinstance(left, date) or isinstance(right, date):
         left, right = _days(left), _days(right)
     a, b = to_number(left), to_number(right)
     if a is UNKNOWN or b is UNKNOWN:
         return UNKNOWN
-    if isinstance(op, ast.Add):
-        result = a + b
-    elif isinstance(op, ast.Sub):
-        result = a - b
-    elif isinstance(op, ast.Mult):
-        result = a * b
-    elif isinstance(op, ast.Div):
-        if b == 0:  # XPath: x div 0 is +/- infinity, 0 div 0 is NaN
-            return UNKNOWN if a == 0 else math.copysign(math.inf, a)
-        result = a / b
-    else:
-        if b == 0:
-            return UNKNOWN
-        result = math.fmod(a, b)  # XPath mod keeps the dividend's sign
+    try:
+        if isinstance(op, ast.Add):
+            result = a + b
+        elif isinstance(op, ast.Sub):
+            result = a - b
+        elif isinstance(op, ast.Mult):
+            result = a * b
+        elif isinstance(op, ast.Div):
+            if b == 0:  # XPath: x div 0 is +/- infinity, 0 div 0 is NaN
+                return UNKNOWN if a == 0 else math.copysign(math.inf, a)
+            result = a / b
+        else:
+            if b == 0 or not math.isfinite(a):
+                return UNKNOWN
+            result = a if not math.isfinite(b) else math.fmod(a, b)  # XPath mod keeps dividend sign
+    except OverflowError:
+        return UNKNOWN
     return UNKNOWN if math.isnan(result) else result
 
 
@@ -453,6 +566,8 @@ def _arithmetic(op: ast.operator, left: Any, right: Any) -> Any:
 def _items(value: Any) -> list[Any] | None:
     """The answers an aggregate reads, or None if one of them is unknown."""
     if isinstance(value, Repeat):
+        if any(isinstance(item, Answer) and item.dk for item in value.items):
+            return None
         return [item for item in value.items if not (isinstance(item, Answer) and item.missing)]
     if value is UNKNOWN or (isinstance(value, Answer) and value.missing):
         return None
@@ -460,8 +575,14 @@ def _items(value: Any) -> list[Any] | None:
 
 
 def _selected(answer: Any, choice: Any) -> Any:
-    text, code = to_text(answer), to_text(choice)
-    if text is UNKNOWN or code is UNKNOWN:
+    code = to_text(choice)
+    if code is UNKNOWN:
+        return UNKNOWN
+    if isinstance(answer, Answer) and answer.dk:
+        tokens = str(answer.raw).strip().lower().split()
+        return True if code.strip().lower() in tokens else UNKNOWN
+    text = to_text(answer)
+    if text is UNKNOWN:
         return UNKNOWN
     return code.strip() in text.split()
 
@@ -480,7 +601,7 @@ def _if(condition: Any, when_true: Any, when_false: Any) -> Any:
 
 def _coalesce(*values: Any) -> Any:
     for value in values:
-        if value is UNKNOWN or (isinstance(value, Answer) and value.missing):
+        if value is UNKNOWN or (isinstance(value, Answer) and value.missing and not value.dk):
             continue
         if isinstance(value, str) and value == "":
             continue
@@ -490,10 +611,21 @@ def _coalesce(*values: Any) -> Any:
 
 def _round(value: Any, digits: Any = 0) -> Any:
     number, places = to_number(value), to_number(digits)
-    if number is UNKNOWN or places is UNKNOWN:
+    if number is UNKNOWN or places is UNKNOWN or not math.isfinite(places):
         return UNKNOWN
-    factor = 10 ** int(places)
-    return math.floor(number * factor + 0.5) / factor  # XPath rounds half up
+    if not math.isfinite(number):
+        return number
+    places_int = int(places)
+    if places_int < -15 or places_int > 15:
+        return UNKNOWN
+    try:
+        factor = 10.0**places_int
+        scaled = number * factor
+        if not math.isfinite(scaled):
+            return UNKNOWN
+        return math.floor(scaled + 0.5) / factor  # XPath rounds half up
+    except (OverflowError, ZeroDivisionError):
+        return UNKNOWN
 
 
 def _unary(fn: Callable[[float], float]) -> Callable[[Any], Any]:
@@ -559,7 +691,14 @@ def _text_test(test: Callable[[str, str], bool]) -> Callable[[Any, Any], Any]:
     return apply
 
 
-_REGEX_CACHE: dict[str, Any] = {}
+@functools.lru_cache(maxsize=256)
+def compile_regex_pattern(source: str) -> Any:
+    if len(source) > _MAX_REGEX:
+        raise FormulaError(f"regex() patterns are limited to {_MAX_REGEX} characters.")
+    try:
+        return safe_regex.compile(source)
+    except safe_regex.error as exc:
+        raise FormulaError(f"regex() can't read the pattern: {exc}") from None
 
 
 def _regex(value: Any, pattern: Any) -> Any:
@@ -570,18 +709,11 @@ def _regex(value: Any, pattern: Any) -> Any:
     text, source = to_text(value), to_text(pattern)
     if text is UNKNOWN or source is UNKNOWN:
         return UNKNOWN
-    if len(source) > _MAX_REGEX:
-        raise FormulaError(f"regex() patterns are limited to {_MAX_REGEX} characters.")
-    compiled = _REGEX_CACHE.get(source)
-    if compiled is None:
-        try:
-            compiled = _REGEX_CACHE[source] = safe_regex.compile(source)
-        except safe_regex.error as exc:
-            raise FormulaError(f"regex() can't read the pattern: {exc}") from None
+    compiled = compile_regex_pattern(source)
     try:
         return compiled.search(text[:_MAX_REGEX_INPUT], timeout=_REGEX_TIMEOUT_SECONDS) is not None
     except TimeoutError:
-        raise FormulaError(
+        raise FormulaTimeoutError(
             "regex() took too long on an answer: simplify the pattern (nested repeats such as "
             "(a|aa)+ make it backtrack)."
         ) from None
@@ -600,7 +732,9 @@ def _number(value: Any) -> Any:
 
 def _int(value: Any) -> Any:
     number = to_number(value)
-    return UNKNOWN if number is UNKNOWN else float(math.trunc(number))
+    if number is UNKNOWN or not math.isfinite(number):
+        return UNKNOWN
+    return float(math.trunc(number))
 
 
 FUNCTIONS: dict[str, Callable[..., Any]] = {
@@ -685,8 +819,26 @@ class _Walker:
             return _compare(node.ops[0], self.value(node.left), self.value(node.comparators[0]))
         if isinstance(node, ast.Call):
             assert isinstance(node.func, ast.Name)
+            func_name = node.func.id
+            if func_name == "if_":
+                truth = to_bool(self.value(node.args[0]))
+                if truth is UNKNOWN:
+                    return UNKNOWN
+                return self.value(node.args[1] if truth else node.args[2])
+            if func_name == "coalesce":
+                last: Any = UNKNOWN
+                for arg in node.args:
+                    last = self.value(arg)
+                    if last is UNKNOWN or (
+                        isinstance(last, Answer) and last.missing and not last.dk
+                    ):
+                        continue
+                    if isinstance(last, str) and last == "":
+                        continue
+                    return last
+                return last
             args = [self.value(arg) for arg in node.args]
-            return self._call(node.func.id, args)
+            return self._call(func_name, args)
         raise FormulaError("The formula uses something XLSForm checks can't do.")
 
     def _boolop(self, node: ast.BoolOp) -> Any:
@@ -744,16 +896,20 @@ def evaluate_truth(formula: Formula, names: Mapping[str, Any], context: Context)
 def make_answer(name: str, raw: Any, context: Context) -> Answer:
     if raw is None or isinstance(raw, dict | list):
         return Answer(name=name, raw=raw, text="")
-    text = str(raw).strip()
+    text = ("true" if raw else "false") if isinstance(raw, bool) else str(raw).strip()
     if text and is_dk_value(raw, context.dk_codes, context.dk_tokens, split_multiple=False):
         return Answer(name=name, raw=raw, text="", dk=True)
     return Answer(name=name, raw=raw, text=text)
 
 
-def _collect(data: Mapping[str, Any], name: str) -> list[Any] | None:
+def _collect(
+    data: Mapping[str, Any], name: str, *, skip_key: str | None = None
+) -> list[Any] | None:
     """Every answer to ``name`` inside the repeats under ``data``; None if none hold it."""
     found: list[Any] | None = None
-    for value in data.values():
+    for list_key, value in data.items():
+        if list_key.startswith("_") or (skip_key is not None and list_key == skip_key):
+            continue
         if not isinstance(value, list):
             continue
         for entry in value:
@@ -763,7 +919,7 @@ def _collect(data: Mapping[str, Any], name: str) -> list[Any] | None:
             if key is not None and not isinstance(answer, list):
                 found = (found or []) + [answer]
                 continue
-            nested = _collect(entry, name)
+            nested = _collect(entry, name, skip_key=skip_key)
             if nested is not None:
                 found = (found or []) + nested
     return found
@@ -774,30 +930,52 @@ def bind(
     submission: Mapping[str, Any],
     context: Context,
     entry: Mapping[str, Any] | None = None,
+    *,
+    roster_name: str | None = None,
+    roster_key: str | None = None,
 ) -> tuple[Any, str | None]:
     """
     The value a ``${name}`` reads, and the submission key it came from.
 
-    Inside a repeat entry, the entry's own answers come first. A name found
-    nowhere at that level is looked for in the repeats below it: an answer per
+    Inside a repeat entry, the entry's own answers come first. An answer that
+    belongs to that repeat and was omitted from the entry is blank for that
+    entry -- never borrowed from sibling entries. A name found nowhere at that
+    level is looked for in repeats below (or other repeats): an answer per
     entry, for the aggregate functions.
     """
-    for scope in (entry, submission):
-        if scope is None:
-            continue
-        raw, key = find_answer(scope, name)
-        if key is None:
-            continue
+    if entry is not None:
+        raw, key = find_answer(entry, name)
+        if key is not None:
+            if isinstance(raw, list):
+                return Repeat(name, tuple(item for item in raw if isinstance(item, dict))), key
+            return make_answer(name, raw, context), key
+        if roster_name and context.question_repeats.get(name) == roster_name:
+            return Answer(name=name, raw=None, text=""), None
+
+    raw, key = find_answer(submission, name)
+    if key is not None:
         if isinstance(raw, list):  # a repeat itself: its entries
             return Repeat(name, tuple(item for item in raw if isinstance(item, dict))), key
         return make_answer(name, raw, context), key
 
-    for scope in (entry, submission):
-        if scope is None:
-            continue
-        values = _collect(scope, name)
-        if values is not None:
-            return Repeat(name, tuple(make_answer(name, raw, context) for raw in values)), None
+    if entry is not None:
+        nested = _collect(entry, name)
+        if nested is not None:
+            return Repeat(name, tuple(make_answer(name, raw, context) for raw in nested)), None
+        other_repeats = _collect(submission, name, skip_key=roster_key)
+        if other_repeats is not None:
+            return (
+                Repeat(name, tuple(make_answer(name, raw, context) for raw in other_repeats)),
+                None,
+            )
+        owner = context.question_repeats.get(name)
+        if name in context.repeat_questions and owner is not None and owner != roster_name:
+            return Repeat(name, ()), None
+        return Answer(name=name, raw=None, text=""), None
+
+    values = _collect(submission, name)
+    if values is not None:
+        return Repeat(name, tuple(make_answer(name, raw, context) for raw in values)), None
     if name in context.repeat_questions:
         return Repeat(name, ()), None
     return Answer(name=name, raw=None, text=""), None
@@ -847,11 +1025,15 @@ def format_value(value: Any, context: Context | None = None) -> str:
     if isinstance(value, bool):
         return "yes" if value else "no"
     if isinstance(value, int | float):
-        return format_number(float(value))
+        try:
+            number = float(value)
+        except OverflowError:
+            return "?"
+        return "?" if math.isnan(number) else format_number(number)
     if isinstance(value, date):
         return value.isoformat()
     return str(value)
 
 
 def names_of(expression: str) -> list[str]:
-    return [match.group(1).strip() for match in REF.finditer(expression or "")]
+    return references(expression or "")

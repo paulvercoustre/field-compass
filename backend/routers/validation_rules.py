@@ -133,7 +133,8 @@ def get_validation_rules(
 
 
 @router.post("/surveys/{survey_id}/rules/validate", response_model=ValidationReportResponse)
-def validate_formula(payload: FormulaRequest, survey: ViewableSurvey):
+@limiter.limit("120/minute")
+def validate_formula(request: Request, payload: FormulaRequest, survey: ViewableSurvey):
     """What is wrong with a formula check, against the survey's stored form."""
     return check_formula(survey, payload.formula, payload.message, payload.roster_name).as_dict()
 
@@ -196,6 +197,8 @@ def create_validation_rule(
     current_user: CurrentUser,
 ):
     """Add a check. Owners and editors."""
+    requested_source = rule_data.rule_data.get("source")
+    source = "ai" if requested_source == "ai" else "manual"
     try:
         rule, report = create_rule(
             db,
@@ -204,7 +207,7 @@ def create_validation_rule(
             rule_name=rule_data.rule_name,
             rule_data=rule_data.rule_data,
             is_active=rule_data.is_active,
-            source=rule_data.rule_data.get("source"),
+            source=source,
         )
     except RuleNameTaken as exc:
         raise HTTPException(

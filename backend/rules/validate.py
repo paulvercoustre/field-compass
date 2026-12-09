@@ -17,11 +17,16 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from forms.schema import FormSchema, Question
-from rules.formula import AGGREGATES, FormulaError, compile_formula
-from rules.messages import compile_template
+from rules.formula import AGGREGATES, Formula, FormulaError, compile_formula, compile_regex_pattern
+from rules.messages import Template, compile_template
 
 NUMERIC_TYPES = frozenset({"integer", "decimal", "range", "calculate"})
-SELECT_TYPES = frozenset({"select_one", "select_multiple", "rank"})
+DATE_TYPES = frozenset({"date", "datetime", "today", "start", "end"})
+SELECT_TYPES = frozenset(
+    {"select_one", "select_multiple", "rank", "select_one_from_file", "select_multiple_from_file"}
+)
+MULTI_SELECT_TYPES = frozenset({"select_multiple", "select_multiple_from_file"})
+MAX_ROSTER_LENGTH = 255
 _MAX_LISTED = 12
 
 
@@ -69,7 +74,12 @@ def _choices(schema: FormSchema, question: Question) -> list[str] | None:
     if question.type not in SELECT_TYPES or not question.list_name:
         return None
     choices = schema.choices_for(question)
-    return [choice.name for choice in choices] if choices else None
+    if not choices:
+        return None
+    codes = [choice.name for choice in choices]
+    if question.or_other and "other" not in codes:
+        codes.append("other")
+    return codes
 
 
 def _listed(codes: list[str]) -> str:
@@ -84,15 +94,31 @@ def validate_check(
     schema: FormSchema | None,
 ) -> Report:
     report = Report()
+    if roster_name is not None and not isinstance(roster_name, str):
+        report.errors.append(Problem("The repeat name must be text.", "roster_name"))
+        roster_name = None
+    elif isinstance(roster_name, str):
+        roster_name = roster_name.strip() or None
+        if roster_name and len(roster_name) > MAX_ROSTER_LENGTH:
+            report.errors.append(
+                Problem(
+                    f"The repeat name is too long (over {MAX_ROSTER_LENGTH} characters).",
+                    "roster_name",
+                )
+            )
+            roster_name = None
+
     try:
         compiled = compile_formula(formula)
     except FormulaError as exc:
         report.errors.append(Problem(str(exc)))
         return report
 
+    template: Template | None = None
     message_names: list[str] = []
     try:
-        message_names = list(compile_template(message).names)
+        template = compile_template(message)
+        message_names = list(template.names)
     except FormulaError as exc:
         report.errors.append(Problem(str(exc), "message"))
 
@@ -106,7 +132,7 @@ def validate_check(
         report.warnings.append(
             Problem("The formula reads no question, so it flags every submission or none.")
         )
-    if not (message or "").strip():
+    if message is None or (isinstance(message, str) and not message.strip()):
         report.warnings.append(
             Problem("Add a message so reviewers know what to look at.", "message")
         )
@@ -124,8 +150,35 @@ def validate_check(
     for name in references:
         where = "formula" if name in compiled.names else "message"
         _check_reference(schema, name, where, report)
-    _check_usage(schema, compiled.tree, compiled.aliases, roster_name, report)
+    _check_usage(schema, compiled.tree, compiled.aliases, roster_name, report, where="formula")
+    if template is not None:
+        _check_template_usage(schema, template, roster_name, report)
     return report
+
+
+def _check_template_usage(
+    schema: FormSchema, template: Template, roster_name: str | None, report: Report
+) -> None:
+    seen: set[str] = set()
+
+    def once(key: str, problem: Problem, errors: bool) -> None:
+        if key in seen:
+            return
+        seen.add(key)
+        problem.where = "message"
+        (report.errors if errors else report.warnings).append(problem)
+
+    for part in template.parts:
+        if isinstance(part, str):
+            continue
+        kind, payload = part
+        if kind == "ref":
+            target = schema.get(payload)
+            if target is not None:
+                _check_repeat_use(target, roster_name, once)
+        elif kind == "calc":
+            calc: Formula = payload
+            _check_usage(schema, calc.tree, calc.aliases, roster_name, report, where="message")
 
 
 def _all_names(schema: FormSchema) -> list[str]:
@@ -160,12 +213,83 @@ def _check_reference(schema: FormSchema, name: str, where: str, report: Report) 
         )
 
 
+def _check_call(
+    node: ast.Call,
+    function: str,
+    schema: FormSchema,
+    aliases: dict[str, str],
+    question: Any,
+    once: Any,
+) -> None:
+    if function == "selected" and len(node.args) == 2:
+        _check_choice(node.args[0], node.args[1], "selected", question, once, schema)
+    if function in ("selected", "count_selected") and node.args:
+        target = question(node.args[0])
+        if target is not None and target.type not in SELECT_TYPES:
+            once(
+                f"select:{target.name}",
+                Problem(
+                    f"`{target.name}` is a {target.type or 'question'}, not a select "
+                    f"question; selected() and count-selected() read ticked options."
+                ),
+                errors=False,
+            )
+    if (
+        function == "regex"
+        and len(node.args) == 2
+        and isinstance(node.args[1], ast.Constant)
+        and isinstance(node.args[1].value, str)
+    ):
+        try:
+            compile_regex_pattern(node.args[1].value)
+        except FormulaError as exc:
+            once(f"regex:{node.args[1].value[:40]}", Problem(str(exc)), errors=True)
+    if function == "is_blank" and node.args:
+        target = question(node.args[0])
+        if target is not None and repeat_of(target):
+            once(
+                f"blank_repeat:{target.name}",
+                Problem(
+                    f"`{target.name}` is inside a repeat, where skip logic can't be "
+                    f"checked; write `${{{target.name}}} = ''` to test for an empty answer."
+                ),
+                errors=False,
+            )
+    if function in AGGREGATES and function != "count":
+        repeats = repeat_names(schema)
+        for arg in node.args:
+            target = question(arg)
+            bad_name = (
+                target.name
+                if target is not None and target.type == "begin_repeat"
+                else (
+                    aliases[arg.id]
+                    if target is None
+                    and isinstance(arg, ast.Name)
+                    and arg.id in aliases
+                    and aliases[arg.id] in repeats
+                    else None
+                )
+            )
+            if bad_name:
+                once(
+                    f"repeat_agg:{bad_name}",
+                    Problem(
+                        f"`{bad_name}` is a repeat: count its entries with "
+                        f"count(${{{bad_name}}}), or aggregate a question inside it."
+                    ),
+                    errors=True,
+                )
+
+
 def _check_usage(
     schema: FormSchema,
     tree: ast.Expression,
     aliases: dict[str, str],
     roster_name: str | None,
     report: Report,
+    *,
+    where: str = "formula",
 ) -> None:
     def question(node: ast.AST) -> Question | None:
         if isinstance(node, ast.Name) and node.id in aliases:
@@ -178,26 +302,15 @@ def _check_usage(
         if key in seen:
             return
         seen.add(key)
+        problem.where = where
         (report.errors if errors else report.warnings).append(problem)
 
     def visit(node: ast.AST, in_aggregate: bool) -> None:
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             function = node.func.id
-            if function == "selected" and len(node.args) == 2:
-                _check_choice(node.args[0], node.args[1], "selected", question, once, schema)
-            if function in ("selected", "count_selected") and node.args:
-                target = question(node.args[0])
-                if target is not None and target.type not in SELECT_TYPES:
-                    once(
-                        f"select:{target.name}",
-                        Problem(
-                            f"`{target.name}` is a {target.type or 'question'}, not a select "
-                            f"question; selected() and count-selected() read ticked options."
-                        ),
-                        errors=False,
-                    )
+            _check_call(node, function, schema, aliases, question, once)
             for arg in node.args:
-                visit(arg, in_aggregate or function in AGGREGATES)
+                visit(arg, function in AGGREGATES and isinstance(arg, ast.Name))
             return
         if isinstance(node, ast.Compare) and isinstance(node.ops[0], ast.Eq | ast.NotEq):
             left, right = node.left, node.comparators[0]
@@ -206,20 +319,23 @@ def _check_usage(
         if isinstance(node, ast.BinOp):
             for side in (node.left, node.right):
                 target = question(side)
-                if target is not None and target.type and target.type not in NUMERIC_TYPES:
-                    once(
-                        f"arith:{target.name}",
-                        Problem(
-                            f"`{target.name}` is a {target.type}, not a number: arithmetic "
-                            f"reads its answer as one and can't tell when it isn't."
-                        ),
-                        errors=False,
-                    )
+                if target is None or not target.type or target.type in NUMERIC_TYPES:
+                    continue
+                if isinstance(node.op, ast.Sub) and target.type in DATE_TYPES:
+                    continue
+                once(
+                    f"arith:{target.name}",
+                    Problem(
+                        f"`{target.name}` is a {target.type}, not a number: arithmetic "
+                        f"reads its answer as one and can't tell when it isn't."
+                    ),
+                    errors=False,
+                )
         target = question(node)
         if target is not None and not in_aggregate:
             _check_repeat_use(target, roster_name, once)
         for child in ast.iter_child_nodes(node):
-            visit(child, in_aggregate)
+            visit(child, False)
 
     visit(tree, False)
 
@@ -285,7 +401,7 @@ def _check_choice(
             errors=True,
         )
         return
-    if kind == "compare" and target.type == "select_multiple" and not _exclusive(code):
+    if kind == "compare" and target.type in MULTI_SELECT_TYPES and not _exclusive(code):
         once(
             f"multi:{target.name}:{code}",
             Problem(
