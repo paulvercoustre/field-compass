@@ -75,6 +75,8 @@ _NOT_ASKED = _BlankState("not asked")
 
 # `is_empty(comments)` / `is_not_empty(comments)` in a rule expression.
 _BLANK_CALL = re.compile(r"\b(?:is_empty|is_not_empty)\s*\(\s*([A-Za-z_]\w*)\s*\)")
+# `today()` in a formula check.
+_TODAY_CALL = re.compile(r"\btoday\s*\(")
 # `is-blank(${comments})` in a formula check.
 _FORMULA_BLANK_CALL = re.compile(r"\bis-blank\s*\(")
 # Quoted values in a rule expression: `status == "comments"` names no variable.
@@ -564,6 +566,11 @@ class HFCEngine:
 
         # Blank checks read the form's skip logic, so a refreshed form with
         # different skip logic has to revalidate what they decided.
+        # A check that reads today() means something else tomorrow: re-run it on
+        # every submission once a day, not only when a submission or rule changes.
+        if any(_TODAY_CALL.search(rule.rule_data.get("check_expression") or "") for rule in rules):
+            config["today"] = date.today().isoformat()
+
         uses_form = self.flag_empty_percentage or any(
             _BLANK_CALL.search(rule.rule_data.get("check_expression") or "")
             or _FORMULA_BLANK_CALL.search(rule.rule_data.get("check_expression") or "")
