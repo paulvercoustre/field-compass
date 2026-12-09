@@ -352,3 +352,35 @@ class TestChecks:
         assert call(client, token, "delete_check", survey_id=survey, check_id=check_id) == {
             "deleted": "B"
         }
+
+
+class TestRetention:
+    def test_tokens_that_stopped_working_are_deleted_and_the_rest_kept(self, client):
+        from services.retention_worker import delete_finished_tokens
+
+        live = _token(lifetime=timedelta(days=30))
+        _token(lifetime=timedelta(seconds=-1))  # expired
+        revoked = client.post("/api/users/me/assistant-tokens", json={"name": "Old laptop"}).json()
+        client.delete(f"/api/users/me/assistant-tokens/{revoked['token_id']}")
+        with TestingSessionLocal() as db:
+            assert db.query(ApiToken).count() == 3
+            assert delete_finished_tokens(db) == 2
+            assert db.query(ApiToken).count() == 1
+        assert rpc(client, live, "tools/list")["result"]["tools"]
+
+    def test_tokens_made_before_a_password_reset_are_deleted(self, client):
+        from services.retention_worker import delete_finished_tokens
+
+        _token(lifetime=timedelta(days=30))
+        with TestingSessionLocal() as db:
+            user = db.query(User).filter(User.user_id == TEST_USER_ID).one()
+            user.sessions_valid_after = datetime.utcnow() + timedelta(seconds=1)
+            db.commit()
+            assert delete_finished_tokens(db) == 1
+
+
+def test_test_check_examples_carry_no_submission_time(client):
+    survey = _survey(submissions=[{**BASE, "activities": "trade"}])
+    result = call(client, _token(), "test_check", survey_id=survey, formula=PROCESSOR)
+    example = result["examples"][0]
+    assert "submitted_at" not in example and example["submission_id"] == 1
