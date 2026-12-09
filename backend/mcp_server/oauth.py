@@ -308,7 +308,18 @@ class FieldCompassOAuth:
                 if found is None or found[0].client_id != client.client_id:
                     raise TokenError("invalid_grant", "This refresh token no longer works")
                 old, user = found
-                old.revoked_at = datetime.utcnow()  # each refresh token works once
+                # Each refresh token works once. Consume it in one conditional
+                # update, so of two refreshes racing with it only one wins: the
+                # other finds it revoked (Postgres re-reads the row once the first
+                # commits) and is refused.
+                consumed = (
+                    db.query(ApiToken)
+                    .filter(ApiToken.token_id == old.token_id, ApiToken.revoked_at.is_(None))
+                    .update({ApiToken.revoked_at: datetime.utcnow()}, synchronize_session=False)
+                )
+                if consumed != 1:
+                    db.rollback()
+                    raise TokenError("invalid_grant", "This refresh token was used already")
                 granted = old.scopes.split()
                 wanted = [scope for scope in scopes if scope in granted] or granted
                 token = _issue_pair(db, user, client, " ".join(wanted))
@@ -349,6 +360,17 @@ class FieldCompassOAuth:
                     db.commit()
 
         await anyio.to_thread.run_sync(revoke)
+
+
+def delete_finished_codes(db: Session, now: datetime | None = None) -> int:
+    """Delete authorization codes that were used or expired, in the caller's transaction."""
+    now = now or datetime.utcnow()
+    finished = 0
+    for code in db.query(OAuthCode).all():
+        if code.used_at is not None or naive_utc(code.expires_at) <= now:
+            db.delete(code)
+            finished += 1
+    return finished
 
 
 def _issue_pair(

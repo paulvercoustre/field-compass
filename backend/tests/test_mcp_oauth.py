@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import secrets
+from datetime import datetime
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -262,3 +263,43 @@ class TestTokens:
     def test_personal_tokens_still_work(self, client):
         raw = client.post("/api/users/me/assistant-tokens", json={"name": "Laptop"}).json()["token"]
         assert _tools(client, raw).json()["result"]["tools"]
+
+
+class TestRace:
+    def test_a_refresh_token_is_consumed_once_even_if_both_read_it_live(self, client, monkeypatch):
+        """Two refreshes racing: the second read the token as live before the first revoked it."""
+        import mcp_server.oauth as oauth
+        from database.models import ApiToken
+        from services import api_tokens
+
+        client_id, _, _, tokens = _connect(client)
+        with TestingSessionLocal() as db:
+            row = (
+                db.query(ApiToken)
+                .filter(ApiToken.token_hash == api_tokens.hash_token(tokens["refresh_token"]))
+                .one()
+            )
+            row.revoked_at = datetime.utcnow()  # the first refresh got there first
+            db.commit()
+        # The second request's read happened before that: to it, the token looked live.
+        monkeypatch.setattr(oauth.api_tokens, "is_live", lambda *args, **kwargs: True)
+        refused = client.post(
+            "/api/oauth/token",
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": tokens["refresh_token"],
+                "client_id": client_id,
+            },
+        )
+        assert refused.status_code == 400 and refused.json()["error"] == "invalid_grant"
+
+
+def test_used_and_expired_codes_are_deleted(client):
+    from database.models import OAuthCode
+    from services.retention_worker import delete_finished_tokens
+
+    _connect(client)  # one code, used
+    with TestingSessionLocal() as db:
+        assert db.query(OAuthCode).count() == 1
+        delete_finished_tokens(db)
+        assert db.query(OAuthCode).count() == 0
