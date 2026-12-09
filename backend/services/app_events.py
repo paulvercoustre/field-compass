@@ -40,6 +40,11 @@ ACCOUNT_DELETED = "account_deleted"
 STAFF_SURVEY_ACCESS = "staff_survey_access"
 # The usage admins were emailed about the monthly AI budget (services/ai_budget.py)
 AI_BUDGET_ALERT = "ai_budget_alert"
+# An AI assistant connected over MCP (mcp_server/): a personal token made, a
+# token's first use, and checks the assistant saved
+MCP_TOKEN_CREATED = "mcp_token_created"
+MCP_FIRST_USE = "mcp_first_use"
+MCP_CHECKS_CREATED = "mcp_checks_created"
 
 # The campaign tags the marketing site forwards to the signup form. Anything
 # else in the payload is dropped, and values are cut short, so a crafted

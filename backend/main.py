@@ -14,11 +14,13 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
+from mcp_server import server as mcp_server
 from routers import (
     activity,
     admin,
     ai,
     ai_connections,
+    api_tokens,
     etl,
     invitations,
     kobo,
@@ -64,7 +66,9 @@ async def lifespan(app: FastAPI):
     else:
         print("✗ Database connection failed - check configuration")
 
-    yield
+    # The MCP endpoint's session manager runs for as long as the app does.
+    async with mcp_server.running():
+        yield
 
     # Shutdown: Cleanup if needed
     print("Shutting down Field Compass API...")
@@ -142,6 +146,10 @@ app.include_router(kobo_history.router, prefix="/api", tags=["translation"])
 app.include_router(admin.router, prefix="/api", tags=["admin"])
 app.include_router(invitations.router, prefix="/api", tags=["surveys"])
 app.include_router(oauth.router, prefix="/api", tags=["users"])
+app.include_router(api_tokens.router, prefix="/api", tags=["users"])
+
+# AI assistants connect here over MCP (mcp_server/server.py).
+mcp_server.mount(app)
 
 
 @app.get("/")
