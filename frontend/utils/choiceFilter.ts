@@ -13,6 +13,8 @@
  * means the answer is "can't tell" rather than a guess.
  */
 
+import { COMPARISONS, XNode, parseXPath } from './xpath';
+
 export type Choice = { name: string } & Record<string, unknown>;
 
 /** Why the offered options could not be worked out. */
@@ -22,100 +24,16 @@ export type FilterResult = { offered: Set<string> } | { unknown: FilterUnknown }
 
 type Value = string | number | boolean;
 
-type Node =
-  | { kind: 'literal'; value: Value }
-  | { kind: 'ref'; name: string }
-  | { kind: 'column'; name: string }
-  | { kind: 'call'; name: string; args: Node[] }
-  | { kind: 'binary'; op: string; left: Node; right: Node };
-
 class Unsupported extends Error {}
 class MissingColumn extends Error {}
 
-const TOKEN =
-  /\s*(?:(\$\{[^}\s]+\})|('[^']*'|"[^"]*")|(\d+(?:\.\d+)?)|(!=|<=|>=|=|<|>|\(|\)|,)|([A-Za-z_][\w.:-]*)|(\S))/y;
-
-function tokenize(expression: string): string[] {
-  const tokens: string[] = [];
-  TOKEN.lastIndex = 0;
-  while (TOKEN.lastIndex < expression.length) {
-    const match = TOKEN.exec(expression);
-    if (!match) break;
-    if (match[6] !== undefined) throw new Unsupported(match[6]);
-    const token = match.slice(1, 6).find((t) => t !== undefined);
-    if (token !== undefined) tokens.push(token);
+const parse = (expression: string): XNode => {
+  try {
+    return parseXPath(expression);
+  } catch {
+    throw new Unsupported(expression);
   }
-  return tokens;
-}
-
-function parse(expression: string): Node {
-  const tokens = tokenize(expression);
-  let at = 0;
-  const peek = () => tokens[at];
-  const take = (expected?: string) => {
-    const token = tokens[at++];
-    if (token === undefined || (expected !== undefined && token !== expected)) throw new Unsupported(expected ?? 'end');
-    return token;
-  };
-
-  const primary = (): Node => {
-    const token = take();
-    if (token === '(') {
-      const inner = or();
-      take(')');
-      return inner;
-    }
-    if (token.startsWith('${')) return { kind: 'ref', name: token.slice(2, -1) };
-    if (token.startsWith("'") || token.startsWith('"')) return { kind: 'literal', value: token.slice(1, -1) };
-    if (/^\d/.test(token)) return { kind: 'literal', value: Number(token) };
-    if (/^[A-Za-z_]/.test(token)) {
-      if (peek() === '(') {
-        take('(');
-        const args: Node[] = [];
-        if (peek() !== ')') {
-          args.push(or());
-          while (peek() === ',') {
-            take(',');
-            args.push(or());
-          }
-        }
-        take(')');
-        return { kind: 'call', name: token, args };
-      }
-      return { kind: 'column', name: token };
-    }
-    throw new Unsupported(token);
-  };
-  const comparison = (): Node => {
-    const left = primary();
-    const op = peek();
-    if (op && ['=', '!=', '<', '<=', '>', '>='].includes(op)) {
-      take();
-      return { kind: 'binary', op, left, right: primary() };
-    }
-    return left;
-  };
-  const and = (): Node => {
-    let node = comparison();
-    while (peek() === 'and') {
-      take();
-      node = { kind: 'binary', op: 'and', left: node, right: comparison() };
-    }
-    return node;
-  };
-  const or = (): Node => {
-    let node = and();
-    while (peek() === 'or') {
-      take();
-      node = { kind: 'binary', op: 'or', left: node, right: and() };
-    }
-    return node;
-  };
-
-  const tree = or();
-  if (at < tokens.length) throw new Unsupported(tokens[at]);
-  return tree;
-}
+};
 
 const truthy = (value: Value): boolean =>
   typeof value === 'boolean' ? value : typeof value === 'number' ? value !== 0 && !Number.isNaN(value) : value !== '';
@@ -138,10 +56,18 @@ function compare(op: string, left: Value, right: Value): boolean {
   return a >= b;
 }
 
+function arithmetic(op: string, a: number, b: number): number {
+  if (op === '+') return a + b;
+  if (op === '-') return a - b;
+  if (op === '*') return a * b;
+  if (op === 'div') return a / b;
+  return a % b;
+}
+
 const words = (value: Value): string[] => String(value).split(/\s+/).filter(Boolean);
 
-function evaluate(node: Node, choice: Choice, answer: (name: string) => unknown, columns: Set<string>): Value {
-  const run = (n: Node) => evaluate(n, choice, answer, columns);
+function evaluate(node: XNode, choice: Choice, answer: (name: string) => unknown, columns: Set<string>): Value {
+  const run = (n: XNode) => evaluate(n, choice, answer, columns);
   switch (node.kind) {
     case 'literal':
       return node.value;
@@ -153,10 +79,13 @@ function evaluate(node: Node, choice: Choice, answer: (name: string) => unknown,
       if (node.name === 'name') return choice.name;
       if (!columns.has(node.name)) throw new MissingColumn(node.name);
       return choice[node.name] === undefined || choice[node.name] === null ? '' : String(choice[node.name]);
+    case 'negate':
+      return -asNumber(run(node.operand));
     case 'binary':
       if (node.op === 'and') return truthy(run(node.left)) && truthy(run(node.right));
       if (node.op === 'or') return truthy(run(node.left)) || truthy(run(node.right));
-      return compare(node.op, run(node.left), run(node.right));
+      if (COMPARISONS.includes(node.op)) return compare(node.op, run(node.left), run(node.right));
+      return arithmetic(node.op, asNumber(run(node.left)), asNumber(run(node.right)));
     case 'call': {
       const args = node.args.map(run);
       switch (node.name) {
@@ -202,7 +131,7 @@ export function offeredChoices(
   choices: Choice[],
   answer: (question: string) => unknown
 ): FilterResult {
-  let tree: Node;
+  let tree: XNode;
   try {
     tree = parse(expression);
   } catch {

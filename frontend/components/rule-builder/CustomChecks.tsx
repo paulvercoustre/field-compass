@@ -1,27 +1,29 @@
-import React, { useState } from 'react';
-import { KoboToolData, StagedRule } from '../../types';
-import { generateRuleFromNaturalLanguage } from '../../services/aiApi';
-import RuleEditor from './RuleEditor';
+import React, { useMemo, useState } from 'react';
+import { KoboToolData } from '../../types';
+import { GeneratedCheck, generateRuleFromNaturalLanguage } from '../../services/aiApi';
+import { CheckDraft, CheckSource, CustomCheck, SOURCE_LABELS } from '../../utils/customChecks';
+import CheckEditor from './CheckEditor';
 import AISuggestedRules from './AISuggestedRules';
 import ErrorMessage from '../ui/ErrorMessage';
 import { Spinner } from '../Spinner';
-import { describeConditions } from './conditionText';
 import { SparkleIcon } from '../ui/icons';
 
 interface CustomChecksProps {
   surveyId: string;
-  rules: StagedRule[];
+  checks: CustomCheck[];
   isLoading: boolean;
   canEdit: boolean;
   /** The survey's form; adding or editing a check needs its questions. */
   koboToolData: KoboToolData | null;
-  /** Creates a check when `ruleId` is null, otherwise updates that one. Throws on failure. */
-  onSave: (rule: Omit<StagedRule, 'id'>, ruleId: string | null) => Promise<void>;
-  onDelete: (ruleId: string) => Promise<void>;
-  onAddMany: (rules: StagedRule[]) => Promise<void>;
+  /** Creates a check when `checkId` is null, otherwise updates that one. Throws on failure. */
+  onSave: (draft: CheckDraft, checkId: string | null, source?: CheckSource) => Promise<void>;
+  onSetActive: (checkId: string, isActive: boolean) => Promise<void>;
+  onDelete: (checkId: string) => Promise<void>;
+  onAddMany: (drafts: CheckDraft[], source: CheckSource) => Promise<void>;
 }
 
 type Panel = 'none' | 'compose' | 'suggest';
+type Filter = 'all' | CheckSource;
 
 const describeAiError = (message: string): string => {
   if (message.includes('Not authenticated')) {
@@ -33,10 +35,49 @@ const describeAiError = (message: string): string => {
   return message;
 };
 
+const draftOf = (check: GeneratedCheck): CheckDraft => ({
+  name: check.name,
+  message: check.message,
+  formula: check.formula,
+  rosterName: check.roster_name,
+});
+
 const secondaryButton =
   'inline-flex h-8 items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-900 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800';
 const ghostButton =
   'inline-flex h-7 items-center rounded-md px-2 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 disabled:opacity-50 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white';
+
+const BADGE: Record<CheckSource, string> = {
+  manual: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+  ai: 'bg-violet-50 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
+  assistant: 'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+  linter: 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+};
+
+/** On or off, sent straight away. */
+const ActiveSwitch: React.FC<{ check: CustomCheck; disabled: boolean; onChange: (on: boolean) => void }> = ({
+  check,
+  disabled,
+  onChange,
+}) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={check.isActive}
+    aria-label={`${check.name} is ${check.isActive ? 'on' : 'off'}`}
+    disabled={disabled}
+    onClick={() => onChange(!check.isActive)}
+    className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+      check.isActive ? 'bg-indigo-600' : 'bg-gray-300 dark:bg-gray-700'
+    }`}
+  >
+    <span
+      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+        check.isActive ? 'translate-x-4' : 'translate-x-0.5'
+      }`}
+    />
+  </button>
+);
 
 /**
  * The custom checks of a survey: the list comes first, and adding, editing
@@ -44,11 +85,12 @@ const ghostButton =
  */
 const CustomChecks: React.FC<CustomChecksProps> = ({
   surveyId,
-  rules,
+  checks,
   isLoading,
   canEdit,
   koboToolData,
   onSave,
+  onSetActive,
   onDelete,
   onAddMany,
 }) => {
@@ -56,14 +98,17 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
 
   // "Describe it" state for the composer
   const [prompt, setPrompt] = useState('');
-  const [seed, setSeed] = useState<Omit<StagedRule, 'id'> | null>(null);
+  const [seed, setSeed] = useState<GeneratedCheck | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
   const canCompose = canEdit && !!koboToolData;
+  const sources = useMemo(() => [...new Set(checks.map((c) => c.source))], [checks]);
+  const shown = filter === 'all' ? checks : checks.filter((c) => c.source === filter);
 
   const closePanel = () => {
     setPanel('none');
@@ -92,30 +137,21 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
     }
   };
 
-  const handleCreate = async (rule: Omit<StagedRule, 'id'>) => {
-    try {
-      await onSave(rule, null);
-      closePanel();
-    } catch (err) {
-      // The page reports the error; keep the composer open with the user's input.
-      throw err;
-    }
+  const handleCreate = async (draft: CheckDraft) => {
+    await onSave(draft, null, seed ? 'ai' : 'manual');
+    closePanel();
   };
 
-  const handleUpdate = async (rule: Omit<StagedRule, 'id'>) => {
+  const handleUpdate = async (draft: CheckDraft) => {
     if (!editingId) return;
-    try {
-      await onSave(rule, editingId);
-      setEditingId(null);
-    } catch {
-      // As above: stay in edit mode.
-    }
+    await onSave(draft, editingId);
+    setEditingId(null);
   };
 
-  const handleDelete = async (ruleId: string) => {
-    setDeletingId(ruleId);
+  const handleDelete = async (checkId: string) => {
+    setDeletingId(checkId);
     try {
-      await onDelete(ruleId);
+      await onDelete(checkId);
     } finally {
       setDeletingId(null);
       setConfirmingDeleteId(null);
@@ -131,6 +167,9 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
             <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
               Load the Kobo form (General → Kobo form) to add checks.
             </p>
+          )}
+          {checks.length > 0 && (
+            <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">Checks run at the next pull from Kobo.</p>
           )}
         </div>
         {canEdit && panel === 'none' && (
@@ -169,7 +208,7 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
                   handleFillWithAI();
                 }
               }}
-              placeholder="Describe the check, e.g. flag interviews shorter than 10 minutes"
+              placeholder="Describe the check, e.g. flag traders who don't sell abroad but say they export"
               aria-label="Describe the check"
               disabled={isGenerating}
               className="h-9 min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-xs placeholder-gray-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
@@ -186,11 +225,13 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
           </div>
           {aiError && <ErrorMessage error={aiError} autoHide={false} className="mb-4" />}
 
-          <RuleEditor
+          <CheckEditor
+            key={seed ? `seed-${seed.formula}` : 'new'}
+            surveyId={surveyId}
             koboToolData={koboToolData}
-            editingRule={null}
-            seed={seed}
-            showCancel
+            initial={seed ? draftOf(seed) : null}
+            initialWarnings={seed?.warnings}
+            isEdit={false}
             onCancel={closePanel}
             onSave={handleCreate}
           />
@@ -200,45 +241,95 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
       {panel === 'suggest' && (
         <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50/60 p-4 dark:border-gray-800 dark:bg-gray-950/40">
           <p className="mb-3 text-sm font-medium text-gray-900 dark:text-white">Suggested from your form</p>
-          <AISuggestedRules surveyId={surveyId} autoStart onRulesAdded={onAddMany} onClose={closePanel} />
+          <AISuggestedRules
+            surveyId={surveyId}
+            autoStart
+            onRulesAdded={(suggested) => onAddMany(suggested.map(draftOf), 'ai')}
+            onClose={closePanel}
+          />
         </div>
       )}
 
-      {isLoading ? (
+      {sources.length > 1 && (
+        <div className="mb-2 flex flex-wrap gap-1" role="group" aria-label="Show checks from">
+          {(['all', ...sources] as Filter[]).map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={filter === option}
+              onClick={() => setFilter(option)}
+              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                filter === option
+                  ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900'
+                  : 'text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800'
+              }`}
+            >
+              {option === 'all'
+                ? `All (${checks.length})`
+                : `${SOURCE_LABELS[option]} (${checks.filter((c) => c.source === option).length})`}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {isLoading && checks.length === 0 ? (
         <div className="flex justify-center py-6">
           <Spinner />
         </div>
-      ) : rules.length === 0 ? (
+      ) : checks.length === 0 ? (
         panel === 'none' && <p className="text-sm text-gray-500 dark:text-gray-400">No custom checks yet.</p>
       ) : (
         <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
-          {rules.map((rule) =>
-            editingId === rule.id && koboToolData ? (
-              <li key={rule.id} className="bg-gray-50/60 p-4 dark:bg-gray-950/40">
-                <RuleEditor
+          {shown.map((check) =>
+            editingId === check.id && koboToolData ? (
+              <li key={check.id} className="bg-gray-50/60 p-4 dark:bg-gray-950/40">
+                <CheckEditor
+                  surveyId={surveyId}
                   koboToolData={koboToolData}
-                  editingRule={rule}
+                  initial={{
+                    name: check.name,
+                    message: check.message,
+                    formula: check.formula ?? '',
+                    rosterName: check.rosterName,
+                  }}
+                  isEdit
                   onCancel={() => setEditingId(null)}
                   onSave={handleUpdate}
                 />
               </li>
             ) : (
-              <li key={rule.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3">
-                <div className="min-w-0 flex-1 basis-64">
-                  <p className="text-sm font-medium text-gray-900 dark:text-white">{rule.description}</p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">{rule.issue_message}</p>
-                  <code
-                    className="mt-1 block truncate font-mono text-xs text-gray-600 dark:text-gray-300"
-                    title={describeConditions(rule.conditions)}
-                  >
-                    {describeConditions(rule.conditions)}
-                  </code>
-                  {rule.roster_name && (
-                    <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">In roster {rule.roster_name}</p>
+              <li
+                key={check.id}
+                className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3 ${
+                  check.isActive ? '' : 'opacity-60'
+                }`}
+              >
+                <div className="flex min-w-0 flex-1 basis-64 gap-3">
+                  {canEdit && (
+                    <ActiveSwitch check={check} disabled={false} onChange={(on) => onSetActive(check.id, on)} />
                   )}
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+                      {check.name}
+                      <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${BADGE[check.source]}`}>
+                        {SOURCE_LABELS[check.source]}
+                      </span>
+                      {!check.isActive && <span className="text-xs font-normal text-gray-500">Off</span>}
+                    </p>
+                    {check.message && <p className="text-sm text-gray-500 dark:text-gray-400">{check.message}</p>}
+                    <code
+                      className="mt-1 block break-all font-mono text-xs text-gray-600 dark:text-gray-300"
+                      title={check.isFormula ? undefined : 'An older rule'}
+                    >
+                      {check.formula ?? check.expression}
+                    </code>
+                    {check.rosterName && (
+                      <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Each {check.rosterName} entry</p>
+                    )}
+                  </div>
                 </div>
                 {canEdit &&
-                  (confirmingDeleteId === rule.id ? (
+                  (confirmingDeleteId === check.id ? (
                     <div className="flex flex-shrink-0 items-center gap-2">
                       <span className="text-sm text-gray-600 dark:text-gray-400">Delete this check?</span>
                       <button type="button" onClick={() => setConfirmingDeleteId(null)} className={ghostButton}>
@@ -246,30 +337,32 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDelete(rule.id)}
-                        disabled={deletingId === rule.id}
+                        onClick={() => handleDelete(check.id)}
+                        disabled={deletingId === check.id}
                         className="inline-flex h-7 items-center rounded-md bg-red-600 px-2.5 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-50"
                       >
-                        {deletingId === rule.id ? 'Deleting…' : 'Delete'}
+                        {deletingId === check.id ? 'Deleting…' : 'Delete'}
                       </button>
                     </div>
                   ) : (
                     <div className="flex flex-shrink-0 items-center gap-1">
+                      {!check.readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closePanel();
+                            setConfirmingDeleteId(null);
+                            setEditingId(check.id);
+                          }}
+                          disabled={!koboToolData}
+                          className={ghostButton}
+                        >
+                          Edit
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => {
-                          closePanel();
-                          setConfirmingDeleteId(null);
-                          setEditingId(rule.id);
-                        }}
-                        disabled={!koboToolData}
-                        className={ghostButton}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmingDeleteId(rule.id)}
+                        onClick={() => setConfirmingDeleteId(check.id)}
                         className={`${ghostButton} hover:text-red-600 dark:hover:text-red-400`}
                       >
                         Delete

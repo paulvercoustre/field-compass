@@ -24,6 +24,11 @@ export interface QualityIssue {
       count?: number;
     };
     sample_size_warning?: string;
+    /** A formula check's flag: which check, and the answers it read when it ran. */
+    rule_id?: string;
+    values?: Record<string, unknown>;
+    /** The repeat entry it flagged, from 1. */
+    entry?: number;
   };
 }
 
@@ -97,23 +102,6 @@ export interface KoboToolData {
   has_audit?: boolean | null;
   /** The label column its labels were read from (utils/koboLabelUtils labelColumnOf). */
   labelColumn?: string;
-}
-
-export interface RuleCondition {
-  variable: string;
-  operator: string;
-  value: string;
-  valueType: 'static' | 'variable';
-}
-
-export type RulePart = RuleCondition | { joiner: '&' | '|' };
-
-export interface StagedRule {
-  id: string; // UUID
-  description: string;
-  issue_message: string;
-  conditions: RulePart[];
-  roster_name: string | null;
 }
 
 // --- Progress Tracker Types ---

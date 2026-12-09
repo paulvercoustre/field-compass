@@ -64,7 +64,7 @@ const BUILT_IN_NAMES: Record<string, string> = {
 
 /** A check as a coordinator reads it; an outlier is named by its question. */
 export const checkName = (check: string, config: SurveyConfig | null): string =>
-  BUILT_IN_NAMES[check] ?? issueName(check, (name) => questionText(name, config));
+  BUILT_IN_NAMES[check] ?? config?.check_names?.[check] ?? issueName(check, (name) => questionText(name, config));
 
 const shortDate = (iso: string): string =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });

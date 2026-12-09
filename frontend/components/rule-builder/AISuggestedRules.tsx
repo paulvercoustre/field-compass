@@ -1,14 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { StagedRule } from '../../types';
-import { getSuggestedRules } from '../../services/aiApi';
-import { generateUUID } from '../../utils/uuid';
+import { GeneratedCheck, getSuggestedRules } from '../../services/aiApi';
 import ErrorMessage from '../ui/ErrorMessage';
 import { Spinner } from '../Spinner';
-import { describeConditions } from './conditionText';
 
 interface AISuggestedRulesProps {
   surveyId: string;
-  onRulesAdded: (rules: StagedRule[]) => void | Promise<void>;
+  onRulesAdded: (checks: GeneratedCheck[]) => void | Promise<void>;
   /** Fetch suggestions as soon as this mounts, rather than waiting for a click. */
   autoStart?: boolean;
   /** Shows a Cancel button that closes the list. */
@@ -25,23 +22,23 @@ const describeError = (message: string): string => {
   return message;
 };
 
+/** Checks the AI suggests from the form, already checked against it; tick the ones to add. */
 const AISuggestedRules: React.FC<AISuggestedRulesProps> = ({ surveyId, onRulesAdded, autoStart = false, onClose }) => {
-  const [suggestions, setSuggestions] = useState<Array<Omit<StagedRule, 'id'>> | null>(null);
+  const [suggestions, setSuggestions] = useState<GeneratedCheck[] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selected, setSelected] = useState<Set<number>>(new Set());
 
   const handleGetSuggestions = async () => {
     setIsLoading(true);
     setError(null);
     setSuggestions(null);
-    setSelectedIds(new Set());
-
+    setSelected(new Set());
     try {
-      const suggestedRules = await getSuggestedRules(surveyId);
-      setSuggestions(suggestedRules);
-      setSelectedIds(new Set(suggestedRules.map((_, idx) => idx)));
+      const checks = await getSuggestedRules(surveyId);
+      setSuggestions(checks);
+      setSelected(new Set(checks.map((_, index) => index)));
     } catch (err) {
       setError(describeError(err instanceof Error ? err.message : 'Could not get suggestions'));
     } finally {
@@ -55,25 +52,22 @@ const AISuggestedRules: React.FC<AISuggestedRulesProps> = ({ surveyId, onRulesAd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const toggleSelection = (index: number) => {
-    const next = new Set(selectedIds);
+  const toggle = (index: number) => {
+    const next = new Set(selected);
     if (next.has(index)) next.delete(index);
     else next.add(index);
-    setSelectedIds(next);
+    setSelected(next);
   };
 
   const handleAddSelected = async () => {
     if (!suggestions) return;
-    const selectedRules = suggestions
-      .filter((_, idx) => selectedIds.has(idx))
-      .map((rule) => ({ ...rule, id: generateUUID() }));
-    if (selectedRules.length === 0) return;
-
+    const chosen = suggestions.filter((_, index) => selected.has(index));
+    if (chosen.length === 0) return;
     setIsAdding(true);
     try {
-      await onRulesAdded(selectedRules);
+      await onRulesAdded(chosen);
       setSuggestions(null);
-      setSelectedIds(new Set());
+      setSelected(new Set());
       onClose?.();
     } catch {
       // The caller reports the failure; keep the list and its ticks for a retry.
@@ -107,24 +101,32 @@ const AISuggestedRules: React.FC<AISuggestedRulesProps> = ({ surveyId, onRulesAd
       )}
 
       {suggestions && suggestions.length > 0 && (
-        <ul className="max-h-96 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
-          {suggestions.map((suggestion, index) => (
+        <ul className="max-h-[28rem] divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
+          {suggestions.map((check, index) => (
             <li key={index}>
               <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-900">
                 <input
                   type="checkbox"
-                  checked={selectedIds.has(index)}
-                  onChange={() => toggleSelection(index)}
+                  checked={selected.has(index)}
+                  onChange={() => toggle(index)}
                   className="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-800"
                 />
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium text-gray-900 dark:text-white">
-                    {suggestion.description}
-                  </span>
-                  <span className="block text-xs text-gray-500 dark:text-gray-400">{suggestion.issue_message}</span>
-                  <code className="mt-1 block truncate font-mono text-xs text-gray-600 dark:text-gray-300">
-                    {describeConditions(suggestion.conditions)}
+                  <span className="block text-sm font-medium text-gray-900 dark:text-white">{check.name}</span>
+                  <span className="block text-xs text-gray-500 dark:text-gray-400">{check.message}</span>
+                  <code className="mt-1 block break-all font-mono text-xs text-gray-600 dark:text-gray-300">
+                    {check.formula}
                   </code>
+                  {check.roster_name && (
+                    <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
+                      Each {check.roster_name} entry
+                    </span>
+                  )}
+                  {check.warnings.map((warning) => (
+                    <span key={warning} className="mt-0.5 block text-xs text-amber-700 dark:text-amber-400">
+                      {warning}
+                    </span>
+                  ))}
                 </span>
               </label>
             </li>
@@ -143,10 +145,10 @@ const AISuggestedRules: React.FC<AISuggestedRulesProps> = ({ surveyId, onRulesAd
             <button
               type="button"
               onClick={handleAddSelected}
-              disabled={selectedIds.size === 0 || isAdding}
+              disabled={selected.size === 0 || isAdding}
               className="h-8 rounded-md bg-indigo-600 px-3 text-sm font-medium text-white shadow-xs hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isAdding ? 'Adding…' : `Add ${selectedIds.size} ${selectedIds.size === 1 ? 'check' : 'checks'}`}
+              {isAdding ? 'Adding…' : `Add ${selected.size} ${selected.size === 1 ? 'check' : 'checks'}`}
             </button>
           )}
         </div>

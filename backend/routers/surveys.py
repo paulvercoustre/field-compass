@@ -6,12 +6,19 @@ Provides access to survey configurations with permission-based access control.
 import logging
 from datetime import datetime
 from typing import Any, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
-from database.models import SubmissionCurrent, SurveyAccess, SurveyConfig, SurveyInvitation
+from database.models import (
+    SubmissionCurrent,
+    SurveyAccess,
+    SurveyConfig,
+    SurveyInvitation,
+    ValidationRule,
+)
 from routers.ai_connections import connection_summary
 from services import account_emails, app_events, invitations, mailer
 from services.ai_providers import survey_connection
@@ -130,6 +137,16 @@ def get_survey(
         "ai_connection": _ai_connection_summary(db, survey),
         "created_at": survey.created_at.isoformat() if survey.created_at else None,
         "updated_at": updated_at.isoformat() if (updated_at := survey.updated_at) else None,
+        # Custom checks' names by check id, so every page can name a flag.
+        "check_names": _check_names(db, survey.survey_id),
+    }
+
+
+def _check_names(db: Session, survey_id: UUID) -> dict[str, str]:
+    rules = db.query(ValidationRule).filter(ValidationRule.survey_id == survey_id).all()
+    return {
+        str((rule.rule_data or {}).get("check_id") or rule.rule_name): rule.rule_name
+        for rule in rules
     }
 
 

@@ -1,6 +1,7 @@
 import { ProgressData, PerformanceData, SamplingMode } from '../types';
 
 import { request } from './apiBase';
+import { rememberCheckNames } from '../utils/issueNames';
 
 export interface Survey {
   survey_id: string;
@@ -110,6 +111,8 @@ export interface SurveyConfig {
   };
   created_at?: string;
   updated_at?: string;
+  /** Custom checks' names by check id, so a flag can be named on any page. */
+  check_names?: Record<string, string>;
 }
 
 export interface SurveyCreate {
@@ -136,8 +139,11 @@ export const progressApi = {
 };
 
 /** A survey's full configuration, with the caller's permission on it. */
-export const getSurveyConfig = (surveyId: string) =>
-  request<SurveyConfig & { permission?: string; is_owner?: boolean }>(`/api/surveys/${surveyId}`);
+export const getSurveyConfig = async (surveyId: string) => {
+  const config = await request<SurveyConfig & { permission?: string; is_owner?: boolean }>(`/api/surveys/${surveyId}`);
+  rememberCheckNames(config.check_names);
+  return config;
+};
 
 export const createSurvey = (surveyData: SurveyCreate) =>
   request<SurveyConfig>('/api/surveys', { method: 'POST', body: JSON.stringify(surveyData) });
@@ -229,33 +235,29 @@ export interface ValidationRule {
     check_expression: string;
     variables_involved?: string[];
     roster_name?: string | null;
+    /** 'xlsform' for a formula check; absent on older expression rules. */
+    syntax?: 'xlsform';
+    source?: string;
+    created_by?: string;
   };
   is_active: boolean;
   created_at?: string;
   updated_at?: string;
+  /** Things worth a second look in a check that was saved anyway. */
+  warnings?: { message: string; where: string }[];
 }
+
+type RuleData = Partial<ValidationRule['rule_data']>;
 
 interface ValidationRuleCreate {
   rule_name: string;
-  rule_data: {
-    check_id: string;
-    issue: string;
-    check_expression: string;
-    variables_involved: string[];
-    roster_name: string | null;
-  };
+  rule_data: RuleData;
   is_active?: boolean;
 }
 
 interface ValidationRuleUpdate {
   rule_name?: string;
-  rule_data?: {
-    check_id?: string;
-    issue?: string;
-    check_expression?: string;
-    variables_involved?: string[];
-    roster_name?: string | null;
-  };
+  rule_data?: RuleData;
   is_active?: boolean;
 }
 

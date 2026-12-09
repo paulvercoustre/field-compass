@@ -100,6 +100,8 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
   const userPermission = selectedSurvey?.permission;
   const canEditSurvey = userPermission === 'owner' || userPermission === 'admin';
   const canDeleteSurvey = userPermission === 'owner' || userPermission === 'admin';
+  // Editors write checks too, as they could already with AI and form lint.
+  const canEditChecks = canEditSurvey || userPermission === 'editor';
 
   const customChecks = useCustomChecks(selectedSurvey?.survey_id, setError);
 
@@ -987,11 +989,12 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
             <CustomChecks
               key={selectedSurvey.survey_id}
               surveyId={selectedSurvey.survey_id}
-              rules={customChecks.rules}
+              checks={customChecks.checks}
               isLoading={customChecks.isLoading}
-              canEdit={canEditSurvey}
+              canEdit={canEditChecks}
               koboToolData={koboToolData}
               onSave={customChecks.save}
+              onSetActive={customChecks.setActive}
               onDelete={customChecks.remove}
               onAddMany={customChecks.addMany}
             />

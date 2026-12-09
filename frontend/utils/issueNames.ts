@@ -31,6 +31,17 @@ const GENERAL_CHECK_NAMES: Record<string, string> = {
   audio_language_mismatch: 'Answer in another language',
 };
 
+// Custom checks' names by check id, from every survey loaded (getSurveyConfig)
+// and every checks list. Formula checks' ids (`rule_1a2b3c4d`) are unique.
+const customCheckNames = new Map<string, string>();
+
+/** Name custom checks wherever their flags appear. */
+export const rememberCheckNames = (names: Record<string, string> | undefined | null): void => {
+  for (const [check, name] of Object.entries(names ?? {})) {
+    if (check && name) customCheckNames.set(check, name);
+  }
+};
+
 const humanize = (id: string): string => {
   const text = id.replace(/_/g, ' ').trim();
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -54,5 +65,5 @@ export const issueName = (check: string, questionLabel?: (name: string) => strin
     const name = check.replace(/^outlier_/, '');
     return `Outlier · ${questionLabel ? questionLabel(name) : name}`;
   }
-  return GENERAL_CHECK_NAMES[check] ?? humanize(check);
+  return GENERAL_CHECK_NAMES[check] ?? customCheckNames.get(check) ?? humanize(check);
 };

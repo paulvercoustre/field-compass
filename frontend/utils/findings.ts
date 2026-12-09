@@ -176,14 +176,19 @@ function describeOutlier(issue: QualityIssue, ctx: Context): Partial<Finding> {
 function describeCustom(issue: QualityIssue, ctx: Context): Partial<Finding> {
   const rule = ctx.rules.find((r) => (r.rule_data.check_id || r.rule_name) === issue.check);
   const message = issue.message || rule?.rule_data.issue;
-  const title = rule?.rule_name || message || issueName(issue.check);
-  const values = (rule?.rule_data.variables_involved ?? [])
+  const title = rule?.rule_name || ctx.config?.check_names?.[issue.check] || message || issueName(issue.check);
+  // A formula check keeps the values it read when it ran: those, not today's answers.
+  const recorded = metadataOf(issue).values as Record<string, unknown> | undefined;
+  const names = recorded ? Object.keys(recorded) : (rule?.rule_data.variables_involved ?? []);
+  const values = names
     .map((variable) => {
-      const answer = findAnswer(ctx.data, variable);
+      const answer = recorded ? recorded[variable] : findAnswer(ctx.data, variable);
       const shown =
         answer === undefined || answer === null || answer === ''
           ? '—'
-          : formatValueForDisplay(answer, variable, ctx.config);
+          : Array.isArray(answer) // every entry of a repeat
+            ? answer.map((item) => formatValueForDisplay(item, variable, ctx.config)).join(', ')
+            : formatValueForDisplay(answer, variable, ctx.config);
       const name = label(variable, ctx);
       return /[?:]$/.test(name) ? `${name} ${shown}` : `${name}: ${shown}`;
     })

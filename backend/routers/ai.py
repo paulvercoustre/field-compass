@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from database.models import SurveyConfig, User
 from linter.models import survey_label_column
+from rules.service import check_formula, stored_schema
 from services import ai_budget
 from services.ai_allowance import rule_requests_per_user_month, rule_requests_remaining
 from services.ai_client import ResolvedProvider
@@ -41,10 +42,25 @@ class SuggestRulesRequest(BaseModel):
 
 
 class GeneratedRule(BaseModel):
-    description: str
-    issue_message: str
-    conditions: list[dict[str, Any]]
+    """A formula check the AI wrote, already checked against the form. Not saved."""
+
+    name: str
+    message: str
+    formula: str
     roster_name: str | None = None
+    warnings: list[str] = []
+
+
+def _validator(survey_config: SurveyConfig):
+    """Checks an AI-written check against the survey's stored form."""
+    schema = stored_schema(survey_config)
+
+    def validate(check: dict[str, Any]):
+        return check_formula(
+            survey_config, check["formula"], check["message"], check["roster_name"], schema
+        )
+
+    return validate
 
 
 def _provider_for(db: Session, survey_config: SurveyConfig, user: User) -> ResolvedProvider | None:
@@ -169,10 +185,11 @@ def generate_rule_from_natural_language(
             ),
             provider=provider,
             end_user=str(current_user.user_id),
+            validate=_validator(survey_config),
         )
 
         logger.info(
-            f"Successfully generated rule for survey {payload.survey_id}: {rule_data.get('description')}"
+            f"Successfully generated rule for survey {payload.survey_id}: {rule_data.get('name')}"
         )
         return GeneratedRule(**rule_data)
 
@@ -273,6 +290,7 @@ def suggest_validation_rules(
             ),
             provider=provider,
             end_user=str(current_user.user_id),
+            validate=_validator(survey_config),
         )
 
         logger.info(

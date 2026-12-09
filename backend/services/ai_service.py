@@ -3,7 +3,10 @@ AI Service for OpenAI integration
 Provides rule generation and suggestion functionality using OpenAI GPT models.
 """
 
+from __future__ import annotations
+
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from etl.dk_utils import (
@@ -12,6 +15,7 @@ from etl.dk_utils import (
     dk_numeric_codes,
     dk_string_tokens,
 )
+from rules.guide import syntax_guide
 from services.ai_client import AIClient, ResolvedProvider, UsageRecorder, operator_provider
 from services.ai_errors import AUTH, BAD_RESPONSE, NOT_CONFIGURED, PROVIDER_QUOTA, AIError
 from settings import get_settings
@@ -85,25 +89,14 @@ class AIService:
         record: UsageRecorder | None = None,
         provider: ResolvedProvider | None = None,
         end_user: str | None = None,
+        validate: CheckValidator | None = None,
     ) -> dict[str, Any]:
         """
-        Generate a validation rule from natural language description.
+        Write one formula check from a description.
 
-        Args:
-            prompt: Natural language description of the rule
-            kobo_variables: List of variable metadata from Kobo form
-                           [{"name": "age", "type": "integer", "label": "Respondent Age"}, ...]
-            existing_rules: Optional list of existing rules to avoid duplicates
-                           [{"name": "...", "issue": "...", "expression": "..."}, ...]
-            survey_context: Optional dict with global_parameters, core_identifiers, special_values
-
-        Returns:
-            Dict with structure: {
-                "description": str,
-                "issue_message": str,
-                "conditions": [{"variable": str, "operator": str, "value": str, "valueType": str}, ...],
-                "roster_name": Optional[str]
-            }
+        Returns ``{"name", "message", "formula", "roster_name", "warnings"}``.
+        With ``validate`` (the survey's form check), a formula the form refuses
+        is sent back once with what is wrong; a second refusal is an error.
 
         Raises:
             ValueError: If AI service is not available or generation fails
@@ -111,185 +104,50 @@ class AIService:
         if provider is None and not self.is_available():
             raise ValueError(rule_error_message(not_configured()))
 
-        # Build variable context for the prompt
-        variables_context = self._format_variables_context(kobo_variables)
-
-        # Build existing rules context
-        existing_rules_text = ""
-        if existing_rules and len(existing_rules) > 0:
-            existing_rules_text = "\n\nEXISTING RULES (avoid creating duplicates):\n"
-            for rule in existing_rules[:20]:  # Limit to 20 to save tokens
-                existing_rules_text += (
-                    f"- {rule.get('name', 'Unnamed')}: {rule.get('expression', '')}\n"
+        user_prompt = (
+            f"{self._form_context(kobo_variables, survey_context, existing_rules)}\n\n"
+            f"WRITE ONE CHECK FOR: {prompt}"
+        )
+        rule = self._complete_check(
+            name="validation_rule",
+            system=_check_system_prompt(_ONE_CHECK),
+            user=user_prompt,
+            schema=_CHECK_SCHEMA,
+            max_output=self.rule_gen_max_completion_tokens,
+            record=record,
+            provider=provider,
+            end_user=end_user,
+        )
+        if not _usable(rule):
+            raise ValueError("The AI didn't write a usable check. Try describing it differently.")
+        check = _clean_check(rule)
+        if validate is not None:
+            report = validate(check)
+            if not report.ok:
+                repaired = self._complete_check(
+                    name="validation_rule",
+                    system=_check_system_prompt(_ONE_CHECK),
+                    user=f"{user_prompt}\n\n{_repair_request([(check, report)])}",
+                    schema=_CHECK_SCHEMA,
+                    max_output=self.rule_gen_max_completion_tokens,
+                    record=record,
+                    provider=provider,
+                    end_user=end_user,
                 )
-
-        # Build survey context
-        survey_context_text = ""
-        if survey_context:
-            survey_context_text = "\n\nSURVEY CONFIGURATION:\n"
-            gp = survey_context.get("global_parameters", {})
-            if gp.get("min_survey_duration_minutes"):
-                survey_context_text += f"- Expected survey duration: {gp.get('min_survey_duration_minutes')}-{gp.get('max_survey_duration_minutes')} minutes\n"
-            if gp.get("data_collection_start_date"):
-                survey_context_text += f"- Data collection period: {gp.get('data_collection_start_date')} to {gp.get('data_collection_end_date')}\n"
-
-            sv = survey_context.get("special_values", {})
-            if sv:
-                survey_context_text += f"- Special values: DK numeric = {describe_dk_codes(dk_numeric_codes(sv))}, DK string = {describe_dk_strings(sv.get('dk_string_value', 'dk'))}\n"
-
-        # Create system prompt
-        system_prompt = """You are a data quality validation expert. Convert natural language rule descriptions into structured validation rules.
-
-Your response will be automatically structured according to the provided schema. Focus on creating accurate, useful validation rules.
-
-RULE LOGIC:
-Rules use "flag when" logic: the condition describes the bad situation.
-When the condition is TRUE, a quality issue is raised.
-- CORRECT: age > 120 (flags impossibly high age)
-- WRONG: age <= 120 (would flag every valid submission)
-
-EXAMPLES:
-1. Integer vs static value:
-   Check: "Flag if age is over 120"
-   Conditions: [{"variable": "age", "operator": ">", "value": "120", "valueType": "static"}]
-
-2. Integer vs integer variable:
-   Check: "Flag if child's age is greater than parent's age"
-   Conditions: [{"variable": "age_child", "operator": ">", "value": "age_parent", "valueType": "variable"}]
-
-3. Choice vs choice (logical consistency):
-   Check: "Flag if respondent is male and pregnant"
-   Conditions: [{"variable": "gender", "operator": "==", "value": "male", "valueType": "static"}, {"joiner": "&"}, {"variable": "pregnant", "operator": "==", "value": "yes", "valueType": "static"}]
-
-DON'T KNOW VALUES:
-- For categorical/choice questions: generally do NOT flag "don't know" responses unless they are critical required fields
-- For numeric/integer questions: ALWAYS account for "don't know" values in range checks to avoid false flags
-  Example: If DK = -999, use conditions like: (age > 120 & age != -999) OR (age < 0 & age != -999)
-
-CONDITION STRUCTURE:
-- Each condition has: variable (string), operator (==, !=, >, <, >=, <=, %in%, is_empty, is_not_empty), value (string), valueType ("static" or "variable")
-- Multiple conditions are joined with {"joiner": "&"} for AND or {"joiner": "|"} for OR
-- Example: [{"variable": "age", "operator": ">", "value": "100", "valueType": "static"}, {"joiner": "&"}, {"variable": "age", "operator": "<", "value": "150", "valueType": "static"}]
-
-OPERATORS (STRICT - use ONLY these):
-- ==, !=, >, <, >=, <= : standard comparisons
-- %in% : value is in a list (use comma-separated values like "yes,no,maybe")
-- is_empty / is_not_empty : the question was shown but left blank / was answered. Set value to "". A question hidden by skip logic is never empty.
-- Do NOT use XLSForm functions (count-selected, position, etc.)
-- Do NOT create custom operators or expressions
-
-VALUE TYPE:
-- "static": literal value (numbers, strings, select choices)
-- "variable": comparing with another variable name
-
-ROSTER_NAME:
-- null for main survey questions
-- roster name string if rule applies to a repeat group"""
-
-        # Create user prompt with all context
-        user_prompt = f"""SURVEY VARIABLES (name: type - label [choices if applicable]):
-{variables_context}{existing_rules_text}{survey_context_text}
-
-USER REQUEST: {prompt}
-
-Generate a validation rule matching the exact JSON schema."""
-
-        # Define JSON schema for structured outputs
-        rule_schema = {
-            "type": "object",
-            "properties": {
-                "description": {
-                    "type": "string",
-                    "description": "Short descriptive name for the rule (e.g., 'Age exceeds 100')",
-                },
-                "issue_message": {
-                    "type": "string",
-                    "description": "Clear message shown when rule triggers (e.g., 'Respondent age is suspiciously high')",
-                },
-                "conditions": {
-                    "type": "array",
-                    "description": "Array of conditions and joiners. Each element is either a condition object or a joiner object",
-                    "items": {
-                        "anyOf": [
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "variable": {
-                                        "type": "string",
-                                        "description": "Variable name from the survey",
-                                    },
-                                    "operator": {
-                                        "type": "string",
-                                        "enum": [
-                                            "==",
-                                            "!=",
-                                            ">",
-                                            "<",
-                                            ">=",
-                                            "<=",
-                                            "%in%",
-                                            "is_empty",
-                                            "is_not_empty",
-                                        ],
-                                        "description": "Comparison operator",
-                                    },
-                                    "value": {
-                                        "type": "string",
-                                        "description": "Value to compare against (for %in%, use comma-separated values)",
-                                    },
-                                    "valueType": {
-                                        "type": "string",
-                                        "enum": ["static", "variable"],
-                                        "description": "Whether value is a literal (static) or another variable",
-                                    },
-                                },
-                                "required": ["variable", "operator", "value", "valueType"],
-                                "additionalProperties": False,
-                            },
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "joiner": {
-                                        "type": "string",
-                                        "enum": ["&", "|"],
-                                        "description": "Logical operator to join conditions (AND or OR)",
-                                    }
-                                },
-                                "required": ["joiner"],
-                                "additionalProperties": False,
-                            },
-                        ]
-                    },
-                    "minItems": 1,
-                },
-                "roster_name": {
-                    "type": ["string", "null"],
-                    "description": "Name of roster/repeat group if rule applies to one, otherwise null",
-                },
-            },
-            "required": ["description", "issue_message", "conditions", "roster_name"],
-            "additionalProperties": False,
-        }
-
-        try:
-            rule_data = self.ai.complete_json(
-                provider or operator_provider(self.rule_gen_model),
-                name="validation_rule",
-                system=system_prompt,
-                user=user_prompt,
-                schema=rule_schema,
-                max_output=self.rule_gen_max_completion_tokens,
-                record=record,
-                end_user=end_user,
-                reasoning_effort=self._reasoning_effort(provider),
-            )
-        except AIError as error:
-            logger.warning("Rule generation failed: %s", error)
-            raise ValueError(rule_error_message(error)) from error
-
-        self._validate_rule_structure(rule_data)
-        logger.info(f"Successfully generated rule: {rule_data.get('description')}")
-        return rule_data
+                if not _usable(repaired):
+                    raise ValueError(
+                        "The AI didn't write a usable check. Try describing it differently."
+                    )
+                check = _clean_check(repaired)
+                report = validate(check)
+                if not report.ok:
+                    raise ValueError(
+                        "The AI wrote a check the form doesn't allow: "
+                        + "; ".join(problem.message for problem in report.errors)
+                    )
+            check["warnings"] = [problem.message for problem in report.warnings]
+        logger.info("Generated check: %s", check["name"])
+        return check
 
     def suggest_rules(
         self,
@@ -300,18 +158,14 @@ Generate a validation rule matching the exact JSON schema."""
         record: UsageRecorder | None = None,
         provider: ResolvedProvider | None = None,
         end_user: str | None = None,
+        validate: CheckValidator | None = None,
     ) -> list[dict[str, Any]]:
         """
-        Suggest validation rules based on Kobo form structure.
+        Suggest consistency checks for a form, as formula checks.
 
-        Args:
-            kobo_variables: List of variable metadata from Kobo form
-            global_parameters: Optional global parameters (date ranges, duration limits)
-            special_values: Optional special values (dk_value, dk_string_value)
-            existing_rules: Optional list of existing rules to avoid suggesting duplicates
-
-        Returns:
-            List of rule dictionaries with same structure as generate_rule_from_text
+        Each is ``{"name", "message", "formula", "roster_name", "warnings"}``.
+        With ``validate``, the ones the form refuses are sent back once with
+        what is wrong; any still refused are dropped.
 
         Raises:
             ValueError: If AI service is not available or generation fails
@@ -319,250 +173,162 @@ Generate a validation rule matching the exact JSON schema."""
         if provider is None and not self.is_available():
             raise ValueError(rule_error_message(not_configured()))
 
-        # Build variable context
-        variables_context = self._format_variables_context(kobo_variables)
+        survey_context = {
+            "global_parameters": global_parameters or {},
+            "special_values": special_values or {},
+        }
+        user_prompt = (
+            f"{self._form_context(kobo_variables, survey_context, existing_rules)}\n\n"
+            "Suggest 6 to 12 checks for this form."
+        )
+        parsed = self._complete_check(
+            name="suggested_rules",
+            system=_check_system_prompt(_SUGGESTIONS),
+            user=user_prompt,
+            schema=_SUGGESTIONS_SCHEMA,
+            max_output=self.rule_suggest_max_completion_tokens,
+            record=record,
+            provider=provider,
+            end_user=end_user,
+            check_schema=_SUGGESTIONS_ENVELOPE,
+        )
+        checks = [_clean_check(rule) for rule in parsed.get("rules", []) if _usable(rule)]
+        if validate is None:
+            return checks
 
-        # Build context about global parameters
-        params_context = ""
-        if global_parameters:
-            params_context = "\n\nGLOBAL PARAMETERS:\n"
-            if global_parameters.get("data_collection_start_date"):
-                params_context += f"- Data collection period: {global_parameters.get('data_collection_start_date')} to {global_parameters.get('data_collection_end_date')}\n"
-            if global_parameters.get("min_survey_duration_minutes"):
-                params_context += f"- Expected survey duration: {global_parameters.get('min_survey_duration_minutes')}-{global_parameters.get('max_survey_duration_minutes')} minutes\n"
+        accepted: list[dict[str, Any]] = []
+        refused: list[tuple[dict[str, Any], Any]] = []
+        for check in checks:
+            report = validate(check)
+            if report.ok:
+                accepted.append({**check, "warnings": [p.message for p in report.warnings]})
+            else:
+                refused.append((check, report))
 
-        # Build special values context (DK values)
-        special_values_context = ""
-        if special_values:
-            sv = special_values
-            dk_num = describe_dk_codes(dk_numeric_codes(sv))
-            dk_str = describe_dk_strings(sv.get("dk_string_value", "dk"))
-            special_values_context = f"\n\nSPECIAL VALUES (Don't Know / Refused):\n- DK numeric value: {dk_num}\n- DK string value: {dk_str}\n"
-
-        # Build existing rules context
-        existing_rules_text = ""
-        if existing_rules and len(existing_rules) > 0:
-            existing_rules_text = "\n\nEXISTING RULES (do NOT suggest rules similar to these - suggest DIFFERENT rules):\n"
-            for rule in existing_rules[:20]:  # Limit to 20 to save tokens
-                existing_rules_text += (
-                    f"- {rule.get('name', 'Unnamed')}: {rule.get('expression', '')}\n"
+        if refused:
+            try:
+                repaired = self._complete_check(
+                    name="suggested_rules",
+                    system=_check_system_prompt(_SUGGESTIONS),
+                    user=f"{user_prompt}\n\n{_repair_request(refused)}",
+                    schema=_SUGGESTIONS_SCHEMA,
+                    max_output=self.rule_suggest_max_completion_tokens,
+                    record=record,
+                    provider=provider,
+                    end_user=end_user,
+                    check_schema=_SUGGESTIONS_ENVELOPE,
                 )
+            except ValueError:
+                repaired = {"rules": []}  # the first answer's good checks still stand
+            for rule in repaired.get("rules", []):
+                if not _usable(rule):
+                    continue
+                check = _clean_check(rule)
+                report = validate(check)
+                if report.ok:
+                    accepted.append({**check, "warnings": [p.message for p in report.warnings]})
+                else:
+                    logger.info("Dropped a suggested check the form refuses: %s", check["name"])
+        logger.info("Suggested %d checks", len(accepted))
+        return accepted
 
-        # Create system prompt (simplified since structured outputs handles format)
-        system_prompt = """You are a data quality expert reviewing a survey form. Suggest 5-10 practical validation rules based on the form structure.
-Your response should be structured according to the provided schema. Focus on creating accurate, useful validation rules.
-
-DO NOT suggest rules for:
-- Out of period (interview date outside collection period)
-- Weekend interviews
-- Office hours checks
-- Sampling frame checks
-- Survey duration min/max (too short/long)
-
-DO NOT suggest rules for:
-- Statistical outliers (IQR, MAD, Z-score) on numeric variables
-
-FOCUS on custom rules that require the Rule Builder:
-1. Field-level range validation (age, income, household_size, counts, etc.)
-2. Required/critical field checks (consent, key identifiers)
-3. Logical consistency (e.g., if age < 18, check guardian consent)
-4. Choice validation (DK in critical fields, invalid combinations)
-5. Roster rules (min/max members, roster-specific ranges)
-6. Impossible values (e.g., male + pregnant)
-7. Business logic (ratios, referential integrity)
-
-RULE LOGIC:
-Rules use "flag when" logic: the condition describes the bad situation.
-When the condition is TRUE, a quality issue is raised.
-- CORRECT: age > 120 (flags impossibly high age)
-- WRONG: age <= 120 (would flag every valid submission)
-
-EXAMPLES:
-1. Integer vs static value:
-   Check: "Flag if age is over 120"
-   Conditions: [{"variable": "age", "operator": ">", "value": "120", "valueType": "static"}]
-
-2. Integer vs integer variable:
-   Check: "Flag if child's age is greater than parent's age"
-   Conditions: [{"variable": "age_child", "operator": ">", "value": "age_parent", "valueType": "variable"}]
-
-3. Choice vs choice (logical consistency):
-   Check: "Flag if respondent is male and pregnant"
-   Conditions: [{"variable": "gender", "operator": "==", "value": "male", "valueType": "static"}, {"joiner": "&"}, {"variable": "pregnant", "operator": "==", "value": "yes", "valueType": "static"}]
-
-DON'T KNOW VALUES:
-- For categorical/choice questions: generally do NOT flag "don't know" responses unless they are critical required fields
-- For numeric/integer questions: ALWAYS account for "don't know" values in range checks to avoid false flags
-  Example: If DK = -999, use conditions like: (age > 120 & age != -999) OR (age < 0 & age != -999)
-
-OPERATORS (STRICT - use ONLY these):
-- ==, !=, >, <, >=, <= : standard comparisons
-- %in% : value is in a list (use comma-separated values)
-- is_empty / is_not_empty : the question was shown but left blank / was answered. Set value to "". A question hidden by skip logic is never empty.
-- Do NOT use XLSForm functions (count-selected, position, etc.)
-- Do NOT create custom operators or expressions
-
-REQUIREMENTS:
-- Suggest 5-10 diverse rules
-- Each rule must be different from existing rules, do not suggest duplicates or near-duplicates.
-- Prioritize practical, actionable rules
-- Use ONLY the operators listed above (==, !=, >, <, >=, <=, %in%, is_empty, is_not_empty)
-- Set roster_name to null unless rule applies to a repeat group"""
-
-        user_prompt = f"""SURVEY VARIABLES:
-{variables_context}{params_context}{special_values_context}{existing_rules_text}
-
-Analyze this survey form and suggest 5-10 validation rules. Each suggested rule must be different from existing rules."""
-
-        # Define JSON schema for structured outputs (array wrapped in object)
-        # Note: Root must be an object, so we wrap the array in a "rules" property
-        rule_item_schema = {
-            "type": "object",
-            "properties": {
-                "description": {
-                    "type": "string",
-                    "description": "Short descriptive name for the rule",
-                },
-                "issue_message": {
-                    "type": "string",
-                    "description": "Clear message shown when rule triggers",
-                },
-                "conditions": {
-                    "type": "array",
-                    "description": "Array of conditions and joiners",
-                    "items": {
-                        "anyOf": [
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "variable": {"type": "string"},
-                                    "operator": {
-                                        "type": "string",
-                                        "enum": [
-                                            "==",
-                                            "!=",
-                                            ">",
-                                            "<",
-                                            ">=",
-                                            "<=",
-                                            "%in%",
-                                            "is_empty",
-                                            "is_not_empty",
-                                        ],
-                                    },
-                                    "value": {"type": "string"},
-                                    "valueType": {"type": "string", "enum": ["static", "variable"]},
-                                },
-                                "required": ["variable", "operator", "value", "valueType"],
-                                "additionalProperties": False,
-                            },
-                            {
-                                "type": "object",
-                                "properties": {"joiner": {"type": "string", "enum": ["&", "|"]}},
-                                "required": ["joiner"],
-                                "additionalProperties": False,
-                            },
-                        ]
-                    },
-                    "minItems": 1,
-                },
-                "roster_name": {
-                    "type": ["string", "null"],
-                    "description": "Name of roster/repeat group if rule applies to one, otherwise null",
-                },
-            },
-            "required": ["description", "issue_message", "conditions", "roster_name"],
-            "additionalProperties": False,
-        }
-
-        suggestions_schema = {
-            "type": "object",
-            "properties": {
-                "rules": {
-                    "type": "array",
-                    "description": "Array of suggested validation rules",
-                    "items": rule_item_schema,
-                    "minItems": 5,
-                    "maxItems": 10,
-                }
-            },
-            "required": ["rules"],
-            "additionalProperties": False,
-        }
-
+    def _complete_check(
+        self,
+        *,
+        name: str,
+        system: str,
+        user: str,
+        schema: dict[str, Any],
+        max_output: int,
+        record: UsageRecorder | None,
+        provider: ResolvedProvider | None,
+        end_user: str | None,
+        check_schema: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         try:
-            parsed = self.ai.complete_json(
+            return self.ai.complete_json(
                 provider or operator_provider(self.rule_gen_model),
-                name="suggested_rules",
-                system=system_prompt,
-                user=user_prompt,
-                schema=suggestions_schema,
-                max_output=self.rule_suggest_max_completion_tokens,
-                # Only the envelope: a bad rule is dropped below, not the reply.
-                check_schema={
-                    "type": "object",
-                    "properties": {"rules": {"type": "array", "items": {"type": "object"}}},
-                    "required": ["rules"],
-                },
+                name=name,
+                system=system,
+                user=user,
+                schema=schema,
+                max_output=max_output,
+                check_schema=check_schema,
                 record=record,
                 end_user=end_user,
                 reasoning_effort=self._reasoning_effort(provider),
             )
         except AIError as error:
-            logger.warning("Rule suggestions failed: %s", error)
+            logger.warning("Check writing failed: %s", error)
             raise ValueError(rule_error_message(error)) from error
 
-        validated_rules = []
-        for rule in parsed["rules"]:
-            try:
-                self._validate_rule_structure(rule)
-                validated_rules.append(rule)
-            except (ValueError, KeyError, TypeError, AttributeError) as e:
-                # Model output: a malformed rule is skipped, not fatal.
-                logger.warning(f"Skipping invalid suggested rule: {e}")
-
-        logger.info(f"Successfully generated {len(validated_rules)} rule suggestions")
-        return validated_rules
+    def _form_context(
+        self,
+        kobo_variables: list[dict[str, Any]],
+        survey_context: dict[str, Any] | None,
+        existing_rules: list[dict[str, str]] | None,
+    ) -> str:
+        parts = [
+            "FORM QUESTIONS (name: type - label [details]):",
+            self._format_variables_context(kobo_variables),
+        ]
+        survey_context = survey_context or {}
+        sv = survey_context.get("special_values") or {}
+        if sv:
+            parts.append(
+                "\nDON'T KNOW CODES (already excluded from checks): numeric "
+                f"{describe_dk_codes(dk_numeric_codes(sv))}, text "
+                f"{describe_dk_strings(sv.get('dk_string_value', 'dk'))}"
+            )
+        gp = survey_context.get("global_parameters") or {}
+        if gp.get("data_collection_start_date"):
+            parts.append(
+                f"\nDATA COLLECTION: {gp.get('data_collection_start_date')} to "
+                f"{gp.get('data_collection_end_date')}"
+            )
+        if existing_rules:
+            parts.append("\nEXISTING CHECKS (don't repeat these):")
+            parts.extend(
+                f"- {rule.get('name', 'Unnamed')}: {rule.get('expression', '')}"
+                for rule in existing_rules[:40]
+            )
+        return "\n".join(parts)
 
     def _reasoning_effort(self, provider: ResolvedProvider | None) -> str | None:
         """The operator's chosen effort; a user's own provider keeps its model's default."""
         return self.rule_gen_reasoning_effort if provider is None else None
 
     def _format_variables_context(self, kobo_variables: list[dict[str, Any]]) -> str:
-        """Format Kobo variables into a readable context string for the prompt."""
+        """Every question, one line each, with its choice codes: the model writes ${name} and 'code'."""
         lines = []
-        for var in kobo_variables[:50]:  # Limit to 50 variables to stay within token limits
+        for var in kobo_variables[:_MAX_VARIABLES]:
             name = var.get("name", "unknown")
-            var_type = var.get("type", "unknown")
-            label = var.get("label", "")
-            choices = var.get("choices", [])
-
-            line = f"- {name}: {var_type}"
-            if label:
-                line += f" ({label})"
+            line = f"- {name}: {var.get('type', 'unknown')}"
+            if var.get("label"):
+                line += f" - {str(var['label'])[:120]}"
             if var.get("roster_name"):
-                line += f" [roster: {var['roster_name']}]"
-            if var.get("required"):
-                line += f" [required: {var['required']}]"
+                line += f" [in repeat: {var['roster_name']}]"
             if var.get("relevant"):
                 line += f" [relevant: {var['relevant']}]"
             if var.get("constraint"):
                 line += f" [constraint: {var['constraint']}]"
+            choices = var.get("choices") or []
             if choices:
-                # Format choices: support both {"name": "x", "label": "y"} and plain strings
-                choice_parts = []
-                for c in choices[:10]:
-                    if isinstance(c, dict):
-                        choice_parts.append(f"{c.get('name', '')} ({c.get('label', '')})")
+                codes = []
+                for choice in choices[:_MAX_CHOICES]:
+                    if isinstance(choice, dict):
+                        label = str(choice.get("label") or "")[:40]
+                        code = choice.get("name", "")
+                        codes.append(f"{code}={label}" if label and label != code else str(code))
                     else:
-                        choice_parts.append(str(c))
-                line += f" [choices: {', '.join(choice_parts)}]"
-
+                        codes.append(str(choice))
+                more = (
+                    f", +{len(choices) - _MAX_CHOICES} more" if len(choices) > _MAX_CHOICES else ""
+                )
+                line += f" [choices: {'; '.join(codes)}{more}]"
             lines.append(line)
-
-        if len(kobo_variables) > 50:
-            lines.append(f"... and {len(kobo_variables) - 50} more variables")
-
+        if len(kobo_variables) > _MAX_VARIABLES:
+            lines.append(f"... and {len(kobo_variables) - _MAX_VARIABLES} more questions")
         return "\n".join(lines)
 
     def check_qualitative_responses(
@@ -762,42 +528,90 @@ Return only clear issues. If no clear issue exists, return an empty list.{dk_rem
             )
         return translation
 
-    def _validate_rule_structure(self, rule: dict[str, Any]) -> None:
-        """
-        Validate that a rule has the required structure.
 
-        Raises:
-            ValueError: If rule structure is invalid
-        """
-        required_fields = ["description", "issue_message", "conditions"]
-        for field in required_fields:
-            if field not in rule:
-                raise ValueError(f"Rule missing required field: {field}")
+# --------------------------------------------------------------------------
+# Writing checks (formula checks: rules/)
+# --------------------------------------------------------------------------
 
-        if not isinstance(rule["conditions"], list):
-            raise ValueError("conditions must be a list")
+# A validator returns a rules.validate.Report for {"formula", "message", "roster_name"}.
+CheckValidator = Callable[[dict[str, Any]], Any]
 
-        if len(rule["conditions"]) == 0:
-            raise ValueError("conditions cannot be empty")
+_MAX_VARIABLES = 400
+_MAX_CHOICES = 40
 
-        # Validate condition structure
-        for condition in rule["conditions"]:
-            if "joiner" in condition:
-                # Joiner element
-                if condition["joiner"] not in ["&", "|"]:
-                    raise ValueError(f"Invalid joiner: {condition['joiner']}")
-            else:
-                # Condition element
-                required_condition_fields = ["variable", "operator", "value", "valueType"]
-                for field in required_condition_fields:
-                    if field not in condition:
-                        raise ValueError(f"Condition missing required field: {field}")
+_CHECK_ITEM = {
+    "type": "object",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Short name for the problem, e.g. 'Processor that doesn't distil'",
+        },
+        "message": {
+            "type": "string",
+            "description": "What the reviewer reads: the problem and what to verify, with ${q} answers and {formula} values",
+        },
+        "formula": {
+            "type": "string",
+            "description": "XLSForm formula that is TRUE when there is a problem",
+        },
+        "roster_name": {
+            "type": ["string", "null"],
+            "description": "A repeat's name to run once per entry; null otherwise",
+        },
+    },
+    "required": ["name", "message", "formula", "roster_name"],
+    "additionalProperties": False,
+}
+_CHECK_SCHEMA = _CHECK_ITEM
+_SUGGESTIONS_SCHEMA = {
+    "type": "object",
+    "properties": {"rules": {"type": "array", "items": _CHECK_ITEM}},
+    "required": ["rules"],
+    "additionalProperties": False,
+}
+# Only the envelope is checked: a bad check is dropped, not the reply.
+_SUGGESTIONS_ENVELOPE = {
+    "type": "object",
+    "properties": {"rules": {"type": "array", "items": {"type": "object"}}},
+    "required": ["rules"],
+}
 
-                if condition["operator"] not in ["==", "!=", ">", "<", ">=", "<=", "%in%"]:
-                    raise ValueError(f"Invalid operator: {condition['operator']}")
+_ONE_CHECK = """Write the ONE check the user describes, as a formula on this form's questions.
+Use only question names and choice codes listed in the form. If the description is vague, write the most useful check it suggests."""
 
-                if condition["valueType"] not in ["static", "variable"]:
-                    raise ValueError(f"Invalid valueType: {condition['valueType']}")
+_SUGGESTIONS = """Suggest 6 to 12 checks for this form, the most useful first.
+Favour consistency between answers: routing and roles, contradictions, ordering of prices or quantities, reconciliation of quantities x prices with totals, implausible ratios, interview protocol.
+Don't suggest: single-question range checks (the form's constraints do that), interview duration, dates outside the collection period, weekends, office hours, sampling targets, statistical outliers -- Field Compass has built-in checks for those.
+Each check must differ from the existing checks and from each other."""
+
+
+def _check_system_prompt(task: str) -> str:
+    return (
+        "You write data quality checks for KoboToolbox surveys in Field Compass.\n\n"
+        f"{task}\n\n{syntax_guide()}"
+    )
+
+
+def _usable(rule: Any) -> bool:
+    return isinstance(rule, dict) and bool(str(rule.get("formula") or "").strip())
+
+
+def _clean_check(rule: dict[str, Any]) -> dict[str, Any]:
+    roster = rule.get("roster_name")
+    return {
+        "name": str(rule.get("name") or "").strip()[:255] or "Check",
+        "message": str(rule.get("message") or "").strip()[:1000],
+        "formula": str(rule.get("formula") or "").strip(),
+        "roster_name": str(roster).strip() if roster else None,
+    }
+
+
+def _repair_request(refused: list[tuple[dict[str, Any], Any]]) -> str:
+    lines = ["These checks were refused by the form. Return corrected versions of them only:"]
+    for check, report in refused:
+        problems = "; ".join(problem.message for problem in report.errors)
+        lines.append(f"- {check['name']}: `{check['formula']}` -- {problems}")
+    return "\n".join(lines)
 
 
 # Global instance
