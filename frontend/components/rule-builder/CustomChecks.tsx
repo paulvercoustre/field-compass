@@ -318,7 +318,7 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
                     </p>
                     {check.message && <p className="text-sm text-gray-500 dark:text-gray-400">{check.message}</p>}
                     <code
-                      className="mt-1 block break-all font-mono text-xs text-gray-600 dark:text-gray-300"
+                      className="mt-1 block font-mono [overflow-wrap:anywhere] text-xs text-gray-600 dark:text-gray-300"
                       title={check.isFormula ? undefined : 'An older rule'}
                     >
                       {check.formula ?? check.expression}

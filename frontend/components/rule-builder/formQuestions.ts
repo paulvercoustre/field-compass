@@ -51,10 +51,21 @@ export function indexForm(tool: KoboToolData): FormIndex {
   }
   const repeats = new Set<string>();
   const questions: FormQuestion[] = [];
+  // Rows read from Kobo name their repeat (`roster_name`); sheet rows sit
+  // between begin_repeat and end_repeat instead.
+  const open: string[] = [];
   for (const row of tool.survey) {
     const type = (row.type ?? '').trim();
     const base = type.split(/\s+/)[0];
-    if (base === 'begin_repeat' && row.name) repeats.add(row.name);
+    if ((base === 'begin_repeat' || type === 'begin repeat') && row.name) {
+      repeats.add(row.name);
+      open.push(row.name);
+      continue;
+    }
+    if (base === 'end_repeat' || type === 'end repeat') {
+      open.pop();
+      continue;
+    }
     if (row.roster_name) repeats.add(row.roster_name);
     if (!row.name || NOT_ANSWERS.has(base) || NOT_ANSWERS.has(type)) continue;
     const listName = row.list_name ?? (type.split(/\s+/)[1] || null);
@@ -63,7 +74,7 @@ export function indexForm(tool: KoboToolData): FormIndex {
       label: labelIn(row, labelColumn, row.name),
       type: base,
       kind: kindOf(base),
-      repeat: row.roster_name ?? null,
+      repeat: row.roster_name ?? open[open.length - 1] ?? null,
       choices: listName ? (choicesOf.get(listName) ?? []) : [],
     });
   }

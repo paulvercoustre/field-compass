@@ -114,7 +114,7 @@ const AISuggestedRules: React.FC<AISuggestedRulesProps> = ({ surveyId, onRulesAd
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-gray-900 dark:text-white">{check.name}</span>
                   <span className="block text-xs text-gray-500 dark:text-gray-400">{check.message}</span>
-                  <code className="mt-1 block break-all font-mono text-xs text-gray-600 dark:text-gray-300">
+                  <code className="mt-1 block font-mono [overflow-wrap:anywhere] text-xs text-gray-600 dark:text-gray-300">
                     {check.formula}
                   </code>
                   {check.roster_name && (

@@ -184,7 +184,9 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
           <>
             <ConditionBuilder tree={tree} form={form} questions={questions} onChange={setTree} />
             {current && (
-              <code className="mt-2 block break-all font-mono text-xs text-gray-500 dark:text-gray-400">{current}</code>
+              <code className="mt-2 block font-mono [overflow-wrap:anywhere] text-xs text-gray-500 dark:text-gray-400">
+                {current}
+              </code>
             )}
           </>
         ) : (

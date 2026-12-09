@@ -69,7 +69,8 @@ const ConditionRow: React.FC<ConditionRowProps> = ({ condition, form, questions,
     const nextOps = opsFor(next?.kind ?? 'text');
     onChange({
       question: name,
-      op: nextOps.includes(condition.op) ? condition.op : nextOps[0],
+      // A first pick takes the question's usual test; a change of question keeps it when it fits.
+      op: condition.question && nextOps.includes(condition.op) ? condition.op : nextOps[0],
       value: '',
       compareTo: 'value',
     });
