@@ -1,0 +1,265 @@
+"""Formula checks: reading XLSForm formulas and what they mean for one submission."""
+
+from datetime import date
+
+import pytest
+
+from rules.check import compile_check, run_check
+from rules.formula import Context, FormulaError, compile_formula
+from rules.messages import compile_template
+
+CONTEXT = Context(dk_codes=[-99, -98], dk_tokens={"dk", "dont_know"}, today=date(2026, 12, 9))
+
+
+def _run(formula, answers, message="", roster=None, context=CONTEXT):
+    check = compile_check(
+        {"check_expression": formula, "issue": message, "check_id": "t", "roster_name": roster},
+        "Test check",
+    )
+    return run_check(check, answers, context)
+
+
+def _flags(formula, answers, **kwargs):
+    return len(_run(formula, answers, **kwargs).hits)
+
+
+class TestReading:
+    @pytest.mark.parametrize(
+        "formula",
+        [
+            "${a} = 'x'",
+            "${a} != 'x' and (${b} > 1 or ${c} <= 2)",
+            "selected(${a}, 'x') and count-selected(${a}) > 1",
+            "not(selected(${a}, 'x'))",
+            "${a} * ${b} div 100 - 3 mod 2 > -1",
+            "if(${a} > 1, ${b}, ${c}) = 5",
+            "string-length(${t}) < 3 or starts-with(${t}, 'x') or ends-with(${t}, 'y')",
+            "today() - date(${d}) > 30",
+            "dont-know(${a}) or is-blank(${b})",
+            "${a} = true() or ${b} = false()",
+            "\n  ${a} > 1\n  and ${b} > 2\n",
+        ],
+    )
+    def test_valid_formulas_compile(self, formula):
+        compile_formula(formula)
+
+    @pytest.mark.parametrize(
+        "formula, said",
+        [
+            ("", "empty"),
+            ("${a} > ", "near"),
+            ("${a} > 1 && ${b}", "`&&` isn't XLSForm"),
+            ("${a} > 1 || ${b}", "`||` isn't XLSForm"),
+            ("activities = 'x'", "write `${activities}`"),
+            ("foo(${a})", "isn't a function"),
+            ("selected(${a})", "takes 2 values"),
+            ("1 < ${a} < 3", "two values at a time"),
+            ("(${a} > 1", "never closed"),
+            ("${a} > 1)", "no `(`"),
+            ("${a > 1", "never closed"),
+            ("${a} = 'x", "never closed"),
+            ("${a}.upper() = 'X'", "Only plain function calls"),
+            ("${a}[0] = 'x'", "can't do"),
+            ("${a} ** 2 > 4", "+, -, *"),
+            ("selected", "needs brackets"),
+        ],
+    )
+    def test_invalid_formulas_say_what_is_wrong(self, formula, said):
+        with pytest.raises(FormulaError) as exc:
+            compile_formula(formula)
+        assert said in str(exc.value)
+
+    def test_question_names_are_kept_in_order(self):
+        formula = compile_formula("${b} > ${a} and selected(${b}, 'x') and ${c-d} = '1'")
+        assert formula.names == ("b", "a", "c-d")
+
+    def test_a_quoted_reference_is_text(self):
+        assert _flags("${a} = '${b}'", {"a": "${b}"}) == 1
+
+
+class TestValues:
+    def test_numbers_sent_as_text_compare_as_numbers(self):
+        assert _flags("${a} > 9", {"a": "10"}) == 1
+        assert _flags("${a} = 5", {"a": "5.0"}) == 1
+        assert _flags("${a} = ${b}", {"a": "5", "b": "5.0"}) == 1
+
+    def test_choice_codes_compare_as_text(self):
+        assert _flags("${a} = 'yes'", {"a": "yes"}) == 1
+        assert _flags("${a} != 'yes'", {"a": "no"}) == 1
+
+    def test_selected_reads_space_separated_answers(self):
+        assert _flags("selected(${a}, 'distil')", {"a": "grow distil"}) == 1
+        assert _flags("selected(${a}, 'distil')", {"a": "grow distil_oil"}) == 0
+        assert _flags("count-selected(${a}) = 3", {"a": "a b c"}) == 1
+
+    def test_a_single_numeric_choice_still_reads_as_a_choice(self):
+        assert _flags("selected(${a}, '3')", {"a": "3"}) == 1
+        assert _flags("selected(${a}, 3)", {"a": "1 3"}) == 1
+
+    def test_arithmetic(self):
+        answers = {"kg": "1200", "price": "250", "revenue": "50000"}
+        assert _flags("${kg} * ${price} > 1.5 * ${revenue}", answers) == 1
+        assert _flags("${kg} div 4 = 300 and ${kg} mod 7 = 3", answers) == 1
+        assert _flags("-${kg} < 0", answers) == 1
+
+    def test_division_by_zero_is_infinite_not_an_error(self):
+        run = _run("${a} div ${b} > 1000", {"a": "5", "b": "0"})
+        assert len(run.hits) == 1 and run.error is None
+        run = _run("${a} div ${b} > 1000", {"a": "0", "b": "0"})
+        assert run.hits == [] and run.unknown == 1 and run.error is None
+
+    def test_dates(self):
+        assert _flags("${d} > today()", {"d": "2027-01-01"}) == 1
+        assert _flags("${d} < date('2026-01-01')", {"d": "2025-12-31T10:00:00.000+04:30"}) == 1
+        assert _flags("today() - ${d} > 30", {"d": "2026-10-01"}) == 1
+        assert _flags("${start} > ${end}", {"start": "2026-03-02", "end": "2026-03-01"}) == 1
+
+    def test_functions(self):
+        assert _flags("if(${a} > 1, ${b}, ${c}) > 10", {"a": "2", "b": "20", "c": "1"}) == 1
+        assert _flags("max(${a}, ${b}) > 10 and min(${a}, ${b}) < 2", {"a": "20", "b": "1"}) == 1
+        assert _flags("round(${a} div 3, 1) = 3.3", {"a": "10"}) == 1
+        assert _flags("abs(${a}) = 4 and int(${b}) = 2", {"a": "-4", "b": "2.9"}) == 1
+        assert _flags("contains(${t}, 'bottle')", {"t": "we bottle it"}) == 1
+        assert _flags("regex(${p}, '^07[0-9]{8}$')", {"p": "0712345678"}) == 1
+        assert _flags("regex(${p}, '^07[0-9]{8}$')", {"p": "12345"}) == 0
+        assert _flags("number(${a}) + 1 = 3", {"a": "2"}) == 1
+
+
+class TestAnswersNobodyGave:
+    """A check never fires on what wasn't asked, was left blank or was don't know."""
+
+    def test_comparisons_with_a_missing_answer_are_unknown(self):
+        run = _run("${a} != 'maize'", {})
+        assert run.hits == [] and run.unknown == 1
+
+    def test_or_still_fires_on_the_answer_that_was_given(self):
+        assert _flags("${a} > 5 or ${b} > 5", {"b": "7"}) == 1
+        assert _flags("${a} > 5 or ${b} > 5", {"b": "3"}) == 0
+
+    def test_and_is_false_as_soon_as_one_side_is(self):
+        run = _run("${a} > 5 and ${b} > 5", {"b": "3"})
+        assert run.hits == [] and run.unknown == 0
+
+    def test_not_of_unknown_stays_unknown(self):
+        formula = "${cat} = 'processor' and not(selected(${activities}, 'distil'))"
+        assert _flags(formula, {"cat": "processor", "activities": "grow"}) == 1
+        assert _flags(formula, {"cat": "processor", "activities": "grow distil"}) == 0
+        assert _flags(formula, {"cat": "processor"}) == 0
+
+    def test_numeric_dont_know_codes_are_never_judged(self):
+        assert _flags("${a} < ${b}", {"a": "-99", "b": "3"}) == 0
+        assert _flags("${a} < 0", {"a": -98}) == 0
+        assert _flags("${a} < 0", {"a": "-5"}) == 1
+
+    def test_text_dont_know_codes_are_never_judged(self):
+        assert _flags("${crop} != 'maize'", {"crop": "dont_know"}) == 0
+        assert _flags("${crop} != 'maize'", {"crop": "DK"}) == 0
+
+    def test_dont_know_among_other_options_is_an_answer(self):
+        assert (
+            _flags(
+                "selected(${crops}, 'dk') and count-selected(${crops}) > 1", {"crops": "dk rice"}
+            )
+            == 1
+        )
+
+    def test_dont_know_is_testable(self):
+        assert _flags("dont-know(${a})", {"a": "-99"}) == 1
+        assert _flags("dont-know(${a})", {"a": "dont_know"}) == 1
+        assert _flags("dont-know(${a})", {"a": "4"}) == 0
+
+    def test_an_empty_answer_is_testable(self):
+        assert _flags("${a} = ''", {}) == 1
+        assert _flags("${a} = ''", {"a": ""}) == 1
+        assert _flags("${a} = ''", {"a": "x"}) == 0
+        assert _flags("${a} = ''", {"a": "-99"}) == 0  # don't know is an answer
+        assert _flags("${a} != ''", {"a": "x"}) == 1
+
+    def test_coalesce_gives_a_default(self):
+        assert _flags("coalesce(${a}, 0) + ${b} > 10", {"b": "20"}) == 1
+        assert _flags("coalesce(${a} * ${b}, 0) = 0", {"b": "20"}) == 1
+
+    def test_arithmetic_with_a_missing_answer_is_unknown(self):
+        run = _run("${a} + ${b} > 10", {"b": "20"})
+        assert run.hits == [] and run.unknown == 1
+
+    def test_is_blank_needs_the_question_to_have_been_shown(self):
+        shown = Context(shown=lambda name: name == "asked")
+        assert _flags("is-blank(${asked})", {}, context=shown) == 1
+        assert _flags("is-blank(${hidden})", {}, context=shown) == 0
+        assert _flags("is-blank(${asked})", {"asked": "x"}, context=shown) == 0
+        assert _flags("is-blank(${asked})", {}) == 0  # can't tell: not blank
+
+
+class TestRepeats:
+    SUBMISSION = {
+        "hh_size": "3",
+        "members": [
+            {"members/age": "30", "members/role": "head"},
+            {"members/age": "140", "members/role": "child"},
+            {"members/role": "other"},
+        ],
+    }
+
+    def test_a_check_per_entry_flags_each_entry(self):
+        run = _run("${age} > 100", self.SUBMISSION, message="Age is ${age}", roster="members")
+        assert [hit.message for hit in run.hits] == ["Entry 2: Age is 140"]
+        assert run.hits[0].entry == 2
+        assert run.hits[0].field == "members/age"
+        assert run.evaluated == 3 and run.unknown == 1
+
+    def test_an_entry_reads_answers_outside_the_repeat(self):
+        run = _run("${age} > ${hh_size} * 40", self.SUBMISSION, roster="members")
+        assert [hit.entry for hit in run.hits] == [2]
+
+    def test_aggregates_read_every_entry(self):
+        assert _flags("sum(${age}) > 100", self.SUBMISSION) == 1
+        assert _flags("count(${members}) = ${hh_size}", self.SUBMISSION) == 1
+        assert _flags("count(${age}) = 2", self.SUBMISSION) == 1
+        assert _flags("max(${age}) > 120 and min(${age}) = 30", self.SUBMISSION) == 1
+
+    def test_a_repeat_with_no_entries(self):
+        context = Context(repeat_questions=frozenset({"age"}))
+        assert _flags("sum(${age}) = 0", {"members": []}, context=context) == 1
+        assert _run("${age} > 1", {"members": []}, roster="members").evaluated == 0
+
+    def test_a_repeat_question_outside_an_aggregate_is_unknown(self):
+        run = _run("${age} > 100", self.SUBMISSION)
+        assert run.hits == [] and run.unknown == 1
+
+
+class TestMessages:
+    def test_answers_and_computed_values(self):
+        run = _run(
+            "${kg} * ${price} > 1.5 * ${revenue}",
+            {"kg": "1200", "price": "250", "revenue": "50000"},
+            message="Sales add up to {${kg} * ${price}} AFN but revenue is ${revenue} AFN",
+        )
+        assert run.hits[0].message == "Sales add up to 300,000 AFN but revenue is 50,000 AFN"
+        assert run.hits[0].values == {"kg": "1200", "price": "250", "revenue": "50000"}
+
+    def test_missing_and_dont_know_answers_are_named(self):
+        run = _run("${a} > 1", {"a": "2", "b": "-99"}, message="a=${a}, b=${b}, c=${c}, {${b} + 1}")
+        assert run.hits[0].message == "a=2, b=don't know, c=blank, ?"
+
+    def test_decimals_and_infinity(self):
+        run = _run("${a} > 0", {"a": "2", "z": "0"}, message="{${a} div 3} and {${a} div ${z}}")
+        assert run.hits[0].message == "0.67 and ∞"
+
+    def test_message_reads_questions_the_formula_does_not(self):
+        run = _run("${a} > 1", {"a": "2", "b": "x"}, message="b is ${b}")
+        assert run.hits[0].values == {"a": "2", "b": "x"}
+
+    def test_an_empty_message_falls_back_to_the_check_name(self):
+        assert _run("${a} > 1", {"a": "2"}).hits[0].message == "Test check"
+
+    @pytest.mark.parametrize("message", ["${a", "{${a} > ", "{foo(1)}", "value: {"])
+    def test_broken_messages_are_refused(self, message):
+        with pytest.raises(FormulaError):
+            compile_template(message)
+
+
+class TestFailures:
+    def test_a_regex_that_is_too_long_is_an_error_not_a_flag(self):
+        run = _run(f"regex(${{a}}, '{'a' * 300}')", {"a": "aaa"})
+        assert run.hits == [] and "limited" in run.error

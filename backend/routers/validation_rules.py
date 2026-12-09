@@ -1,18 +1,33 @@
 """
-Validation rules API endpoints.
-Provides CRUD operations for validation rules with permission checks.
+Custom checks (validation rules) API.
+
+Owners and editors write checks; viewers read them. A formula check
+(``rule_data.syntax == "xlsform"``) is validated against the stored form on
+every save: errors are refused with 422 and the report, warnings come back
+with the saved check. ``/validate`` and ``/preview`` let the editor say what
+is wrong, and what a check would flag, before anything is saved.
 """
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from database.models import ValidationRule
+from rules.formula import FormulaError
+from rules.preview import preview_check
+from rules.service import (
+    RuleInvalid,
+    RuleNameTaken,
+    check_formula,
+    create_rule,
+    update_rule,
+)
 from services import app_events
 from services.auth import CurrentUser
 from services.database import DbSession
-from services.permissions import OwnedSurvey, ViewableSurvey, parse_uuid
+from services.permissions import EditableSurvey, ViewableSurvey, parse_uuid
+from services.rate_limit import limiter
 
 router = APIRouter()
 
@@ -29,6 +44,11 @@ class ValidationRuleUpdateModel(BaseModel):
     is_active: bool | None = None
 
 
+class ProblemModel(BaseModel):
+    message: str
+    where: str = "formula"
+
+
 class ValidationRuleResponse(BaseModel):
     rule_id: str
     survey_id: str
@@ -37,6 +57,64 @@ class ValidationRuleResponse(BaseModel):
     is_active: bool
     created_at: str | None = None
     updated_at: str | None = None
+    # Things worth a second look in a check that was saved anyway.
+    warnings: list[ProblemModel] = []
+
+
+class FormulaRequest(BaseModel):
+    formula: str = Field(..., max_length=4000)
+    message: str | None = Field(default=None, max_length=1000)
+    roster_name: str | None = Field(default=None, max_length=255)
+
+
+class ValidationReportResponse(BaseModel):
+    ok: bool
+    errors: list[ProblemModel]
+    warnings: list[ProblemModel]
+    references: list[str]
+
+
+class PreviewExample(BaseModel):
+    submission_id: int
+    submitted_at: str | None = None
+    message: str
+    values: dict[str, Any]
+    flags_in_submission: int = 1
+
+
+class PreviewResponse(BaseModel):
+    report: ValidationReportResponse
+    submissions: int = 0
+    truncated: bool = False
+    flagged: int = 0
+    flags: int = 0
+    could_not_tell: int = 0
+    errors: int = 0
+    error: str | None = None
+    examples: list[PreviewExample] = []
+
+
+def _serialize(rule: ValidationRule, warnings: list[Any] | None = None) -> dict[str, Any]:
+    return {
+        "rule_id": str(rule.rule_id),
+        "survey_id": str(rule.survey_id),
+        "rule_name": rule.rule_name,
+        "rule_data": rule.rule_data,
+        "is_active": bool(rule.is_active),
+        "created_at": rule.created_at.isoformat() if rule.created_at else None,
+        "updated_at": rule.updated_at.isoformat() if rule.updated_at else None,
+        "warnings": [problem.as_dict() for problem in warnings or []],
+    }
+
+
+def _invalid(exc: RuleInvalid) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail={
+            "message": "The check can't be saved: " + str(exc),
+            **exc.report.as_dict(),
+        },
+    )
 
 
 @router.get("/surveys/{survey_id}/rules", response_model=list[ValidationRuleResponse])
@@ -44,25 +122,48 @@ def get_validation_rules(
     survey: ViewableSurvey,
     db: DbSession,
 ):
-    """
-    Get all validation rules for a survey.
-    Requires viewer access to the survey.
-    """
+    """Every check of a survey. Viewer access."""
+    rules = (
+        db.query(ValidationRule)
+        .filter(ValidationRule.survey_id == survey.survey_id)
+        .order_by(ValidationRule.created_at, ValidationRule.rule_id)
+        .all()
+    )
+    return [_serialize(rule) for rule in rules]
 
-    rules = db.query(ValidationRule).filter(ValidationRule.survey_id == survey.survey_id).all()
 
-    return [
-        {
-            "rule_id": str(rule.rule_id),
-            "survey_id": str(rule.survey_id),
-            "rule_name": rule.rule_name,
-            "rule_data": rule.rule_data,
-            "is_active": rule.is_active,
-            "created_at": rule.created_at.isoformat() if rule.created_at else None,
-            "updated_at": rule.updated_at.isoformat() if rule.updated_at else None,
-        }
-        for rule in rules
-    ]
+@router.post("/surveys/{survey_id}/rules/validate", response_model=ValidationReportResponse)
+def validate_formula(payload: FormulaRequest, survey: ViewableSurvey):
+    """What is wrong with a formula check, against the survey's stored form."""
+    return check_formula(survey, payload.formula, payload.message, payload.roster_name).as_dict()
+
+
+@router.post("/surveys/{survey_id}/rules/preview", response_model=PreviewResponse)
+@limiter.limit("30/minute")
+def preview_formula(
+    request: Request,
+    payload: FormulaRequest,
+    survey: EditableSurvey,
+    db: DbSession,
+):
+    """
+    What a formula check would flag among the stored submissions, with a few
+    flagged ones as examples. Nothing is saved.
+    """
+    report = check_formula(survey, payload.formula, payload.message, payload.roster_name)
+    if not report.ok:
+        return {"report": report.as_dict()}
+    rule_data = {
+        "check_expression": payload.formula,
+        "issue": payload.message or "",
+        "roster_name": payload.roster_name,
+        "check_id": "preview",
+    }
+    try:
+        result = preview_check(db, survey, rule_data)
+    except FormulaError as exc:  # validated above; kept for safety
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"report": report.as_dict(), **result}
 
 
 @router.get("/surveys/{survey_id}/rules/{rule_id}", response_model=ValidationRuleResponse)
@@ -71,170 +172,98 @@ def get_validation_rule(
     survey: ViewableSurvey,
     db: DbSession,
 ):
-    """
-    Get a specific validation rule by ID.
-    Requires viewer access to the survey.
-    """
-    rule_uuid = parse_uuid(rule_id, "rule_id")
+    """One check. Viewer access."""
+    return _serialize(_find(db, survey.survey_id, rule_id))
 
+
+def _find(db: Any, survey_id: Any, rule_id: str) -> ValidationRule:
+    rule_uuid = parse_uuid(rule_id, "rule_id")
     rule = (
         db.query(ValidationRule)
-        .filter(ValidationRule.rule_id == rule_uuid, ValidationRule.survey_id == survey.survey_id)
+        .filter(ValidationRule.rule_id == rule_uuid, ValidationRule.survey_id == survey_id)
         .first()
     )
-
     if not rule:
         raise HTTPException(status_code=404, detail="Validation rule not found")
-
-    return {
-        "rule_id": str(rule.rule_id),
-        "survey_id": str(rule.survey_id),
-        "rule_name": rule.rule_name,
-        "rule_data": rule.rule_data,
-        "is_active": rule.is_active,
-        "created_at": rule.created_at.isoformat() if rule.created_at else None,
-        "updated_at": rule.updated_at.isoformat() if rule.updated_at else None,
-    }
+    return rule
 
 
 @router.post("/surveys/{survey_id}/rules", status_code=201, response_model=ValidationRuleResponse)
 def create_validation_rule(
     rule_data: ValidationRuleCreateModel,
-    survey: OwnedSurvey,
+    survey: EditableSurvey,
     db: DbSession,
     current_user: CurrentUser,
 ):
-    """
-    Create a new validation rule for a survey.
-    Requires owner access to the survey (only owners can configure HFC rules).
-    """
-
-    # Check if rule name already exists for this survey
-    existing = (
-        db.query(ValidationRule)
-        .filter(
-            ValidationRule.survey_id == survey.survey_id,
-            ValidationRule.rule_name == rule_data.rule_name,
+    """Add a check. Owners and editors."""
+    try:
+        rule, report = create_rule(
+            db,
+            survey,
+            current_user,
+            rule_name=rule_data.rule_name,
+            rule_data=rule_data.rule_data,
+            is_active=rule_data.is_active,
+            source=rule_data.rule_data.get("source"),
         )
-        .first()
-    )
-
-    if existing:
+    except RuleNameTaken as exc:
         raise HTTPException(
             status_code=400,
-            detail=f"Rule with name '{rule_data.rule_name}' already exists for this survey",
-        )
+            detail=f"Rule with name '{exc.name}' already exists for this survey",
+        ) from exc
+    except RuleInvalid as exc:
+        raise _invalid(exc) from exc
 
-    # Create new rule
-    rule = ValidationRule(
-        survey_id=survey.survey_id,
-        rule_name=rule_data.rule_name,
-        rule_data=rule_data.rule_data,
-        is_active=rule_data.is_active,
-    )
-
-    db.add(rule)
     app_events.record_checks_on(db, current_user, survey)
     db.commit()
     db.refresh(rule)
-
-    return {
-        "rule_id": str(rule.rule_id),
-        "survey_id": str(rule.survey_id),
-        "rule_name": rule.rule_name,
-        "rule_data": rule.rule_data,
-        "is_active": rule.is_active,
-        "created_at": rule.created_at.isoformat() if rule.created_at else None,
-        "updated_at": rule.updated_at.isoformat() if rule.updated_at else None,
-    }
+    return _serialize(rule, report.warnings)
 
 
 @router.put("/surveys/{survey_id}/rules/{rule_id}", response_model=ValidationRuleResponse)
 def update_validation_rule(
     rule_id: str,
     rule_update: ValidationRuleUpdateModel,
-    survey: OwnedSurvey,
+    survey: EditableSurvey,
     db: DbSession,
     current_user: CurrentUser,
 ):
-    """
-    Update an existing validation rule.
-    Requires owner access to the survey (only owners can configure HFC rules).
-    """
-    rule_uuid = parse_uuid(rule_id, "rule_id")
-
-    rule = (
-        db.query(ValidationRule)
-        .filter(ValidationRule.rule_id == rule_uuid, ValidationRule.survey_id == survey.survey_id)
-        .first()
-    )
-
-    if not rule:
-        raise HTTPException(status_code=404, detail="Validation rule not found")
-
-    # Update fields if provided
-    if rule_update.rule_name is not None:
-        # Check if new name conflicts with existing rule
-        existing = (
-            db.query(ValidationRule)
-            .filter(
-                ValidationRule.survey_id == survey.survey_id,
-                ValidationRule.rule_name == rule_update.rule_name,
-                ValidationRule.rule_id != rule_uuid,
-            )
-            .first()
+    """Change a check. Owners and editors. Its check_id, and so its flags, stay."""
+    rule = _find(db, survey.survey_id, rule_id)
+    try:
+        report = update_rule(
+            db,
+            survey,
+            current_user,
+            rule,
+            rule_name=rule_update.rule_name,
+            rule_data=rule_update.rule_data,
+            is_active=rule_update.is_active,
         )
-        if existing:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Rule with name '{rule_update.rule_name}' already exists for this survey",
-            )
-        rule.rule_name = rule_update.rule_name
-
-    if rule_update.rule_data is not None:
-        rule.rule_data = rule_update.rule_data
+    except RuleNameTaken as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Rule with name '{exc.name}' already exists for this survey",
+        ) from exc
+    except RuleInvalid as exc:
+        raise _invalid(exc) from exc
 
     if rule_update.is_active is not None:
-        rule.is_active = rule_update.is_active
         app_events.record_checks_on(db, current_user, survey)
-
     db.commit()
     db.refresh(rule)
-
-    return {
-        "rule_id": str(rule.rule_id),
-        "survey_id": str(rule.survey_id),
-        "rule_name": rule.rule_name,
-        "rule_data": rule.rule_data,
-        "is_active": rule.is_active,
-        "created_at": rule.created_at.isoformat() if rule.created_at else None,
-        "updated_at": rule.updated_at.isoformat() if rule.updated_at else None,
-    }
+    return _serialize(rule, report.warnings)
 
 
 @router.delete("/surveys/{survey_id}/rules/{rule_id}")
 def delete_validation_rule(
     rule_id: str,
-    survey: OwnedSurvey,
+    survey: EditableSurvey,
     db: DbSession,
 ):
-    """
-    Delete a validation rule.
-    Requires owner access to the survey (only owners can configure HFC rules).
-    """
-    rule_uuid = parse_uuid(rule_id, "rule_id")
-
-    rule = (
-        db.query(ValidationRule)
-        .filter(ValidationRule.rule_id == rule_uuid, ValidationRule.survey_id == survey.survey_id)
-        .first()
-    )
-
-    if not rule:
-        raise HTTPException(status_code=404, detail="Validation rule not found")
-
+    """Delete a check. Owners and editors."""
+    rule = _find(db, survey.survey_id, rule_id)
     rule_name = rule.rule_name
     db.delete(rule)
     db.commit()
-
     return {"message": f"Validation rule '{rule_name}' has been deleted successfully"}
