@@ -321,6 +321,31 @@ CREATE TABLE api_tokens (
 
 COMMENT ON TABLE api_tokens IS 'Credentials AI assistants connect with over MCP; the token is stored hashed';
 
+CREATE TABLE oauth_clients (
+    client_id VARCHAR(255) PRIMARY KEY,
+    client_info JSONB NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+COMMENT ON TABLE oauth_clients IS 'Apps registered to connect to the MCP server over OAuth (dynamic client registration)';
+
+CREATE TABLE oauth_codes (
+    code_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    code_hash VARCHAR(64) NOT NULL UNIQUE,
+    client_id VARCHAR(255) NOT NULL REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    redirect_uri TEXT NOT NULL,
+    redirect_uri_explicit BOOLEAN NOT NULL DEFAULT TRUE,
+    code_challenge VARCHAR(255) NOT NULL,
+    scopes VARCHAR(255) NOT NULL,
+    resource TEXT,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    used_at TIMESTAMP WITH TIME ZONE
+);
+
+COMMENT ON TABLE oauth_codes IS 'OAuth authorization codes a user approved, usable once with PKCE; stored hashed';
+
 CREATE TABLE survey_invitations (
     invitation_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     survey_id UUID NOT NULL REFERENCES survey_configs(survey_id) ON DELETE CASCADE,

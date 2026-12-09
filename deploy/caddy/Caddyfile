@@ -64,6 +64,14 @@
 		reverse_proxy backend:8000
 	}
 
+	# OAuth discovery for AI connectors (Claude.ai, ChatGPT) reaching the MCP
+	# server at /api/mcp: these documents live at the origin's root by
+	# standard (RFC 8414, RFC 9728), and the app must not answer them with
+	# index.html. backend/mcp_server/server.py serves them.
+	handle /.well-known/oauth-* {
+		reverse_proxy backend:8000
+	}
+
 	# Single-page app: unknown paths fall back to index.html
 	handle {
 		root * /usr/share/caddy/html

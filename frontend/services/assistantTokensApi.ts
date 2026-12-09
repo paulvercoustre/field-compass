@@ -30,5 +30,25 @@ export const createAssistantToken = (name: string, days: TokenLifetime) =>
 export const revokeAssistantToken = (tokenId: string) =>
   request<{ message: string }>(`/api/users/me/assistant-tokens/${tokenId}`, { method: 'DELETE' });
 
+export interface ConnectionRequest {
+  client_name: string;
+  redirect_host: string;
+  scopes: string[];
+}
+
+/** Which app asks to connect (the sealed request OAuth sent to /connect-assistant). */
+export const describeConnection = (sealed: string) =>
+  request<ConnectionRequest>('/api/oauth/assistant/describe', {
+    method: 'POST',
+    body: JSON.stringify({ request: sealed }),
+  });
+
+/** Allow or refuse it: where to send the browser next, back to the app. */
+export const answerConnection = (sealed: string, allow: boolean) =>
+  request<{ redirect: string }>(`/api/oauth/assistant/${allow ? 'approve' : 'deny'}`, {
+    method: 'POST',
+    body: JSON.stringify({ request: sealed }),
+  });
+
 /** The address assistants connect to: the API's, which is this page's own in production. */
 export const mcpServerUrl = (): string => `${API_BASE_URL || window.location.origin}/api/mcp`;

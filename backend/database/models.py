@@ -553,6 +553,52 @@ class ApiToken(Base):
     __table_args__ = (Index("idx_api_tokens_user", "user_id"),)
 
 
+class OAuthClient(Base):
+    """
+    An app registered to connect over OAuth (RFC 7591 dynamic registration):
+    a web connector such as Claude.ai or ChatGPT, before anyone approves it.
+    ``client_info`` is the registration as the MCP SDK reads it back.
+    """
+
+    __tablename__ = "oauth_clients"
+
+    client_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    client_info: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+    )
+
+
+class OAuthCode(Base):
+    """
+    An authorization code: a user approved an app, which has a few minutes to
+    swap the code for tokens, once, with the PKCE verifier. Stored hashed.
+    """
+
+    __tablename__ = "oauth_codes"
+
+    code_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    client_id: Mapped[str] = mapped_column(
+        String(255), ForeignKey("oauth_clients.client_id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False
+    )
+    redirect_uri: Mapped[str] = mapped_column(Text, nullable=False)
+    redirect_uri_explicit: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    code_challenge: Mapped[str] = mapped_column(String(255), nullable=False)
+    scopes: Mapped[str] = mapped_column(String(255), nullable=False)
+    resource: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class UserIdentity(Base):
     """
     A Google or Microsoft account someone signs in with (services/sign_in.py):
