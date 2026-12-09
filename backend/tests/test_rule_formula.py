@@ -263,3 +263,15 @@ class TestFailures:
     def test_a_regex_that_is_too_long_is_an_error_not_a_flag(self):
         run = _run(f"regex(${{a}}, '{'a' * 300}')", {"a": "aaa"})
         assert run.hits == [] and "limited" in run.error
+
+    def test_a_regex_that_backtracks_without_end_is_stopped(self):
+        import time
+
+        started = time.monotonic()
+        run = _run("regex(${a}, '(a|aa)+$')", {"a": "a" * 60 + "b"})
+        assert time.monotonic() - started < 1
+        assert run.hits == [] and "took too long" in run.error
+
+    def test_an_unreadable_regex_is_an_error_not_a_flag(self):
+        run = _run("regex(${a}, '(')", {"a": "x"})
+        assert run.hits == [] and "can't read the pattern" in run.error
