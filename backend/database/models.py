@@ -518,6 +518,41 @@ class EmailToken(Base):
     __table_args__ = (Index("idx_email_tokens_user_purpose", "user_id", "purpose"),)
 
 
+class ApiToken(Base):
+    """
+    A credential an AI assistant connects with over MCP (mcp_server/): a
+    personal access token the user creates in Account Settings, or an access
+    or refresh token issued to a connector through OAuth. Only a hash of the
+    token is kept; ``hint`` is its last four characters, to tell tokens apart.
+    """
+
+    __tablename__ = "api_tokens"
+
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(
+        String(20), nullable=False
+    )  # pat, oauth_access, oauth_refresh
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    hint: Mapped[str] = mapped_column(String(8), nullable=False)
+    # The OAuth client a token was issued to; none for a personal token.
+    client_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    scopes: Mapped[str] = mapped_column(String(255), nullable=False, default="checks")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (Index("idx_api_tokens_user", "user_id"),)
+
+
 class UserIdentity(Base):
     """
     A Google or Microsoft account someone signs in with (services/sign_in.py):

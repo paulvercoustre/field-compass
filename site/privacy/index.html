@@ -57,7 +57,7 @@
       <article class="legal__body">
         <p class="eyebrow">Legal</p>
         <h1>Privacy notice</h1>
-        <p class="legal__meta">Last updated: 23 October 2026 · <a href="#sub-processors">Sub-processors</a></p>
+        <p class="legal__meta">Last updated: 9 December 2026 · <a href="#sub-processors">Sub-processors</a></p>
 
         <p class="legal__lead">Fieldcompass.org, an NGO based in Paris, France, is responsible for the personal data of the people who use Field Compass. It processes survey data only on behalf of the organisations that collect it.</p>
 
@@ -101,6 +101,12 @@
                 <td data-label="Why">To run AI features on your own provider</td>
                 <td data-label="Legal basis">Contract</td>
                 <td data-label="Kept for">Until you remove them or delete your account</td>
+              </tr>
+              <tr>
+                <td data-label="Data">Tokens for AI assistants you connect: a name, a hash of the token, its last 4 characters, when it was made and last used</td>
+                <td data-label="Why">To let your own assistant read your surveys' forms and answer summaries and write their checks</td>
+                <td data-label="Legal basis">Contract</td>
+                <td data-label="Kept for">Until it stops working (it expires, you revoke it, or you change your password), then deleted within a day; or until you delete your account</td>
               </tr>
               <tr>
                 <td data-label="Data">Your settings, your reviewer notes, and who you share surveys with</td>
@@ -147,7 +153,7 @@
             </tbody>
           </table>
         </div>
-        <p><strong>In your browser</strong>, the app keeps your sign-in token, your profile and your display preferences in local storage. It sets no cookies and uses no tracking or advertising tools. Sign-ins last 2 hours.</p>
+        <p><strong>In your browser</strong>, the app keeps your sign-in token, your profile and your display preferences in local storage. It sets no cookies and uses no tracking or advertising tools. Sign-ins last 2 hours. A token you make for an AI assistant works separately, for the 30 days to a year you choose, until you revoke it; changing your password revokes it too.</p>
 
         <h2 id="organisations">What we process for organisations</h2>
         <p>When an organisation connects a KoboToolbox project, Field Compass stores:</p>
@@ -177,7 +183,7 @@
         <p>Data is encrypted in transit and at rest, stored keys are encrypted again by Field Compass, and access is limited by role. The security annex to our <a href="/dpa/#annex-ii">data processing agreement</a> lists the measures.</p>
 
         <h2 id="changes">Changes</h2>
-        <p>We will post changes here and tell account holders about important ones in the app. Last updated: 23 October 2026.</p>
+        <p>We will post changes here and tell account holders about important ones in the app. Last updated: 9 December 2026.</p>
 
         <hr class="rule legal__break">
 
@@ -243,6 +249,10 @@
               <tr>
                 <td data-label="Service">An AI provider a survey's owner connects</td>
                 <td data-label="Why it is not on the list">Used under the owner's own contract with that provider.</td>
+              </tr>
+              <tr>
+                <td data-label="Service">An AI assistant you connect (Claude, ChatGPT, Cursor…)</td>
+                <td data-label="Why it is not on the list">Your own assistant, under your own contract with its provider, reading as you on surveys whose owner has AI assistant access turned on. It receives the forms of the surveys you can open, answer summaries (counts and ranges, never text answers) and, when an editor or owner asks it to test a check, the values of the questions that check reads for a few submissions, with their submission numbers so you can open them, and text shown only as its length. Never whole submissions.</td>
               </tr>
               <tr>
                 <td data-label="Service">Google and Microsoft, when you sign in with them</td>

@@ -91,7 +91,7 @@ class TokenData(BaseModel):
 # The "Last updated" date of the terms of service and the data processing
 # agreement (site/terms/, site/dpa/). Change it when either changes, so each
 # account records which version it accepted.
-TERMS_VERSION = "2026-10-18"
+TERMS_VERSION = "2026-12-09"
 
 
 class UserCreate(BaseModel):

@@ -101,6 +101,8 @@ export interface SurveyConfig {
       multiple_speakers?: boolean;
       send_to_kobo?: boolean;
     };
+    /** Saved through its own endpoint; see setSurveyMcpAccess. */
+    mcp_access_enabled?: boolean;
     kobo_tool?: {
       survey: any[];
       choices: any[];
@@ -165,6 +167,15 @@ export const rerunAiChecks = async (surveyId: string): Promise<number> => {
     method: 'POST',
   });
   return data.submissions;
+};
+
+/** Allow or block AI assistant (MCP) access on this survey (survey owner only). */
+export const setSurveyMcpAccess = async (surveyId: string, enabled: boolean): Promise<boolean> => {
+  const data = await request<{ mcp_access_enabled: boolean }>(`/api/surveys/${surveyId}/mcp-access`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  });
+  return data.mcp_access_enabled;
 };
 
 // ============================================================================

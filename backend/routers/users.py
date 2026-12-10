@@ -13,7 +13,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from fastapi.security import OAuth2PasswordRequestForm
 
 from database.models import SurveyConfig, User
-from services import account_emails, app_events, email_tokens, invitations, mailer
+from services import account_emails, api_tokens, app_events, email_tokens, invitations, mailer
 from services.auth import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
     TERMS_VERSION,
@@ -678,6 +678,7 @@ def change_password(
     now = datetime.utcnow()
     current_user.password_hash = get_password_hash(new_password)
     current_user.updated_at = now
+    api_tokens.revoke_all(db, current_user.user_id, now)
     db.commit()
     if get_settings().email_enabled:
         background_tasks.add_task(

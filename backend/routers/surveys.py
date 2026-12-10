@@ -46,7 +46,12 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 # config_data keys saved through their own endpoint (and validated there).
-OWN_ENDPOINT_KEYS = ("audio_transcription", "translation")
+OWN_ENDPOINT_KEYS = ("audio_transcription", "translation", "mcp_access_enabled")
+
+
+def mcp_access_enabled(survey: SurveyConfig) -> bool:
+    """True unless the survey owner disabled AI assistant (MCP) access."""
+    return (survey.config_data or {}).get("mcp_access_enabled") is not False
 
 
 def _ai_connection_summary(db: Session, survey: SurveyConfig) -> dict | None:
@@ -78,6 +83,10 @@ class ShareSurveyRequest(BaseModel):
 
 class UpdateAccessRequest(BaseModel):
     permission_level: Literal["editor", "viewer"]
+
+
+class McpAccessUpdate(BaseModel):
+    enabled: bool
 
 
 # =============================================================================
@@ -264,11 +273,17 @@ def update_survey(
 
     if survey_update.config_data is not None:
         incoming = dict(survey_update.config_data)
+        existing_config = survey.config_data or {}
         # Saved through their own endpoints: a settings page that does not
         # know about them must not wipe them by saving the rest.
         for key in OWN_ENDPOINT_KEYS:
-            if key not in incoming and key in (survey.config_data or {}):
-                incoming[key] = survey.config_data[key]
+            if key not in incoming and key in existing_config:
+                incoming[key] = existing_config[key]
+        if survey.user_id != current_user.user_id:
+            if "mcp_access_enabled" in existing_config:
+                incoming["mcp_access_enabled"] = existing_config["mcp_access_enabled"]
+            else:
+                incoming.pop("mcp_access_enabled", None)
         survey.config_data = incoming
         app_events.record_checks_on(db, current_user, survey)
 
@@ -286,6 +301,38 @@ def update_survey(
         "config_data": survey.config_data,
         "permission": "owner",
         "updated_at": updated_at.isoformat() if (updated_at := survey.updated_at) else None,
+    }
+
+
+@router.put("/surveys/{survey_id}/mcp-access")
+def set_mcp_access(
+    payload: McpAccessUpdate,
+    survey: OwnedSurvey,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """Allow or block AI assistant (MCP) access on this survey. Survey owner only."""
+    if survey.user_id != current_user.user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Only the survey owner can change AI assistant access.",
+        )
+    config = dict(survey.config_data or {})
+    config["mcp_access_enabled"] = payload.enabled
+    survey.config_data = config
+    survey.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(survey)
+    logger.info(
+        "User %s set mcp_access_enabled=%s on survey %s",
+        current_user.user_id,
+        payload.enabled,
+        survey.survey_id,
+    )
+    return {
+        "survey_id": str(survey.survey_id),
+        "mcp_access_enabled": mcp_access_enabled(survey),
+        "config_data": survey.config_data,
     }
 
 

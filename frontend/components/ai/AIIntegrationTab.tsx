@@ -3,10 +3,11 @@ import { AccountAIUsage, getAccountAIUsage } from '../../services/aiConnectionsA
 import AIKeysSection from './AIKeysSection';
 import AIOverviewSection from './AIOverviewSection';
 import AIUsageSection from './AIUsageSection';
+import AssistantSection from './AssistantSection';
 
 /**
  * Account settings › AI integration: what AI does here and what is
- * included, your keys, and usage. Usage is read once and again whenever a key
+ * included, your keys, usage, and your own assistant connected over MCP. Usage is read once and again whenever a key
  * or the surveys using it change.
  */
 const AIIntegrationTab: React.FC = () => {
@@ -37,6 +38,7 @@ const AIIntegrationTab: React.FC = () => {
         }}
       />
       <AIUsageSection usage={usage} error={error} refreshKey={refreshKey} />
+      <AssistantSection />
     </>
   );
 };

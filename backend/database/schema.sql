@@ -304,6 +304,23 @@ CREATE TABLE email_tokens (
 COMMENT ON TABLE email_tokens IS 'Links sent by email to confirm an address or reset a password; the token is stored hashed';
 COMMENT ON COLUMN email_tokens.email IS 'The address the link was sent to';
 
+CREATE TABLE api_tokens (
+    token_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    kind VARCHAR(20) NOT NULL CHECK (kind IN ('pat', 'oauth_access', 'oauth_refresh')),
+    name VARCHAR(255) NOT NULL,
+    token_hash VARCHAR(64) NOT NULL UNIQUE,
+    hint VARCHAR(8) NOT NULL,
+    client_id VARCHAR(255),
+    scopes VARCHAR(255) NOT NULL DEFAULT 'checks',
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_used_at TIMESTAMP WITH TIME ZONE,
+    expires_at TIMESTAMP WITH TIME ZONE,
+    revoked_at TIMESTAMP WITH TIME ZONE
+);
+
+COMMENT ON TABLE api_tokens IS 'Credentials AI assistants connect with over MCP; the token is stored hashed';
+
 CREATE TABLE survey_invitations (
     invitation_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     survey_id UUID NOT NULL REFERENCES survey_configs(survey_id) ON DELETE CASCADE,
@@ -598,6 +615,7 @@ CREATE INDEX idx_notifications_user ON notifications(user_id, created_at);
 CREATE INDEX idx_notifications_dedupe ON notifications(user_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
 CREATE INDEX idx_app_events_kind_created ON app_events(kind, created_at);
 CREATE INDEX idx_email_tokens_user_purpose ON email_tokens(user_id, purpose);
+CREATE INDEX idx_api_tokens_user ON api_tokens(user_id);
 CREATE INDEX idx_survey_invitations_email ON survey_invitations(email);
 CREATE INDEX idx_user_identities_user ON user_identities(user_id);
 -- Composite index for common triage queue queries
