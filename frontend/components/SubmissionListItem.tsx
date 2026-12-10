@@ -73,7 +73,11 @@ const SubmissionListItem: React.FC<SubmissionListItemProps> = ({
   const issueNames = Array.from(
     new Set(
       data_quality_issues.map((i) =>
-        issueName(i.check, (name) => questionText(name, surveyConfig, submission.submission_data))
+        issueName(
+          i.check,
+          (name) => questionText(name, surveyConfig, submission.submission_data),
+          surveyConfig?.check_names
+        )
       )
     )
   );

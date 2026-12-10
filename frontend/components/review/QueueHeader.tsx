@@ -278,7 +278,7 @@ const QueueHeader: React.FC<QueueHeaderProps> = ({
             <Chip
               key={`issue-${check}`}
               kind="Issue"
-              label={issueName(check, (name) => questionText(name, surveyConfig))}
+              label={issueName(check, (name) => questionText(name, surveyConfig), surveyConfig?.check_names)}
               onRemove={() => onChange({ ...filters, issues: filters.issues!.filter((c) => c !== check) })}
             />
           ))}

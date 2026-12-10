@@ -119,6 +119,36 @@ describe('describeFindings', () => {
     });
   });
 
+  it('shows the values a formula check read when it ran, not today’s answers', () => {
+    const rule = {
+      rule_id: 'r2',
+      survey_id: 's',
+      rule_name: 'Sales don’t add up to revenue',
+      rule_data: {
+        syntax: 'xlsform',
+        check_id: 'rule_1a2b3c4d',
+        issue: 'Sales add up to {${working} * 2} but revenue is ${adults}',
+        check_expression: '${working} * 2 > ${adults}',
+        variables_involved: ['working', 'adults'],
+      },
+      is_active: true,
+    } as ValidationRule;
+    const f = describe1(
+      issue('rule_1a2b3c4d', {
+        field: 'working',
+        value: '5',
+        message: 'Sales add up to 10 but revenue is 3',
+        metadata: { rule_id: 'r2', values: { working: '5', adults: '3' } },
+      }),
+      [rule],
+      { working: 6, adults: 9 }
+    );
+    expect(f).toMatchObject({
+      title: 'Sales don’t add up to revenue',
+      detail: 'Sales add up to 10 but revenue is 3 Adults working: 5 · Adults: 3',
+    });
+  });
+
   it('reads the weekday out of the weekend message', () => {
     expect(
       describe1(issue('interview_on_weekend', { message: 'Interview conducted on weekend: Saturday' })).detail

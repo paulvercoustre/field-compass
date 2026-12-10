@@ -31,9 +31,45 @@ const GENERAL_CHECK_NAMES: Record<string, string> = {
   audio_language_mismatch: 'Answer in another language',
 };
 
+// Custom checks' names by check id, scoped per survey so two surveys' ids
+// never mix, with an unscoped fallback when called without a survey context.
+const namesBySurvey = new Map<string, Map<string, string>>();
+const unscopedNames = new Map<string, string>();
+let currentSurveyId: string | null = null;
+
+/** Name custom checks wherever their flags appear. */
+export const rememberCheckNames = (names: Record<string, string> | undefined | null, surveyId?: string): void => {
+  if (surveyId) {
+    currentSurveyId = surveyId;
+    const map = new Map<string, string>();
+    for (const [check, name] of Object.entries(names ?? {})) {
+      if (check && name) map.set(check, name);
+    }
+    namesBySurvey.set(surveyId, map);
+    return;
+  }
+  for (const [check, name] of Object.entries(names ?? {})) {
+    if (check && name) unscopedNames.set(check, name);
+  }
+};
+
+export const clearCheckNames = (): void => {
+  namesBySurvey.clear();
+  unscopedNames.clear();
+  currentSurveyId = null;
+};
+
 const humanize = (id: string): string => {
   const text = id.replace(/_/g, ' ').trim();
   return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+const formatLinterName = (check: string): string | null => {
+  const match = /^linter:([^:]+):(.*)$/.exec(check);
+  if (!match) return null;
+  const what = match[1].replace(/_/g, ' ');
+  const question = match[2].split('/').pop();
+  return `${what.charAt(0).toUpperCase()}${what.slice(1)}${question && question !== '_form' ? `: ${question}` : ''}`;
 };
 
 const isAiReviewCheck = (check: string): boolean => check.startsWith('qual_');
@@ -48,11 +84,22 @@ export const aiFindingName = (check: string): string => {
  * A check ID as a reviewer should read it, with its source where that is not
  * obvious. `questionLabel` names an outlier's question by its text.
  */
-export const issueName = (check: string, questionLabel?: (name: string) => string): string => {
+export const issueName = (
+  check: string,
+  questionLabel?: (name: string) => string,
+  checkNames?: Record<string, string> | null
+): string => {
   if (isAiReviewCheck(check)) return `${AI_REVIEW} · ${aiFindingName(check)}`;
   if (check.startsWith('outlier_')) {
     const name = check.replace(/^outlier_/, '');
     return `Outlier · ${questionLabel ? questionLabel(name) : name}`;
   }
-  return GENERAL_CHECK_NAMES[check] ?? humanize(check);
+  return (
+    GENERAL_CHECK_NAMES[check] ??
+    checkNames?.[check] ??
+    (currentSurveyId ? namesBySurvey.get(currentSurveyId)?.get(check) : undefined) ??
+    unscopedNames.get(check) ??
+    formatLinterName(check) ??
+    humanize(check)
+  );
 };
