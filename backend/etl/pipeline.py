@@ -230,6 +230,8 @@ class ETLPipeline:
 
             # Pre-compute outlier statistics for consistency across all submissions
             hfc_engine.precompute_outlier_statistics()
+            # The custom checks, read once for the whole pull.
+            hfc_engine.preload_rules()
 
             # Compute current validation hash (do once at start of ETL run)
             current_rule_hash = hfc_engine.compute_validation_hash()

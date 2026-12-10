@@ -30,8 +30,12 @@ from etl.duration import AUDIT, interview_minutes, interview_time_fields
 from etl.relevance import is_shown
 from forms.answers import find_answer
 from forms.schema import Question, load_form_schema
-from linter.form_source import SurveyForm, load_survey_form
+from linter.form_source import SurveyForm, load_survey_form, schema_from_payload
 from linter.questions import iter_answerable
+from rules.check import CheckRun, CompiledCheck, compile_check, run_check
+from rules.formula import Context as FormulaContext
+from rules.formula import FormulaError, is_formula_rule
+from rules.validate import repeat_of
 from schemas import QualityIssue
 from services.survey_config import (
     DEFAULT_LLM_CHECK_TYPES,
@@ -71,6 +75,10 @@ _NOT_ASKED = _BlankState("not asked")
 
 # `is_empty(comments)` / `is_not_empty(comments)` in a rule expression.
 _BLANK_CALL = re.compile(r"\b(?:is_empty|is_not_empty)\s*\(\s*([A-Za-z_]\w*)\s*\)")
+# `today()` in a formula check.
+_TODAY_CALL = re.compile(r"\btoday\s*\(")
+# `is-blank(${comments})` in a formula check.
+_FORMULA_BLANK_CALL = re.compile(r"\bis-blank\s*\(")
 # Quoted values in a rule expression: `status == "comments"` names no variable.
 _STRING_LITERAL = re.compile(r"\"[^\"]*\"|'[^']*'")
 
@@ -79,6 +87,25 @@ _FORM_LOGIC_COLUMNS = ("name", "type", "relevant", "group_relevant", "roster_nam
 
 
 _DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y")
+
+
+def _rule_fingerprint(rule: ValidationRule) -> dict[str, str]:
+    """What of a check decides its flags, for the validation hash."""
+    data = rule.rule_data or {}
+    entry = {
+        "id": str(rule.rule_id),
+        "expression": data.get("check_expression", ""),
+        "updated_at": rule.updated_at.isoformat() if rule.updated_at else "",
+    }
+    # Only formula checks carry these: adding keys to every rule would change
+    # every survey's hash and revalidate every submission on the next pull.
+    if data.get("syntax"):
+        entry["syntax"] = str(data["syntax"])
+        if data.get("issue"):
+            entry["issue"] = str(data["issue"])
+        if data.get("roster_name"):
+            entry["roster_name"] = str(data["roster_name"])
+    return entry
 
 
 def _parse_date(value: Any) -> date | None:
@@ -195,6 +222,15 @@ class HFCEngine:
         self._relevance_form: SurveyForm | None = None
         self._relevance_form_loaded = False
         self._empty_eligible: list[Question] | None = None
+        # Custom checks, read once per pull when preloaded: see preload_rules.
+        self._rules: list[ValidationRule] | None = None
+        self._compiled: dict[tuple[Any, ...], CompiledCheck | None] = {}
+        self._logged_errors: set[str] = set()
+        self._timed_out_rules: set[str] = set()
+        self._repeat_names: frozenset[str] | None = None
+        self._question_repeat_map: dict[str, str] | None = None
+        self._relevance_cache: dict[tuple[str, tuple[Any, ...]], bool | None] = {}
+        self._today: date = date.today()
 
         # Extract configuration - handle nested structure
         core_identifiers = self.config_data.get("core_identifiers", {})
@@ -497,27 +533,24 @@ class HFCEngine:
         import hashlib
         import json
 
-        # Fetch all active validation rules
+        # Fetch all active validation rules (reusing preloaded rules when available)
         rules = (
-            self.db.query(ValidationRule)
-            .filter(
-                ValidationRule.survey_id == self.survey_config.survey_id,
-                ValidationRule.is_active == True,  # noqa: E712 - SQLAlchemy needs `== True`; `is True` on a Column is a plain False
+            sorted(self._rules, key=lambda r: r.rule_id)
+            if self._rules is not None
+            else (
+                self.db.query(ValidationRule)
+                .filter(
+                    ValidationRule.survey_id == self.survey_config.survey_id,
+                    ValidationRule.is_active == True,  # noqa: E712 - SQLAlchemy needs `== True`; `is True` on a Column is a plain False
+                )
+                .order_by(ValidationRule.rule_id)
+                .all()
             )
-            .order_by(ValidationRule.rule_id)
-            .all()
         )
 
         # Build hashable configuration
         config = {
-            "rules": [
-                {
-                    "id": str(rule.rule_id),
-                    "expression": rule.rule_data.get("check_expression", ""),
-                    "updated_at": rule.updated_at.isoformat() if rule.updated_at else "",
-                }
-                for rule in rules
-            ],
+            "rules": [_rule_fingerprint(rule) for rule in rules],
             "outlier_config": {
                 "enabled": self.flag_outliers,
                 "variables": sorted(self.outlier_variables) if self.outlier_variables else [],
@@ -545,8 +578,19 @@ class HFCEngine:
 
         # Blank checks read the form's skip logic, so a refreshed form with
         # different skip logic has to revalidate what they decided.
+        # A check that reads today() means something else tomorrow: re-run it on
+        # every submission once a day, not only when a submission or rule changes.
+        if any(
+            _TODAY_CALL.search((rule.rule_data or {}).get("check_expression") or "")
+            or _TODAY_CALL.search((rule.rule_data or {}).get("issue") or "")
+            for rule in rules
+        ):
+            config["today"] = self._today.isoformat()
+
         uses_form = self.flag_empty_percentage or any(
-            _BLANK_CALL.search(rule.rule_data.get("check_expression") or "") for rule in rules
+            _BLANK_CALL.search((rule.rule_data or {}).get("check_expression") or "")
+            or _FORMULA_BLANK_CALL.search((rule.rule_data or {}).get("check_expression") or "")
+            for rule in rules
         )
         if uses_form:
             config["form_logic"] = self._form_logic_fingerprint()
@@ -1354,32 +1398,39 @@ class HFCEngine:
 
         return result
 
-    def _run_custom_rules(
-        self, submission_data: dict[str, Any], submission_uuid: str
-    ) -> list[QualityIssue]:
-        """Run custom validation rules from database."""
-        issues = []
+    def preload_rules(self) -> None:
+        """
+        Read the active checks once, for a caller about to check many
+        submissions (a pull). Without it each submission reads them afresh,
+        which an engine kept across rule changes relies on.
+        """
+        self._rules = self._query_active_rules()
 
-        # Fetch active validation rules for this survey
-        rules = (
+    def _query_active_rules(self) -> list[ValidationRule]:
+        return (
             self.db.query(ValidationRule)
             .filter(
                 ValidationRule.survey_id == self.survey_config.survey_id,
                 ValidationRule.is_active == True,  # noqa: E712 - SQLAlchemy needs `== True`; `is True` on a Column is a plain False
             )
+            .order_by(ValidationRule.created_at, ValidationRule.rule_id)
             .all()
         )
 
-        logger.debug(
-            f"Found {len(rules)} active validation rules for survey {self.survey_config.survey_id}"
-        )
+    def _active_rules(self) -> list[ValidationRule]:
+        return self._rules if self._rules is not None else self._query_active_rules()
 
-        for rule in rules:
+    def _run_custom_rules(
+        self, submission_data: dict[str, Any], submission_uuid: str
+    ) -> list[QualityIssue]:
+        """Run the survey's custom checks: formula checks, and older expression rules."""
+        issues: list[QualityIssue] = []
+        for rule in self._active_rules():
+            rule_data = rule.rule_data or {}
             try:
-                rule_data = rule.rule_data
-                logger.debug(
-                    f"Evaluating rule '{rule.rule_name}' with expression: {rule_data.get('check_expression')}"
-                )
+                if is_formula_rule(rule_data):
+                    issues.extend(self._run_formula_rule(rule, submission_data))
+                    continue
                 rule_issues = self._evaluate_rule(rule_data, submission_data, submission_uuid)
                 if rule_issues:
                     logger.info(f"Rule '{rule.rule_name}' generated {len(rule_issues)} issue(s)")
@@ -1389,6 +1440,90 @@ class HFCEngine:
                 continue
 
         return issues
+
+    # ------------------------------------------------------------------
+    # Formula checks (rules/)
+    # ------------------------------------------------------------------
+
+    def compiled_check(self, rule: ValidationRule) -> CompiledCheck | None:
+        """A formula check read once per engine; None (logged once) when unreadable."""
+        data = rule.rule_data or {}
+        key = (
+            str(rule.rule_id),
+            rule.updated_at,
+            data.get("check_expression"),
+            data.get("issue"),
+            data.get("roster_name"),
+            rule.rule_name,
+        )
+        if key not in self._compiled:
+            try:
+                self._compiled[key] = compile_check(data, rule.rule_name)
+            except FormulaError as exc:
+                logger.warning("Check '%s' can't be read and is skipped: %s", rule.rule_name, exc)
+                self._compiled[key] = None
+        return self._compiled[key]
+
+    def formula_context(self, submission_data: dict[str, Any]) -> FormulaContext:
+        """What a formula needs besides the answers, for one submission."""
+        repeat_questions, question_repeats = self._repeat_questions()
+        return FormulaContext(
+            dk_codes=list(self.dk_codes or []),
+            dk_tokens=set(self.dk_tokens),
+            shown=lambda name: self._question_shown(name, submission_data),
+            repeat_questions=repeat_questions,
+            question_repeats=question_repeats,
+            today=self._today,
+        )
+
+    def _repeat_questions(self) -> tuple[frozenset[str], dict[str, str]]:
+        if self._repeat_names is None or self._question_repeat_map is None:
+            schema = schema_from_payload((self.config_data or {}).get("kobo_tool"))
+            mapping = {
+                q.name: roster for q in schema.questions if q.name and (roster := repeat_of(q))
+            }
+            self._question_repeat_map = mapping
+            self._repeat_names = frozenset(mapping)
+        return self._repeat_names, self._question_repeat_map
+
+    def run_formula_check(self, check: CompiledCheck, submission_data: dict[str, Any]) -> CheckRun:
+        return run_check(check, submission_data, self.formula_context(submission_data))
+
+    def _run_formula_rule(
+        self, rule: ValidationRule, submission_data: dict[str, Any]
+    ) -> list[QualityIssue]:
+        rule_key = str(rule.rule_id)
+        if rule_key in self._timed_out_rules:
+            return []
+        check = self.compiled_check(rule)
+        if check is None:
+            return []
+        run = self.run_formula_check(check, submission_data)
+        if run.timed_out:
+            self._timed_out_rules.add(rule_key)
+            logger.warning(
+                "Check '%s' timed out and is skipped for the rest of this run: %s",
+                rule.rule_name,
+                run.error,
+            )
+            return []
+        if run.error and rule_key not in self._logged_errors:
+            self._logged_errors.add(rule_key)
+            logger.warning("Check '%s' failed on a submission: %s", rule.rule_name, run.error)
+        return [
+            QualityIssue(
+                check=check.check_id,
+                field=hit.field,
+                value=hit.value,
+                message=hit.message,
+                metadata={
+                    "rule_id": rule_key,
+                    "values": hit.values,
+                    **({"entry": hit.entry} if hit.entry is not None else {}),
+                },
+            )
+            for hit in run.hits
+        ]
 
     def _evaluate_rule(
         self, rule_data: dict[str, Any], submission_data: dict[str, Any], submission_uuid: str
@@ -1564,7 +1699,7 @@ class HFCEngine:
         def lookup(name: str) -> Any:
             return find_answer(submission_data, name)[0]
 
-        return is_shown(form.schema, question, lookup) is True
+        return is_shown(form.schema, question, lookup, self._relevance_cache) is True
 
     def _safe_eval(self, expression: str, context: dict[str, Any]) -> bool:
         """

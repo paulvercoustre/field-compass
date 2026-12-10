@@ -15,34 +15,18 @@ that guesses wrong fills the review queue with questions nobody was asked.
 """
 
 import math
-import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
 from simpleeval import SimpleEval
 
 from forms.schema import FormSchema, Question
+from forms.xpath import REF as _REF
+from forms.xpath import to_python as _to_python
 from linter.questions import enclosing_relevants
 
 # Returns the submitted value for a question name, or None when absent.
 Lookup = Callable[[str], Any]
-
-_REF = re.compile(r"\$\{([^}]+)\}")
-# Quoted literals are copied through untouched; everything else is rewritten.
-_LITERAL = re.compile(r"('[^']*'|\"[^\"]*\")")
-# A lone `=` is XPath equality; `!=`, `<=`, `>=` are left alone.
-_EQUALS = re.compile(r"(?<![!<>=])=(?!=)")
-
-# XPath spellings that are not valid Python, in the order they are applied.
-_REWRITES = (
-    (re.compile(r"\bcount-selected\s*\("), "count_selected("),
-    (re.compile(r"\bstring-length\s*\("), "string_length("),
-    (re.compile(r"\bif\s*\("), "if_("),
-    (re.compile(r"\btrue\s*\(\s*\)"), "True"),
-    (re.compile(r"\bfalse\s*\(\s*\)"), "False"),
-    (re.compile(r"\bdiv\b"), "/"),
-    (re.compile(r"\bmod\b"), "%"),
-)
 
 
 def _as_number(value: Any) -> float:
@@ -155,25 +139,6 @@ _FUNCTIONS: dict[str, Callable[..., Any]] = {
     "string": _text,
     "boolean": bool,
 }
-
-
-def _to_python(expression: str, refs: dict[str, str]) -> str:
-    """Rewrite one XLSForm expression for simpleeval, recording each ${ref}."""
-
-    def ref_name(match: re.Match[str]) -> str:
-        name = match.group(1).strip()
-        return refs.setdefault(name, f"_ref{len(refs)}")
-
-    parts = []
-    for index, piece in enumerate(_LITERAL.split(expression)):
-        if index % 2:  # a quoted literal
-            parts.append(piece)
-            continue
-        rewritten = _EQUALS.sub("==", _REF.sub(ref_name, piece))
-        for pattern, replacement in _REWRITES:
-            rewritten = pattern.sub(replacement, rewritten)
-        parts.append(rewritten)
-    return "".join(parts)
 
 
 def evaluate(expression: str, lookup: Lookup) -> bool | None:
