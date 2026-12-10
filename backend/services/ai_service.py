@@ -6,6 +6,7 @@ Provides rule generation and suggestion functionality using OpenAI GPT models.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -104,6 +105,7 @@ class AIService:
         if provider is None and not self.is_available():
             raise ValueError(rule_error_message(not_configured()))
 
+        started = time.monotonic()
         user_prompt = (
             f"{self._form_context(kobo_variables, survey_context, existing_rules)}\n\n"
             f"WRITE ONE CHECK FOR: {prompt}"
@@ -124,6 +126,12 @@ class AIService:
         if validate is not None:
             report = validate(check)
             if not report.ok:
+                remaining = _CHECK_BUDGET_SECONDS - (time.monotonic() - started)
+                if remaining < 10:
+                    raise ValueError(
+                        "The AI wrote a check the form doesn't allow and ran out of time to fix it: "
+                        + "; ".join(problem.message for problem in report.errors)
+                    )
                 repaired = self._complete_check(
                     name="validation_rule",
                     system=_check_system_prompt(_ONE_CHECK),
@@ -133,6 +141,7 @@ class AIService:
                     record=record,
                     provider=provider,
                     end_user=end_user,
+                    timeout=remaining if remaining < self.timeout else None,
                 )
                 if not _usable(repaired):
                     raise ValueError(
@@ -173,6 +182,7 @@ class AIService:
         if provider is None and not self.is_available():
             raise ValueError(rule_error_message(not_configured()))
 
+        started = time.monotonic()
         survey_context = {
             "global_parameters": global_parameters or {},
             "special_values": special_values or {},
@@ -198,14 +208,38 @@ class AIService:
 
         accepted: list[dict[str, Any]] = []
         refused: list[tuple[dict[str, Any], Any]] = []
+        seen_names = {
+            str(rule.get("name") or "").strip().lower()
+            for rule in (existing_rules or [])
+            if str(rule.get("name") or "").strip()
+        }
+        seen_formulas: set[tuple[str, str | None]] = set()
+
+        def accept(check: dict[str, Any], report: Any) -> None:
+            name_key = check["name"].lower()
+            formula_key = (check["formula"], check["roster_name"])
+            if name_key in seen_names or formula_key in seen_formulas:
+                return
+            seen_names.add(name_key)
+            seen_formulas.add(formula_key)
+            accepted.append({**check, "warnings": [p.message for p in report.warnings]})
+
         for check in checks:
             report = validate(check)
             if report.ok:
-                accepted.append({**check, "warnings": [p.message for p in report.warnings]})
+                accept(check, report)
             else:
                 refused.append((check, report))
 
         if refused:
+            remaining = _CHECK_BUDGET_SECONDS - (time.monotonic() - started)
+            if remaining < 10:
+                if not accepted:
+                    raise ValueError(
+                        "The AI wrote checks the form doesn't allow and ran out of time to fix them."
+                    )
+                logger.info("Skipping repair pass; time budget nearly exhausted")
+                return accepted
             try:
                 repaired = self._complete_check(
                     name="suggested_rules",
@@ -217,8 +251,11 @@ class AIService:
                     provider=provider,
                     end_user=end_user,
                     check_schema=_SUGGESTIONS_ENVELOPE,
+                    timeout=remaining if remaining < self.timeout else None,
                 )
             except ValueError:
+                if not accepted:
+                    raise
                 repaired = {"rules": []}  # the first answer's good checks still stand
             for rule in repaired.get("rules", []):
                 if not _usable(rule):
@@ -226,7 +263,7 @@ class AIService:
                 check = _clean_check(rule)
                 report = validate(check)
                 if report.ok:
-                    accepted.append({**check, "warnings": [p.message for p in report.warnings]})
+                    accept(check, report)
                 else:
                     logger.info("Dropped a suggested check the form refuses: %s", check["name"])
         logger.info("Suggested %d checks", len(accepted))
@@ -244,7 +281,11 @@ class AIService:
         provider: ResolvedProvider | None,
         end_user: str | None,
         check_schema: dict[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {}
+        if timeout is not None:
+            kwargs["timeout"] = timeout
         try:
             return self.ai.complete_json(
                 provider or operator_provider(self.rule_gen_model),
@@ -257,6 +298,7 @@ class AIService:
                 record=record,
                 end_user=end_user,
                 reasoning_effort=self._reasoning_effort(provider),
+                **kwargs,
             )
         except AIError as error:
             logger.warning("Check writing failed: %s", error)
@@ -300,8 +342,46 @@ class AIService:
 
     def _format_variables_context(self, kobo_variables: list[dict[str, Any]]) -> str:
         """Every question, one line each, with its choice codes: the model writes ${name} and 'code'."""
-        lines = []
-        for var in kobo_variables[:_MAX_VARIABLES]:
+        variables = kobo_variables[:_MAX_VARIABLES]
+        formatted_choices: list[str] = []
+        sig_counts: dict[str, int] = {}
+        sig_names: dict[str, str] = {}
+        used_names: set[str] = set()
+
+        for var in variables:
+            sig = _format_choices(var.get("choices") or [])
+            formatted_choices.append(sig)
+            if sig:
+                sig_counts[sig] = sig_counts.get(sig, 0) + 1
+                if sig not in sig_names:
+                    candidate = str(var.get("list_name") or "").strip()
+                    if candidate and candidate not in used_names:
+                        sig_names[sig] = candidate
+                        used_names.add(candidate)
+
+        shared_map: dict[str, str] = {}
+        shared_lines: list[str] = []
+        auto_index = 1
+        for sig, count in sig_counts.items():
+            if count < 2:
+                continue
+            key = sig_names.get(sig)
+            if not key:
+                while f"list_{auto_index}" in used_names:
+                    auto_index += 1
+                key = f"list_{auto_index}"
+                used_names.add(key)
+            shared_map[sig] = key
+            shared_lines.append(f"- @{key}: {sig}")
+
+        choice_block = "\n\nCHOICE LISTS:\n" + "\n".join(shared_lines) if shared_lines else ""
+        if len(choice_block) > _MAX_CONTEXT_CHARS // 2:
+            choice_block = choice_block[: _MAX_CONTEXT_CHARS // 2]
+
+        lines: list[str] = []
+        total_chars = len(choice_block)
+        included = 0
+        for var, sig in zip(variables, formatted_choices, strict=True):
             name = var.get("name", "unknown")
             line = f"- {name}: {var.get('type', 'unknown')}"
             if var.get("label"):
@@ -309,27 +389,24 @@ class AIService:
             if var.get("roster_name"):
                 line += f" [in repeat: {var['roster_name']}]"
             if var.get("relevant"):
-                line += f" [relevant: {var['relevant']}]"
+                line += f" [relevant: {str(var['relevant'])[:_MAX_LOGIC_CHARS]}]"
             if var.get("constraint"):
-                line += f" [constraint: {var['constraint']}]"
-            choices = var.get("choices") or []
-            if choices:
-                codes = []
-                for choice in choices[:_MAX_CHOICES]:
-                    if isinstance(choice, dict):
-                        label = str(choice.get("label") or "")[:40]
-                        code = choice.get("name", "")
-                        codes.append(f"{code}={label}" if label and label != code else str(code))
-                    else:
-                        codes.append(str(choice))
-                more = (
-                    f", +{len(choices) - _MAX_CHOICES} more" if len(choices) > _MAX_CHOICES else ""
-                )
-                line += f" [choices: {'; '.join(codes)}{more}]"
+                line += f" [constraint: {str(var['constraint'])[:_MAX_LOGIC_CHARS]}]"
+            if sig:
+                if sig in shared_map:
+                    line += f" [choices: @{shared_map[sig]}]"
+                else:
+                    line += f" [choices: {sig}]"
+            if lines and total_chars + len(line) + 1 > _MAX_CONTEXT_CHARS:
+                break
             lines.append(line)
-        if len(kobo_variables) > _MAX_VARIABLES:
-            lines.append(f"... and {len(kobo_variables) - _MAX_VARIABLES} more questions")
-        return "\n".join(lines)
+            total_chars += len(line) + 1
+            included += 1
+
+        omitted = len(kobo_variables) - included
+        if omitted > 0:
+            lines.append(f"... and {omitted} more questions")
+        return "\n".join(lines) + choice_block
 
     def check_qualitative_responses(
         self,
@@ -538,6 +615,9 @@ CheckValidator = Callable[[dict[str, Any]], Any]
 
 _MAX_VARIABLES = 400
 _MAX_CHOICES = 40
+_MAX_LOGIC_CHARS = 200
+_MAX_CONTEXT_CHARS = 80_000
+_CHECK_BUDGET_SECONDS = 120.0
 
 _CHECK_ITEM = {
     "type": "object",
@@ -592,6 +672,21 @@ def _check_system_prompt(task: str) -> str:
     )
 
 
+def _format_choices(choices: list[Any]) -> str:
+    if not choices:
+        return ""
+    codes = []
+    for choice in choices[:_MAX_CHOICES]:
+        if isinstance(choice, dict):
+            label = str(choice.get("label") or "")[:40]
+            code = choice.get("name", "")
+            codes.append(f"{code}={label}" if label and label != code else str(code))
+        else:
+            codes.append(str(choice))
+    more = f", +{len(choices) - _MAX_CHOICES} more" if len(choices) > _MAX_CHOICES else ""
+    return f"{'; '.join(codes)}{more}"
+
+
 def _usable(rule: Any) -> bool:
     return isinstance(rule, dict) and bool(str(rule.get("formula") or "").strip())
 
@@ -610,7 +705,9 @@ def _repair_request(refused: list[tuple[dict[str, Any], Any]]) -> str:
     lines = ["These checks were refused by the form. Return corrected versions of them only:"]
     for check, report in refused:
         problems = "; ".join(problem.message for problem in report.errors)
-        lines.append(f"- {check['name']}: `{check['formula']}` -- {problems}")
+        roster = f" [roster_name: {check['roster_name']}]" if check.get("roster_name") else ""
+        msg = f' message="{check["message"]}"' if check.get("message") else ""
+        lines.append(f"- {check['name']}{roster}: `{check['formula']}`{msg} -- {problems}")
     return "\n".join(lines)
 
 

@@ -16,6 +16,12 @@ TRANSCRIPTION = "transcription"
 TRANSLATION = "translation"
 
 
+def _add(total: int | None, more: int | None) -> int | None:
+    if more is None:
+        return total
+    return (total or 0) + more
+
+
 def usage_recorder(
     db: Session,
     survey_id: UUID,
@@ -24,6 +30,8 @@ def usage_recorder(
     provider: ResolvedProvider | None = None,
     user_id: UUID | None = None,
     billed_user_id: UUID | None = None,
+    *,
+    merge_retries: bool = False,
 ) -> UsageRecorder:
     """
     A recorder for AIClient that writes to ``db`` and commits.
@@ -33,12 +41,36 @@ def usage_recorder(
     survey's own ``provider``, also updates that connection's health.
     ``billed_user_id`` is the account the call counts against -- the survey's
     owner -- and the cost is worked out now, at today's list price.
+    With ``merge_retries=True``, a second recorded call (e.g. a repair pass)
+    merges tokens and cost into the first row so one request counts once.
     """
+    first_row_id: int | None = None
 
     def record(call: CallUsage) -> None:
+        nonlocal first_row_id
         try:
-            db.add(
-                AIUsage(
+            existing = (
+                db.get(AIUsage, first_row_id)
+                if merge_retries and first_row_id is not None
+                else None
+            )
+            if existing is not None:
+                existing.input_tokens = _add(existing.input_tokens, call.input_tokens)
+                existing.output_tokens = _add(existing.output_tokens, call.output_tokens)
+                existing.cached_input_tokens = _add(
+                    existing.cached_input_tokens, call.cached_input_tokens
+                )
+                existing.reasoning_tokens = _add(existing.reasoning_tokens, call.reasoning_tokens)
+                existing.cost_usd_micros = cost_usd_micros(
+                    existing.model,
+                    existing.input_tokens,
+                    existing.output_tokens,
+                    existing.cached_input_tokens,
+                )
+                if call.outcome == "ok" or existing.outcome != "ok":
+                    existing.outcome = call.outcome
+            else:
+                row = AIUsage(
                     survey_id=survey_id,
                     feature=feature,
                     submission_id=submission_id,
@@ -55,7 +87,10 @@ def usage_recorder(
                     user_id=user_id,
                     billed_user_id=billed_user_id,
                 )
-            )
+                db.add(row)
+                db.flush()
+                if merge_retries and first_row_id is None:
+                    first_row_id = row.usage_id
             note_outcome(db, provider, call.outcome)
             db.commit()
         except Exception:

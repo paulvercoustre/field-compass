@@ -176,7 +176,13 @@ function describeOutlier(issue: QualityIssue, ctx: Context): Partial<Finding> {
 function describeCustom(issue: QualityIssue, ctx: Context): Partial<Finding> {
   const rule = ctx.rules.find((r) => (r.rule_data.check_id || r.rule_name) === issue.check);
   const message = issue.message || rule?.rule_data.issue;
-  const title = rule?.rule_name || ctx.config?.check_names?.[issue.check] || message || issueName(issue.check);
+  const isLinter = rule?.rule_data.source === 'linter' || rule?.rule_name.startsWith('linter:');
+  const title =
+    (!isLinter ? rule?.rule_name : undefined) ||
+    ctx.config?.check_names?.[issue.check] ||
+    (isLinter ? issueName(issue.check, undefined, ctx.config?.check_names) : undefined) ||
+    message ||
+    issueName(issue.check, undefined, ctx.config?.check_names);
   // A formula check keeps the values it read when it ran: those, not today's answers.
   const recorded = metadataOf(issue).values as Record<string, unknown> | undefined;
   const names = recorded ? Object.keys(recorded) : (rule?.rule_data.variables_involved ?? []);

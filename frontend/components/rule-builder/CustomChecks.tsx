@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { KoboToolData } from '../../types';
 import { GeneratedCheck, generateRuleFromNaturalLanguage } from '../../services/aiApi';
 import { CheckDraft, CheckSource, CustomCheck, SOURCE_LABELS } from '../../utils/customChecks';
@@ -103,14 +103,19 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
   // "Describe it" state for the composer
   const [prompt, setPrompt] = useState('');
   const [seed, setSeed] = useState<GeneratedCheck | null>(null);
+  const [seedRevision, setSeedRevision] = useState(0);
   const [isGenerating, setIsGenerating] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const aiReqId = useRef(0);
 
   const canCompose = canEdit && !!koboToolData;
   const sources = useMemo(() => [...new Set(checks.map((c) => c.source))], [checks]);
-  const shown = filter === 'all' ? checks : checks.filter((c) => c.source === filter);
+  const effectiveFilter: Filter = filter === 'all' || sources.includes(filter) ? filter : 'all';
+  const shown = effectiveFilter === 'all' ? checks : checks.filter((c) => c.source === effectiveFilter);
 
   const closePanel = () => {
+    aiReqId.current += 1;
+    setIsGenerating(false);
     setPanel('none');
     setPrompt('');
     setSeed(null);
@@ -118,6 +123,8 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
   };
 
   const openPanel = (next: Panel) => {
+    aiReqId.current += 1;
+    setIsGenerating(false);
     setEditingId(null);
     setSeed(null);
     setAiError(null);
@@ -126,14 +133,19 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
 
   const handleFillWithAI = async () => {
     if (!prompt.trim()) return;
+    const reqId = ++aiReqId.current;
     setIsGenerating(true);
     setAiError(null);
     try {
-      setSeed(await generateRuleFromNaturalLanguage(surveyId, prompt));
+      const next = await generateRuleFromNaturalLanguage(surveyId, prompt);
+      if (aiReqId.current !== reqId) return;
+      setSeed(next);
+      setSeedRevision((n) => n + 1);
     } catch (err) {
+      if (aiReqId.current !== reqId) return;
       setAiError(describeAiError(err instanceof Error ? err.message : 'Could not write the check'));
     } finally {
-      setIsGenerating(false);
+      if (aiReqId.current === reqId) setIsGenerating(false);
     }
   };
 
@@ -200,6 +212,7 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
           <div className="mb-4 flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
+              maxLength={1000}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => {
@@ -226,7 +239,7 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
           {aiError && <ErrorMessage error={aiError} autoHide={false} className="mb-4" />}
 
           <CheckEditor
-            key={seed ? `seed-${seed.formula}` : 'new'}
+            key={seed ? `seed-${seedRevision}` : 'new'}
             surveyId={surveyId}
             koboToolData={koboToolData}
             initial={seed ? draftOf(seed) : null}
@@ -256,10 +269,10 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
             <button
               key={option}
               type="button"
-              aria-pressed={filter === option}
+              aria-pressed={effectiveFilter === option}
               onClick={() => setFilter(option)}
               className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                filter === option
+                effectiveFilter === option
                   ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900'
                   : 'text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800'
               }`}

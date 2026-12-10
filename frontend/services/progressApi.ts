@@ -141,7 +141,7 @@ export const progressApi = {
 /** A survey's full configuration, with the caller's permission on it. */
 export const getSurveyConfig = async (surveyId: string) => {
   const config = await request<SurveyConfig & { permission?: string; is_owner?: boolean }>(`/api/surveys/${surveyId}`);
-  rememberCheckNames(config.check_names);
+  rememberCheckNames(config.check_names, surveyId);
   return config;
 };
 

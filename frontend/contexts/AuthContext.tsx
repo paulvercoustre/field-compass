@@ -4,6 +4,7 @@ import { API_BASE_URL, apiFetch, setReauthHandler, TOKEN_KEY } from '../services
 import { getAuthOptions } from '../services/accountApi';
 import SessionExpiredDialog from '../components/SessionExpiredDialog';
 import { forgetSurveyId } from '../utils/selectedSurveyStorage';
+import { clearCheckNames } from '../utils/issueNames';
 import { readSignupSource } from '../utils/signupSource';
 import type { SignInProvider } from '../services/signInApi';
 
@@ -334,6 +335,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     forgetSurveyId();
+    clearCheckNames();
   };
 
   const updateUser = async (updates: UserUpdates) => {

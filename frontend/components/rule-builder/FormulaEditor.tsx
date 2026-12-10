@@ -35,12 +35,16 @@ function suggestionsAt(text: string, form: FormIndex): { replace: number; items:
     const target = form.byName.get((option[1] ?? option[2]).trim());
     if (!target || target.choices.length === 0) return null;
     const typed = option[4].toLowerCase();
-    const quote = option[3];
+    const quoteChar = option[3];
     const items = target.choices
+      .filter((c) => !(c.name.includes("'") && c.name.includes('"')))
       .filter((c) => c.name.toLowerCase().includes(typed) || c.label.toLowerCase().includes(typed))
       .slice(0, MAX_SUGGESTIONS)
-      .map((c) => ({ insert: `${c.name}${quote}`, title: c.name, detail: c.label }));
-    return { replace: option[4].length, items };
+      .map((c) => {
+        const q = c.name.includes(quoteChar) ? (quoteChar === "'" ? '"' : "'") : quoteChar;
+        return { insert: `${q}${c.name}${q}`, title: c.name, detail: c.label };
+      });
+    return { replace: option[4].length + 1, items };
   }
   return null;
 }
@@ -110,6 +114,7 @@ const FormulaEditor: React.FC<FormulaEditorProps> = ({ value, onChange, form, la
         aria-invalid={invalid || undefined}
         value={value}
         rows={3}
+        maxLength={4000}
         spellCheck={false}
         placeholder="${sampling_category} = 'processor' and not(selected(${activities}, 'distil'))"
         onChange={(e) => {

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KoboToolData } from '../../types';
 import { CheckPreview, CheckReport, previewCheck, refusalReport, validateCheck } from '../../services/checksApi';
 import { ConditionTree, emptyTree, formulaTree, treeFormula } from '../../utils/checkFormula';
@@ -47,7 +47,18 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
   onCancel,
 }) => {
   const form = useMemo(() => indexForm(koboToolData), [koboToolData]);
-  const startingTree = useMemo(() => (initial?.formula ? formulaTree(initial.formula) : emptyTree()), [initial]);
+  const lookupFor = useCallback(
+    (roster: string | null) => (qName: string) => {
+      const q = form.byName.get(qName);
+      if (!q || (q.repeat !== null && q.repeat !== roster)) return null;
+      return { kind: q.kind, choices: q.choices.length > 0 ? q.choices.map((c) => c.name) : undefined };
+    },
+    [form]
+  );
+  const startingTree = useMemo(
+    () => (initial?.formula ? formulaTree(initial.formula, lookupFor(initial?.rosterName ?? null)) : emptyTree()),
+    [initial, lookupFor]
+  );
 
   const [name, setName] = useState(initial?.name ?? '');
   const [message, setMessage] = useState(initial?.message ?? '');
@@ -61,8 +72,10 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
   const [testing, setTesting] = useState(false);
   const [testError, setTestError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const testReqId = useRef(0);
 
   const current = mode === 'conditions' ? treeFormula(tree, form.kindOf) : formula.trim();
+  const questionLookup = useMemo(() => lookupFor(rosterName), [lookupFor, rosterName]);
   const questions = useMemo(
     () => form.questions.filter((q) => q.repeat === null || q.repeat === rosterName),
     [form, rosterName]
@@ -70,8 +83,12 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
 
   // What the form says about the formula, a moment after typing stops.
   useEffect(() => {
+    testReqId.current += 1;
+    setTesting(false);
     setPreview(null);
+    setTestError(null);
     if (!current) {
+      setChecking(false);
       setReport(null);
       return;
     }
@@ -94,29 +111,32 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
     if (next === 'formula') {
       setFormula(treeFormula(tree, form.kindOf));
     } else {
-      const parsed = current ? formulaTree(current) : emptyTree();
+      const parsed = current ? formulaTree(current, questionLookup) : emptyTree();
       if (!parsed) return;
       setTree(parsed);
     }
     setMode(next);
   };
-  const fitsConditions = mode === 'conditions' || !current || formulaTree(current) !== null;
+  const fitsConditions = mode === 'conditions' || !current || formulaTree(current, questionLookup) !== null;
 
   const errors = report?.errors ?? [];
   const warnings = report ? report.warnings.map((w) => w.message) : initialWarnings;
   const canSave = !!name.trim() && !!current && errors.length === 0 && !saving;
 
   const runTest = async () => {
+    const reqId = ++testReqId.current;
     setTesting(true);
     setTestError(null);
     try {
       const result = await previewCheck(surveyId, { formula: current, message, roster_name: rosterName });
+      if (testReqId.current !== reqId) return;
       setPreview(result);
       setReport(result.report);
     } catch (err) {
+      if (testReqId.current !== reqId) return;
       setTestError(err instanceof Error ? err.message : 'Could not test the check');
     } finally {
-      setTesting(false);
+      if (testReqId.current === reqId) setTesting(false);
     }
   };
 
@@ -146,6 +166,7 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
         <input
           id="check-name"
           type="text"
+          maxLength={255}
           value={name}
           placeholder="e.g. Processor that doesn't distil"
           onChange={(e) => setName(e.target.value)}
@@ -199,7 +220,7 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
         )}
       </div>
 
-      {form.repeats.length > 0 && (
+      {(form.repeats.length > 0 || rosterName !== null) && (
         <div>
           <label htmlFor="check-repeat" className={labelClass}>
             Check each entry of a repeat
@@ -207,7 +228,14 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
           <select
             id="check-repeat"
             value={rosterName ?? ''}
-            onChange={(e) => setRosterName(e.target.value || null)}
+            onChange={(e) => {
+              const nextRoster = e.target.value || null;
+              if (mode === 'conditions' && current && formulaTree(current, lookupFor(nextRoster)) === null) {
+                setFormula(current);
+                setMode('formula');
+              }
+              setRosterName(nextRoster);
+            }}
             className={`${inputClass} sm:w-72`}
           >
             <option value="">No: once per submission</option>
@@ -216,6 +244,9 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
                 Each {repeat} entry
               </option>
             ))}
+            {rosterName && !form.repeats.includes(rosterName) && (
+              <option value={rosterName}>Each {rosterName} entry (not in form)</option>
+            )}
           </select>
         </div>
       )}
@@ -244,6 +275,7 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
         <input
           id="check-message"
           type="text"
+          maxLength={1000}
           value={message}
           placeholder="e.g. Sampled as a processor but does: ${activities}"
           onChange={(e) => setMessage(e.target.value)}

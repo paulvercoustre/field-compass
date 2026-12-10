@@ -200,6 +200,7 @@ class AIClient:
         record: UsageRecorder | None = None,
         end_user: str | None = None,
         reasoning_effort: str | None = None,
+        timeout: float | None = None,
     ) -> dict[str, Any]:
         """
         Ask for a JSON object matching ``schema``; return it or raise AIError.
@@ -232,7 +233,7 @@ class AIClient:
                     provider,
                     capabilities,
                     end_user,
-                    (name, system, user, schema, max_output, reasoning_effort),
+                    (name, system, user, schema, max_output, reasoning_effort, timeout),
                 )
                 # Summed over a format retry: both calls were billed.
                 usage = getattr(response, "usage", None)
@@ -344,6 +345,7 @@ class AIClient:
         schema: dict[str, Any],
         max_output: int,
         reasoning_effort: str | None,
+        timeout: float | None = None,
     ) -> dict[str, Any]:
         if capabilities.structured_output != JSON_SCHEMA:
             system = system + _schema_instructions(schema)
@@ -354,7 +356,7 @@ class AIClient:
                 {"role": "user", "content": user},
             ],
             capabilities.token_param: max_output,
-            "timeout": self.timeout,
+            "timeout": self.timeout if timeout is None else timeout,
         }
         if capabilities.structured_output == JSON_SCHEMA:
             request["response_format"] = {

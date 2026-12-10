@@ -27,7 +27,7 @@ export function useCustomChecks(surveyId: string | undefined, onError: (message:
     try {
       const saved = await getValidationRules(surveyId);
       const loaded = saved.map(toCustomCheck);
-      rememberCheckNames(Object.fromEntries(loaded.map((check) => [check.checkId, check.name])));
+      rememberCheckNames(Object.fromEntries(loaded.map((check) => [check.checkId, check.name])), surveyId);
       setChecks(loaded);
     } catch (err) {
       // The rest of the page still works; the list just stays as it was.

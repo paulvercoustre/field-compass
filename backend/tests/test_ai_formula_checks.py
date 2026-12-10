@@ -125,3 +125,118 @@ def test_every_question_and_choice_reaches_the_model():
     service.generate_rule_from_text("x", many, provider=PROVIDER)
     user = service.ai.calls[0]["user"]
     assert "q149: integer" in user and "c29" in user
+
+
+def test_shared_choice_lists_are_deduplicated_in_prompt():
+    shared = [{"name": "yes", "label": "Yes"}, {"name": "no", "label": "No"}]
+    variables = [
+        {
+            "name": f"q{i}",
+            "type": "select_one yes_no",
+            "list_name": "yes_no",
+            "choices": shared,
+        }
+        for i in range(4)
+    ]
+    service = _service(_check("${q0} = 'yes'"))
+    service.generate_rule_from_text("x", variables, provider=PROVIDER)
+    user = service.ai.calls[0]["user"]
+    assert "CHOICE LISTS:" in user
+    assert user.count("yes=Yes; no=No") == 1
+    assert user.count("[choices: @yes_no]") == 4
+
+
+def test_suggestions_deduplicate_repairs_and_include_message_and_roster_in_repair():
+    service = _service(
+        {
+            "rules": [
+                _check(
+                    "${sampling_category} = 'processor' and not(selected(${activities}, 'distil'))",
+                    name="A",
+                ),
+                _check(
+                    "${nope} > 0",
+                    name="B",
+                    message="Says ${also_nope}",
+                    roster="buyers",
+                ),
+            ]
+        },
+        {
+            "rules": [
+                _check("${sampling_category} = 'processor'", name="A"),  # duplicate name
+                _check(
+                    "${sampling_category} = 'processor' and not(selected(${activities}, 'distil'))",
+                    name="A2",
+                ),  # duplicate formula
+                _check("${buyer_share_pct} > 50", name="B", roster="buyers"),
+            ]
+        },
+    )
+    checks = service.suggest_rules(VARIABLES, provider=PROVIDER, validate=validate)
+    assert [check["name"] for check in checks] == ["A", "B"]
+    repair = service.ai.calls[1]["user"]
+    assert "[roster_name: buyers]" in repair
+    assert 'message="Says ${also_nope}"' in repair
+
+
+def test_suggestions_raise_when_nothing_accepted_and_repair_fails():
+    from services.ai_errors import AIError
+
+    class FailingRepairAI(ScriptedAI):
+        def complete_json(self, provider, **kwargs):
+            if self.calls:
+                self.calls.append(kwargs)
+                raise AIError("timeout", "Timed out")
+            return super().complete_json(provider, **kwargs)
+
+    service = AIService()
+    service.ai = FailingRepairAI({"rules": [_check("${nope} > 0", name="Bad")]})
+    with pytest.raises(ValueError, match="Timed out"):
+        service.suggest_rules(VARIABLES, provider=PROVIDER, validate=validate)
+
+
+def test_usage_recorder_merges_retries_into_one_row():
+    from uuid import uuid4
+
+    from database.models import AIUsage, Base, SurveyConfig, User
+    from services.ai_client import CallUsage
+    from services.ai_usage import RULE_GENERATION, usage_recorder
+    from tests.test_api_endpoints import TEST_USER_ID, TestingSessionLocal, engine
+
+    Base.metadata.create_all(bind=engine)
+    try:
+        with TestingSessionLocal() as db:
+            db.add(
+                User(
+                    user_id=TEST_USER_ID,
+                    email="u@example.invalid",
+                    username="u",
+                    password_hash="x",
+                )
+            )
+            survey_id = uuid4()
+            db.add(
+                SurveyConfig(
+                    survey_id=survey_id,
+                    survey_name="Test",
+                    user_id=TEST_USER_ID,
+                    config_data={},
+                )
+            )
+            db.commit()
+            record = usage_recorder(
+                db,
+                survey_id,
+                RULE_GENERATION,
+                user_id=TEST_USER_ID,
+                billed_user_id=TEST_USER_ID,
+                merge_retries=True,
+            )
+            record(CallUsage(model="gpt-5-mini", outcome="ok", input_tokens=100, output_tokens=40))
+            record(CallUsage(model="gpt-5-mini", outcome="ok", input_tokens=150, output_tokens=60))
+            rows = db.query(AIUsage).filter(AIUsage.survey_id == survey_id).all()
+            assert len(rows) == 1
+            assert (rows[0].input_tokens, rows[0].output_tokens) == (250, 100)
+    finally:
+        Base.metadata.drop_all(bind=engine)

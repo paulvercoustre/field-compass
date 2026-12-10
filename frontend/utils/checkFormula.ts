@@ -121,6 +121,7 @@ export const emptyTree = (): ConditionTree => ({
 });
 
 const quote = (text: string): string => (text.includes("'") ? `"${text}"` : `'${text}'`);
+const canQuote = (text: string): boolean => !(text.includes("'") && text.includes('"'));
 
 const codes = (value: string): string[] =>
   value
@@ -136,10 +137,11 @@ export function conditionFormula(c: Condition, kindOfQuestion: (name: string) =>
   if (!isComplete(c)) return '';
   const q = `\${${c.question}}`;
   const kind = kindOfQuestion(c.question);
-  const literal = (value: string) => {
+  const literal = (value: string): string | null => {
     if (c.compareTo === 'question') return `\${${value.trim()}}`;
     const trimmed = value.trim();
-    return kind === 'number' && trimmed !== '' && Number.isFinite(Number(trimmed)) ? trimmed : quote(trimmed);
+    if (kind === 'number' && trimmed !== '' && Number.isFinite(Number(trimmed))) return trimmed;
+    return canQuote(trimmed) ? quote(trimmed) : null;
   };
   switch (c.op) {
     case 'blank':
@@ -148,24 +150,36 @@ export function conditionFormula(c: Condition, kindOfQuestion: (name: string) =>
       return `${q} != ''`;
     case 'dont_know':
       return `dont-know(${q})`;
-    case 'includes':
-      return `selected(${q}, ${quote(c.value.trim())})`;
-    case 'excludes':
-      return `not(selected(${q}, ${quote(c.value.trim())}))`;
+    case 'includes': {
+      const code = c.value.trim();
+      return canQuote(code) ? `selected(${q}, ${quote(code)})` : '';
+    }
+    case 'excludes': {
+      const code = c.value.trim();
+      return canQuote(code) ? `not(selected(${q}, ${quote(code)}))` : '';
+    }
     case 'includes_any': {
-      const parts = codes(c.value).map((code) => `selected(${q}, ${quote(code)})`);
+      const list = codes(c.value);
+      if (list.some((code) => !canQuote(code))) return '';
+      const parts = list.map((code) => `selected(${q}, ${quote(code)})`);
       return parts.length === 1 ? parts[0] : `(${parts.join(' or ')})`;
     }
     case 'one_of': {
-      const parts = codes(c.value).map((code) => `${q} = ${quote(code)}`);
+      const list = codes(c.value);
+      if (list.some((code) => !canQuote(code))) return '';
+      const parts = list.map((code) => `${q} = ${quote(code)}`);
       return parts.length === 1 ? parts[0] : `(${parts.join(' or ')})`;
     }
     case 'none_of': {
-      const parts = codes(c.value).map((code) => `${q} = ${quote(code)}`);
-      return parts.length === 1 ? `${q} != ${quote(codes(c.value)[0])}` : `not(${parts.join(' or ')})`;
+      const list = codes(c.value);
+      if (list.some((code) => !canQuote(code))) return '';
+      const parts = list.map((code) => `${q} = ${quote(code)}`);
+      return parts.length === 1 ? `${q} != ${quote(list[0])}` : `not(${parts.join(' or ')})`;
     }
-    default:
-      return `${q} ${SYMBOL[c.op]} ${literal(c.value)}`;
+    default: {
+      const rhs = literal(c.value);
+      return rhs === null ? '' : `${q} ${SYMBOL[c.op]} ${rhs}`;
+    }
   }
 }
 
@@ -187,10 +201,23 @@ export function treeFormula(tree: ConditionTree, kindOfQuestion: (name: string) 
 
 // --- formula -> conditions ---------------------------------------------------
 
+interface QuestionSpec {
+  kind: QuestionKind;
+  choices?: readonly string[];
+}
+
+type QuestionLookup = (name: string) => QuestionKind | QuestionSpec | null;
+
 const flatten = (node: XNode, op: Join): XNode[] =>
   node.kind === 'binary' && node.op === op ? [...flatten(node.left, op), ...flatten(node.right, op)] : [node];
 
-const textOf = (node: XNode): string | null => (node.kind === 'literal' ? String(node.value) : null);
+const textOf = (node: XNode): string | null => {
+  if (node.kind === 'literal') return String(node.value);
+  if (node.kind === 'negate' && node.operand.kind === 'literal' && typeof node.operand.value === 'number') {
+    return String(-node.operand.value);
+  }
+  return null;
+};
 
 const REVERSED: Record<string, Op> = { '=': 'eq', '!=': 'ne', '>': 'gt', '>=': 'ge', '<': 'lt', '<=': 'le' };
 
@@ -215,67 +242,119 @@ const equalsCode = (node: XNode): [string, string] | null => {
   return text !== null ? [node.left.name, text] : null;
 };
 
+function validCondition(c: Condition, lookup?: QuestionLookup): Condition | null {
+  if (!lookup) return c;
+  const raw = lookup(c.question);
+  if (raw === null) return null;
+  const spec: QuestionSpec = typeof raw === 'string' ? { kind: raw } : raw;
+  if (!opsFor(spec.kind).includes(c.op)) return null;
+  if (c.compareTo === 'question') {
+    if (!COMPARING.has(c.op) || c.value === c.question) return null;
+    const other = lookup(c.value);
+    if (other === null) return null;
+    const otherKind = typeof other === 'string' ? other : other.kind;
+    return otherKind === spec.kind ? c : null;
+  }
+  if (VALUELESS.has(c.op)) return c;
+  if (MULTI_CODE.has(c.op)) {
+    const list = codes(c.value);
+    if (list.length === 0) return null;
+    if (spec.choices && spec.choices.length > 0 && list.some((code) => !spec.choices!.includes(code))) return null;
+    return c;
+  }
+  if (spec.choices && spec.choices.length > 0) {
+    return spec.choices.includes(c.value) ? c : null;
+  }
+  if (spec.kind === 'number') {
+    return c.value.trim() !== '' && Number.isFinite(Number(c.value)) ? c : null;
+  }
+  if (spec.kind === 'date') {
+    return /^\d{4}-\d{2}-\d{2}$/.test(c.value) ? c : null;
+  }
+  return c;
+}
+
 /** One formula node as a condition, or null when it isn't one. */
-function asCondition(node: XNode): Condition | null {
+function asCondition(node: XNode, lookup?: QuestionLookup): Condition | null {
   if (node.kind === 'call' && node.args.length === 1 && node.args[0].kind === 'ref') {
     const question = node.args[0].name;
-    if (node.name === 'is-blank') return { question, op: 'blank', value: '', compareTo: 'value' };
-    if (node.name === 'dont-know') return { question, op: 'dont_know', value: '', compareTo: 'value' };
+    if (node.name === 'is-blank')
+      return validCondition({ question, op: 'blank', value: '', compareTo: 'value' }, lookup);
+    if (node.name === 'dont-know')
+      return validCondition({ question, op: 'dont_know', value: '', compareTo: 'value' }, lookup);
   }
   const selected = selectedCode(node);
-  if (selected) return { question: selected[0], op: 'includes', value: selected[1], compareTo: 'value' };
+  if (selected)
+    return validCondition({ question: selected[0], op: 'includes', value: selected[1], compareTo: 'value' }, lookup);
   if (node.kind === 'call' && node.name === 'not' && node.args.length === 1) {
     const inner = node.args[0];
     const excluded = selectedCode(inner);
-    if (excluded) return { question: excluded[0], op: 'excludes', value: excluded[1], compareTo: 'value' };
+    if (excluded)
+      return validCondition({ question: excluded[0], op: 'excludes', value: excluded[1], compareTo: 'value' }, lookup);
     const many = sameQuestionCodes(flatten(inner, 'or'), equalsCode);
     if (many && many[1].length > 1)
-      return { question: many[0], op: 'none_of', value: many[1].join(', '), compareTo: 'value' };
+      return validCondition(
+        { question: many[0], op: 'none_of', value: many[1].join(', '), compareTo: 'value' },
+        lookup
+      );
     return null;
   }
   if (node.kind === 'binary' && node.op === 'or') {
     const parts = flatten(node, 'or');
     const any = sameQuestionCodes(parts, selectedCode);
-    if (any) return { question: any[0], op: 'includes_any', value: any[1].join(', '), compareTo: 'value' };
+    if (any) {
+      const matched = validCondition(
+        { question: any[0], op: 'includes_any', value: any[1].join(', '), compareTo: 'value' },
+        lookup
+      );
+      if (matched) return matched;
+    }
     const oneOf = sameQuestionCodes(parts, equalsCode);
-    if (oneOf) return { question: oneOf[0], op: 'one_of', value: oneOf[1].join(', '), compareTo: 'value' };
+    if (oneOf) {
+      const matched = validCondition(
+        { question: oneOf[0], op: 'one_of', value: oneOf[1].join(', '), compareTo: 'value' },
+        lookup
+      );
+      if (matched) return matched;
+    }
     return null;
   }
   if (node.kind === 'binary' && node.op in REVERSED && node.left.kind === 'ref') {
     const op = REVERSED[node.op];
     if (node.right.kind === 'ref')
-      return { question: node.left.name, op, value: node.right.name, compareTo: 'question' };
+      return validCondition({ question: node.left.name, op, value: node.right.name, compareTo: 'question' }, lookup);
     const text = textOf(node.right);
     if (text === null) return null;
-    if (op === 'ne' && text === '') return { question: node.left.name, op: 'answered', value: '', compareTo: 'value' };
+    if (op === 'ne' && text === '')
+      return validCondition({ question: node.left.name, op: 'answered', value: '', compareTo: 'value' }, lookup);
     if (text === '') return null;
-    return { question: node.left.name, op, value: text, compareTo: 'value' };
+    return validCondition({ question: node.left.name, op, value: text, compareTo: 'value' }, lookup);
   }
   return null;
 }
 
-function asGroup(node: XNode): Group | null {
-  const single = asCondition(node);
+function asGroup(node: XNode, lookup?: QuestionLookup): Group | null {
+  const single = asCondition(node, lookup);
   if (single) return { join: 'and', conditions: [single] };
   if (node.kind !== 'binary' || (node.op !== 'and' && node.op !== 'or')) return null;
-  const conditions = flatten(node, node.op as Join).map(asCondition);
+  const conditions = flatten(node, node.op as Join).map((item) => asCondition(item, lookup));
   if (conditions.some((c) => c === null)) return null;
   return { join: node.op as Join, conditions: conditions as Condition[] };
 }
 
 /** The conditions a formula says, or null when it doesn't fit them (it stays a formula). */
-export function formulaTree(formula: string): ConditionTree | null {
+export function formulaTree(formula: string, lookup?: QuestionLookup): ConditionTree | null {
   let root: XNode;
   try {
     root = parseXPath(formula);
   } catch {
     return null;
   }
-  const single = asGroup(root);
+  const single = asGroup(root, lookup);
   if (single) return { join: 'and', groups: [single] };
   if (root.kind !== 'binary' || (root.op !== 'and' && root.op !== 'or')) return null;
   const join = root.op as Join;
-  const groups = flatten(root, join).map(asGroup);
+  const groups = flatten(root, join).map((group) => asGroup(group, lookup));
   if (groups.some((group) => group === null)) return null;
   return { join, groups: groups as Group[] };
 }

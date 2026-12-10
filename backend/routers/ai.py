@@ -9,9 +9,10 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from database.models import SurveyConfig, User
-from linter.models import survey_label_column
+from database.models import SurveyConfig, User, ValidationRule
+from linter.models import language_from_label_column, survey_label_language
 from rules.service import check_formula, stored_schema
+from rules.validate import repeat_of
 from services import ai_budget
 from services.ai_allowance import rule_requests_per_user_month, rule_requests_remaining
 from services.ai_client import ResolvedProvider
@@ -139,17 +140,8 @@ def generate_rule_from_natural_language(
             detail="No variables found in survey configuration. Please ensure the survey is properly configured.",
         )
 
-    # Get existing rules to provide as context
-    from database.models import ValidationRule
-
-    existing_rules = (
-        db.query(ValidationRule)
-        .filter(
-            ValidationRule.survey_id == survey_uuid,
-            ValidationRule.is_active == True,  # noqa: E712 - SQLAlchemy needs `== True`; `is True` on a Column is a plain False
-        )
-        .all()
-    )
+    # Get existing rules (including inactive ones, since rule names are unique per survey)
+    existing_rules = db.query(ValidationRule).filter(ValidationRule.survey_id == survey_uuid).all()
 
     existing_rules_context = [
         {
@@ -182,6 +174,7 @@ def generate_rule_from_natural_language(
                 provider=provider,
                 user_id=current_user.user_id,
                 billed_user_id=survey_config.user_id,
+                merge_retries=True,
             ),
             provider=provider,
             end_user=str(current_user.user_id),
@@ -252,17 +245,8 @@ def suggest_validation_rules(
             detail="No variables found in survey configuration. Please ensure the survey is properly configured.",
         )
 
-    # Get existing rules to avoid suggesting duplicates
-    from database.models import ValidationRule
-
-    existing_rules = (
-        db.query(ValidationRule)
-        .filter(
-            ValidationRule.survey_id == survey_uuid,
-            ValidationRule.is_active == True,  # noqa: E712 - SQLAlchemy needs `== True`; `is True` on a Column is a plain False
-        )
-        .all()
-    )
+    # Get existing rules (including inactive ones, since rule names are unique per survey)
+    existing_rules = db.query(ValidationRule).filter(ValidationRule.survey_id == survey_uuid).all()
 
     existing_rules_context = [
         {
@@ -287,6 +271,7 @@ def suggest_validation_rules(
                 provider=provider,
                 user_id=current_user.user_id,
                 billed_user_id=survey_config.user_id,
+                merge_retries=True,
             ),
             provider=provider,
             end_user=str(current_user.user_id),
@@ -314,95 +299,57 @@ def _extract_variables_from_config(survey_config: SurveyConfig) -> list[dict[str
     Extract variable information from survey config for AI context.
 
     Returns list of dicts with: name, type, label, roster_name, relevant, constraint,
-    choices (if applicable - list of {name, label} for select questions)
+    list_name, choices (if applicable - list of {name, label} for select questions)
     """
+    config_data = survey_config.config_data or {}
+    schema = stored_schema(survey_config)
+    if not schema.is_empty:
+        kobo_tool = config_data.get("kobo_tool") or {}
+        survey_lang = survey_label_language(config_data, schema.languages)
+        choice_col = kobo_tool.get("label_column_choices") if isinstance(kobo_tool, dict) else None
+        choice_lang = language_from_label_column(choice_col) if choice_col else None
+        if not choice_lang or choice_lang not in schema.languages:
+            choice_lang = survey_lang
+
+        variables = []
+        for question in schema.questions:
+            if not question.name or question.is_structural or question.type == "note":
+                continue
+            label = question.label_for(survey_lang) if question.label else ""
+            var_info: dict[str, Any] = {
+                "name": question.name,
+                "type": question.raw_type or question.type,
+                "label": label,
+            }
+            roster = repeat_of(question)
+            if roster:
+                var_info["roster_name"] = roster
+            if question.relevant:
+                var_info["relevant"] = question.relevant
+            if question.constraint:
+                var_info["constraint"] = question.constraint
+            if question.required:
+                var_info["required"] = question.required
+            if question.list_name:
+                var_info["list_name"] = question.list_name
+            choices = schema.choices_for(question)
+            if choices:
+                var_info["choices"] = [
+                    {"name": c.name, "label": c.label_for(choice_lang)} for c in choices
+                ]
+            variables.append(var_info)
+        if variables:
+            return variables
+
+    # If no kobo_tool data, try to extract from variable_map
     variables = []
-    config_data = survey_config.config_data
-
-    # Try to get variables from kobo_tool if available
-    kobo_tool = config_data.get("kobo_tool", {})
-
-    # Extract from survey sheet
-    survey_sheet = kobo_tool.get("survey", [])
-    choices_sheet = kobo_tool.get("choices", [])
-
-    # Use configured label column for choices
-    label_col_choices = kobo_tool.get("label_column_choices") or survey_label_column(config_data)
-
-    # Build choices lookup: list_name -> [{"name": "yes", "label": "Yes"}, ...]
-    choices_by_list: dict[str, list[dict[str, str]]] = {}
-    for choice in choices_sheet:
-        list_name = choice.get("list_name")
-        choice_name = choice.get("name")
-        if list_name and choice_name:
-            choice_label = choice.get(label_col_choices, choice.get("label", choice_name))
-            if list_name not in choices_by_list:
-                choices_by_list[list_name] = []
-            choices_by_list[list_name].append({"name": choice_name, "label": choice_label})
-
-    # Use configured label column for survey questions
-    label_col_survey = survey_label_column(config_data)
-
-    # Extract variables from survey
-    for question in survey_sheet:
-        q_type = question.get("type", "")
-        q_name = question.get("name", "")
-        q_label = question.get(label_col_survey, question.get("label", ""))
-
-        # Skip metadata fields and groups (but keep 'calculate' as it can contain numeric calculations)
-        if not q_name or q_type in [
-            "begin_group",
-            "end_group",
-            "begin_repeat",
-            "end_repeat",
-            "note",
-        ]:
-            continue
-
-        var_info = {"name": q_name, "type": q_type, "label": q_label}
-
-        # Add roster_name if question belongs to a repeat group
-        roster_name = question.get("roster_name")
-        if roster_name:
-            var_info["roster_name"] = roster_name
-
-        # Add relevant (skip logic) if present
-        relevant = question.get("relevant", "")
-        if relevant:
-            var_info["relevant"] = relevant
-
-        # Add constraint if present
-        constraint = question.get("constraint", "")
-        if constraint:
-            var_info["constraint"] = constraint
-
-        # Add required field if present
-        required = question.get("required", "")
-        if required:
-            var_info["required"] = required
-
-        # Add choices if select question (with name and label)
-        list_name = question.get("list_name")
-        if not list_name and ("select_one" in q_type or "select_multiple" in q_type):
-            type_parts = q_type.split()
-            if len(type_parts) > 1:
-                list_name = type_parts[1]
-        if list_name and list_name in choices_by_list:
-            var_info["choices"] = choices_by_list[list_name]
-
-        variables.append(var_info)
-
-    # If no kobo_tool data, try to extract from other config sections
-    if not variables:
-        # Try to get from variable_map if available
-        variable_map = config_data.get("variable_map", {})
-        for var_name, var_data in variable_map.items():
-            variables.append(
-                {
-                    "name": var_name,
-                    "type": var_data.get("type", "unknown"),
-                    "label": var_data.get("label", ""),
-                }
-            )
-
+    variable_map = config_data.get("variable_map", {})
+    for var_name, var_data in variable_map.items():
+        variables.append(
+            {
+                "name": var_name,
+                "type": var_data.get("type", "unknown"),
+                "label": var_data.get("label", ""),
+            }
+        )
     return variables

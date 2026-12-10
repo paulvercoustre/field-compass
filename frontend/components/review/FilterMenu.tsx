@@ -158,7 +158,7 @@ const FilterMenu: React.FC<FilterMenuProps> = ({ facets, filters, surveyConfig, 
             name="filter-issue"
             options={issues}
             chosen={filters.issues ?? []}
-            label={(check) => issueName(check, (name) => questionText(name, surveyConfig))}
+            label={(check) => issueName(check, (name) => questionText(name, surveyConfig), surveyConfig?.check_names)}
             onToggle={(value) => onChange({ ...filters, issues: toggle(filters.issues, value) })}
             bars
           />

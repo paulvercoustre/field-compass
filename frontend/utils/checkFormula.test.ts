@@ -95,16 +95,37 @@ describe('formula to conditions', () => {
   ];
 
   it.each(roundTrip)('reads %s back as conditions', (formula) => {
-    const tree = formulaTree(formula);
+    const tree = formulaTree(formula, kind);
     expect(tree).not.toBeNull();
     expect(treeFormula(tree!, kind)).toBe(formula);
   });
 
+  it('round-trips negative numeric literals and numeric OR groups', () => {
+    for (const formula of ['${revenue} < -5', '${revenue} >= -12.5', '${revenue} = 0 or ${revenue} = 999']) {
+      const tree = formulaTree(formula, kind);
+      expect(tree).not.toBeNull();
+      expect(treeFormula(tree!, kind)).toBe(formula);
+    }
+    const orGroup = formulaTree('${revenue} = 0 or ${revenue} = 999', kind);
+    expect(orGroup?.groups[0].join).toBe('or');
+    expect(orGroup?.groups[0].conditions.every((c) => c.op === 'eq')).toBe(true);
+  });
+
+  it('keeps mismatched types or unknown choices as a formula', () => {
+    expect(formulaTree("selected(${sampling_category}, 'a')", kind)).toBeNull();
+    expect(formulaTree("${activities} != 'grow'", kind)).toBeNull();
+    expect(formulaTree('dont-know(${visit})', kind)).toBeNull();
+    expect(formulaTree("${notes} > 'a'", kind)).toBeNull();
+    expect(formulaTree('${revenue} = ${notes}', kind)).toBeNull();
+    expect(formulaTree("${revenue} = 'abc'", kind)).toBeNull();
+    expect(formulaTree("${visit} > 'tomorrow'", kind)).toBeNull();
+  });
+
   it('keeps what conditions cannot say as a formula', () => {
-    expect(formulaTree('${revenue} * 2 > ${revenue_2025}')).toBeNull();
-    expect(formulaTree('count-selected(${activities}) > 1')).toBeNull();
-    expect(formulaTree('(${a} = 1 and ${b} = 2) or (${c} = 3 and (${d} = 4 or ${e} = 5))')).toBeNull();
-    expect(formulaTree('${a} >')).toBeNull();
+    expect(formulaTree('${revenue} * 2 > ${revenue_2025}', kind)).toBeNull();
+    expect(formulaTree('count-selected(${activities}) > 1', kind)).toBeNull();
+    expect(formulaTree('(${a} = 1 and ${b} = 2) or (${c} = 3 and (${d} = 4 or ${e} = 5))', kind)).toBeNull();
+    expect(formulaTree('${a} >', kind)).toBeNull();
   });
 });
 

@@ -4,6 +4,7 @@ Provides access to survey configurations with permission-based access control.
 """
 
 import logging
+import re
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -142,10 +143,28 @@ def get_survey(
     }
 
 
+_LINTER_RULE_RE = re.compile(r"^linter:([^:]+):(.*)$")
+
+
+def _friendly_rule_name(rule_name: str, source: str | None) -> str:
+    if source == "linter" or rule_name.startswith("linter:"):
+        match = _LINTER_RULE_RE.match(rule_name)
+        if match:
+            what = match.group(1).replace("_", " ")
+            question = match.group(2).rsplit("/", 1)[-1]
+            prefix = f"{what[:1].upper()}{what[1:]}"
+            if question and question != "_form":
+                return f"{prefix}: {question}"
+            return prefix
+    return rule_name
+
+
 def _check_names(db: Session, survey_id: UUID) -> dict[str, str]:
     rules = db.query(ValidationRule).filter(ValidationRule.survey_id == survey_id).all()
     return {
-        str((rule.rule_data or {}).get("check_id") or rule.rule_name): rule.rule_name
+        str((rule.rule_data or {}).get("check_id") or rule.rule_name): _friendly_rule_name(
+            rule.rule_name, (rule.rule_data or {}).get("source")
+        )
         for rule in rules
     }
 
