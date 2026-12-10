@@ -55,8 +55,18 @@ def check_formula(
     )
 
 
-def _formula_of(rule_data: dict[str, Any]) -> str:
-    return str(rule_data.get("check_expression") or rule_data.get("formula") or "").strip()
+def _formula_of(rule_data: dict[str, Any]) -> Any:
+    raw = rule_data.get("check_expression")
+    if raw is None:
+        raw = rule_data.get("formula")
+    return raw.strip() if isinstance(raw, str) else raw
+
+
+def _message_of(rule_data: dict[str, Any]) -> Any:
+    raw = rule_data.get("issue")
+    if raw is None:
+        raw = rule_data.get("message")
+    return raw.strip() if isinstance(raw, str) else raw
 
 
 def normalize(
@@ -70,15 +80,17 @@ def normalize(
 ) -> dict[str, Any]:
     """The stored shape of a formula check."""
     existing = existing or {}
-    data = {key: value for key, value in rule_data.items() if key != "formula"}
-    data["syntax"] = SYNTAX
-    data["check_expression"] = _formula_of(rule_data)
-    data["issue"] = str(rule_data.get("issue") or rule_data.get("message") or "").strip()
-    data.pop("message", None)
-    data["roster_name"] = rule_data.get("roster_name") or None
-    data["variables_involved"] = report.references
-    data["check_id"] = existing.get("check_id") or f"rule_{rule_id.hex[:8]}"
-    data["source"] = existing.get("source") or (source if source in SOURCES else "manual")
+    roster_raw = rule_data.get("roster_name")
+    roster = roster_raw.strip() if isinstance(roster_raw, str) and roster_raw.strip() else None
+    data = {
+        "syntax": SYNTAX,
+        "check_expression": str(_formula_of(rule_data) or ""),
+        "issue": str(_message_of(rule_data) or ""),
+        "roster_name": roster,
+        "variables_involved": report.references,
+        "check_id": existing.get("check_id") or f"rule_{rule_id.hex[:8]}",
+        "source": existing.get("source") or (source if source in SOURCES else "manual"),
+    }
     created_by = existing.get("created_by") or (str(user.user_id) if user is not None else None)
     if created_by:
         data["created_by"] = created_by
@@ -107,18 +119,44 @@ def _prepared(
     existing: dict[str, Any] | None,
     schema: FormSchema | None,
 ) -> tuple[dict[str, Any], Report]:
+    from rules.validate import Problem
+
     if not is_formula_rule(rule_data):
+        if is_formula_rule(existing):
+            raise RuleInvalid(
+                Report(
+                    errors=[
+                        Problem(
+                            'This check uses an XLSForm formula (`syntax: "xlsform"`) and '
+                            'cannot be overwritten without `syntax: "xlsform"`.'
+                        )
+                    ]
+                )
+            )
         data = dict(rule_data)
         if existing and existing.get("check_id"):
             data["check_id"] = existing["check_id"]  # a rename keeps its flags
         if existing and existing.get("source") and not data.get("source"):
             data["source"] = existing["source"]
         return data, Report()
+
+    raw_formula = _formula_of(rule_data)
+    if raw_formula is None:
+        raw_formula = ""
+    if not isinstance(raw_formula, str):
+        raise RuleInvalid(Report(errors=[Problem("The formula must be text.")]))
+    raw_message = _message_of(rule_data)
+    if raw_message is not None and not isinstance(raw_message, str):
+        raise RuleInvalid(Report(errors=[Problem("The message must be text.", "message")]))
+    raw_roster = rule_data.get("roster_name")
+    if raw_roster is not None and not isinstance(raw_roster, str):
+        raise RuleInvalid(Report(errors=[Problem("The repeat name must be text.", "roster_name")]))
+
     report = check_formula(
         survey,
-        _formula_of(rule_data),
-        rule_data.get("issue") or rule_data.get("message"),
-        rule_data.get("roster_name") or None,
+        raw_formula,
+        raw_message,
+        raw_roster or None,
         schema,
     )
     if not report.ok:
@@ -172,9 +210,9 @@ def update_rule(
     report = Report()
     if rule_name is not None and rule_name != rule.rule_name:
         _ensure_name_free(db, survey, rule_name, rule.rule_id)
-        rule.rule_name = rule_name
+    new_data: dict[str, Any] | None = None
     if rule_data is not None:
-        data, report = _prepared(
+        new_data, report = _prepared(
             survey,
             rule_data,
             rule_id=rule.rule_id,
@@ -183,7 +221,10 @@ def update_rule(
             existing=rule.rule_data or {},
             schema=schema,
         )
-        rule.rule_data = data
+    if rule_name is not None and rule_name != rule.rule_name:
+        rule.rule_name = rule_name
+    if new_data is not None:
+        rule.rule_data = new_data
     if is_active is not None:
         rule.is_active = is_active
     return report
