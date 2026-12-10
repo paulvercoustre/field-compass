@@ -7,6 +7,7 @@ import logging
 import math
 import re
 import statistics
+from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import date, datetime, time
 from typing import Any
@@ -87,6 +88,10 @@ _FORM_LOGIC_COLUMNS = ("name", "type", "relevant", "group_relevant", "roster_nam
 
 
 _DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y")
+
+# One slow regex() costs 50 ms (rules/formula.py). A check that runs out of time
+# on this many submissions of a pull (5 s) leaves the rest for the next one.
+_MAX_RULE_TIMEOUTS = 100
 
 
 def _rule_fingerprint(rule: ValidationRule) -> dict[str, str]:
@@ -226,7 +231,10 @@ class HFCEngine:
         self._rules: list[ValidationRule] | None = None
         self._compiled: dict[tuple[Any, ...], CompiledCheck | None] = {}
         self._logged_errors: set[str] = set()
-        self._timed_out_rules: set[str] = set()
+        # How often each formula check ran out of time, and the checks the last
+        # run_checks left out because they had: see _run_formula_rule.
+        self._rule_timeouts: Counter[str] = Counter()
+        self.skipped_rules: set[str] = set()
         self._repeat_names: frozenset[str] | None = None
         self._question_repeat_map: dict[str, str] | None = None
         self._relevance_cache: dict[tuple[str, tuple[Any, ...]], bool | None] = {}
@@ -493,8 +501,10 @@ class HFCEngine:
         Note:
             Duration checks use audit logs (active_interview_time) or form fields (start/end).
             Metadata timestamps are NOT used for duration calculation.
+            ``skipped_rules`` then names the custom checks that were not run on it.
         """
         issues = []
+        self.skipped_rules = set()
 
         # Run basic checks
         issues.extend(self._run_basic_checks(submission_data, submission_uuid))
@@ -1493,20 +1503,21 @@ class HFCEngine:
         self, rule: ValidationRule, submission_data: dict[str, Any]
     ) -> list[QualityIssue]:
         rule_key = str(rule.rule_id)
-        if rule_key in self._timed_out_rules:
-            return []
         check = self.compiled_check(rule)
         if check is None:
             return []
+        if self._rule_timeouts[rule_key] >= _MAX_RULE_TIMEOUTS:
+            self.skipped_rules.add(rule_key)
+            return []
         run = self.run_formula_check(check, submission_data)
         if run.timed_out:
-            self._timed_out_rules.add(rule_key)
-            logger.warning(
-                "Check '%s' timed out and is skipped for the rest of this run: %s",
-                rule.rule_name,
-                run.error,
-            )
-            return []
+            self._rule_timeouts[rule_key] += 1
+            if self._rule_timeouts[rule_key] == _MAX_RULE_TIMEOUTS:
+                logger.warning(
+                    "Check '%s' ran out of time on %s submissions: the rest wait for the next pull",
+                    rule.rule_name,
+                    _MAX_RULE_TIMEOUTS,
+                )
         if run.error and rule_key not in self._logged_errors:
             self._logged_errors.add(rule_key)
             logger.warning("Check '%s' failed on a submission: %s", rule.rule_name, run.error)

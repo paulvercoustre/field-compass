@@ -324,7 +324,8 @@ COMMENT ON TABLE api_tokens IS 'Credentials AI assistants connect with over MCP;
 CREATE TABLE oauth_clients (
     client_id VARCHAR(255) PRIMARY KEY,
     client_info JSONB NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    approved_at TIMESTAMP WITH TIME ZONE
 );
 
 COMMENT ON TABLE oauth_clients IS 'Apps registered to connect to the MCP server over OAuth (dynamic client registration)';

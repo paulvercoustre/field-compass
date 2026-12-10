@@ -12,7 +12,8 @@ authorization server of its own MCP endpoint, through the MCP SDK.
 4. The app swaps the code, with its PKCE verifier, for an access token (an
    hour) and a refresh token (30 days, replaced at each use), kept hashed in
    ``api_tokens`` like personal tokens. Account Settings lists the app; revoking
-   it ends both.
+   it ends both. A replaced refresh token still works for a minute, for an app
+   that never got the reply; after that, using it disconnects the app.
 
 Personal access tokens keep working on the same endpoint: an access token
 is either kind.
@@ -56,6 +57,9 @@ from settings import get_settings
 
 ACCESS_LIFETIME = timedelta(hours=1)
 REFRESH_LIFETIME = timedelta(days=30)
+# How long a refresh token still works once replaced: an app retries a refresh
+# whose reply was lost, or refreshes twice at once.
+REFRESH_RETRY = timedelta(seconds=60)
 CODE_LIFETIME = timedelta(minutes=5)
 REQUEST_LIFETIME = timedelta(minutes=15)
 REQUEST_USE = "mcp_authorize"
@@ -216,6 +220,9 @@ def approve(db: Session, user: User, sealed: str) -> str | None:
             expires_at=datetime.utcnow() + CODE_LIFETIME,
         )
     )
+    db.query(OAuthClient).filter(OAuthClient.client_id == request["client_id"]).update(
+        {OAuthClient.approved_at: datetime.utcnow()}, synchronize_session=False
+    )
     db.commit()
     return _redirect(request, code=raw, state=request.get("state"))
 
@@ -279,6 +286,31 @@ def _revoke_client_tokens(
         ApiToken.client_id == client_id,
         ApiToken.revoked_at.is_(None),
     ).update({ApiToken.revoked_at: moment}, synchronize_session=False)
+
+
+def _refreshable(db: Session, token: ApiToken, user: User, now: datetime) -> bool:
+    """
+    Whether this refresh token buys new ones: it is live, or it was replaced
+    within REFRESH_RETRY. Replaced, not revoked: revoking an app leaves it no
+    live refresh token, and replacing one leaves its successor.
+    """
+    if not api_tokens.is_current(token, user, now):
+        return False
+    if token.revoked_at is None:
+        return True
+    if now - naive_utc(token.revoked_at) > REFRESH_RETRY:
+        return False
+    still_connected = (
+        db.query(ApiToken.token_id)
+        .filter(
+            ApiToken.user_id == token.user_id,
+            ApiToken.client_id == token.client_id,
+            ApiToken.kind == api_tokens.OAUTH_REFRESH,
+            ApiToken.revoked_at.is_(None),
+        )
+        .first()
+    )
+    return still_connected is not None
 
 
 class FieldCompassOAuth:
@@ -427,7 +459,7 @@ class FieldCompassOAuth:
                 if token is None:
                     return None
                 user = db.query(User).filter(User.user_id == token.user_id).first()
-                if user is None or not api_tokens.is_live(token, user):
+                if user is None or not _refreshable(db, token, user, datetime.utcnow()):
                     if token.revoked_at is not None:
                         _revoke_client_tokens(db, token.user_id, token.client_id)
                         db.commit()
@@ -463,24 +495,24 @@ class FieldCompassOAuth:
                 if old is None:
                     raise TokenError("invalid_grant", "This refresh token no longer works")
                 user = db.query(User).filter(User.user_id == old.user_id).first()
-                if user is None or not api_tokens.is_live(old, user):
+                if user is None or not _refreshable(db, old, user, now):
                     if old.revoked_at is not None:
                         _revoke_client_tokens(db, old.user_id, client.client_id, now)
                         db.commit()
                     raise TokenError("invalid_grant", "This refresh token no longer works")
-                # Each refresh token works once. Consume it in one conditional
-                # update, so of two refreshes racing with it only one wins; if a
-                # rotated token is presented again, revoke the grant's active tokens.
-                consumed = (
+                # Replace it in one conditional update, so of two refreshes racing
+                # with it only one does; the other then counts as a retry.
+                replaced = (
                     db.query(ApiToken)
                     .filter(ApiToken.token_id == old.token_id, ApiToken.revoked_at.is_(None))
                     .update({ApiToken.revoked_at: now}, synchronize_session=False)
                 )
-                if consumed != 1:
-                    db.rollback()
-                    _revoke_client_tokens(db, old.user_id, client.client_id, now)
-                    db.commit()
-                    raise TokenError("invalid_grant", "This refresh token was used already")
+                if replaced != 1:
+                    db.refresh(old)
+                    if not _refreshable(db, old, user, now):
+                        _revoke_client_tokens(db, old.user_id, client.client_id, now)
+                        db.commit()
+                        raise TokenError("invalid_grant", "This refresh token was used already")
                 granted = old.scopes.split()
                 wanted = [scope for scope in scopes if scope in granted] or granted
                 token = _issue_pair(
@@ -537,17 +569,14 @@ def delete_finished_codes(db: Session, now: datetime | None = None) -> int:
 
 
 def delete_abandoned_clients(db: Session, now: datetime | None = None) -> int:
-    """Delete OAuth client registrations older than 30 days with no tokens or codes."""
+    """
+    Delete app registrations nobody allowed within 30 days. One that somebody
+    did allow stays: the app keeps its client id, and reconnects with it.
+    """
     cutoff = (naive_utc(now) if now else datetime.utcnow()) - timedelta(days=30)
-    has_token = (
-        db.query(ApiToken.token_id).filter(ApiToken.client_id == OAuthClient.client_id).exists()
-    )
-    has_code = (
-        db.query(OAuthCode.code_id).filter(OAuthCode.client_id == OAuthClient.client_id).exists()
-    )
     deleted = (
         db.query(OAuthClient)
-        .filter(OAuthClient.created_at < cutoff, ~has_token, ~has_code)
+        .filter(OAuthClient.created_at < cutoff, OAuthClient.approved_at.is_(None))
         .delete(synchronize_session=False)
     )
     return int(deleted)

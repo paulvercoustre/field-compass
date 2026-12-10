@@ -567,6 +567,8 @@ class OAuthClient(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=datetime.utcnow, nullable=False
     )
+    # When a user last allowed it; a registration nobody allowed is deleted.
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class OAuthCode(Base):

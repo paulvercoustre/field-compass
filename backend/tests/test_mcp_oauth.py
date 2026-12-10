@@ -3,7 +3,7 @@
 import base64
 import hashlib
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -106,6 +106,32 @@ def _connect(client):
     )
     assert tokens.status_code == 200, tokens.text
     return client_id, code, verifier, tokens.json()
+
+
+def _refresh(client, client_id, refresh_token):
+    return client.post(
+        "/api/oauth/token",
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": refresh_token,
+            "client_id": client_id,
+        },
+    )
+
+
+def _age(refresh_token, seconds):
+    """As if this refresh token had been replaced (or revoked) that long ago."""
+    from database.models import ApiToken
+    from services import api_tokens
+
+    with TestingSessionLocal() as db:
+        row = (
+            db.query(ApiToken)
+            .filter(ApiToken.token_hash == api_tokens.hash_token(refresh_token))
+            .one()
+        )
+        row.revoked_at -= timedelta(seconds=seconds)
+        db.commit()
 
 
 def _tools(client, token, expect=200):
@@ -218,25 +244,11 @@ class TestTokens:
 
     def test_refresh_replaces_the_refresh_token(self, client):
         client_id, _, _, tokens = _connect(client)
-        refreshed = client.post(
-            "/api/oauth/token",
-            data={
-                "grant_type": "refresh_token",
-                "refresh_token": tokens["refresh_token"],
-                "client_id": client_id,
-            },
-        )
+        refreshed = _refresh(client, client_id, tokens["refresh_token"])
         assert refreshed.status_code == 200, refreshed.text
         assert _tools(client, refreshed.json()["access_token"])
-        reused = client.post(
-            "/api/oauth/token",
-            data={
-                "grant_type": "refresh_token",
-                "refresh_token": tokens["refresh_token"],
-                "client_id": client_id,
-            },
-        )
-        assert reused.status_code == 400
+        _age(tokens["refresh_token"], 61)
+        assert _refresh(client, client_id, tokens["refresh_token"]).status_code == 400
 
     def test_a_refresh_token_is_not_an_access_token(self, client):
         _, _, _, tokens = _connect(client)
@@ -267,57 +279,86 @@ class TestTokens:
         assert _tools(client, raw).json()["result"]["tools"]
 
 
-class TestRace:
-    def test_a_refresh_token_is_consumed_once_even_if_both_read_it_live(self, client, monkeypatch):
-        """Two refreshes racing: the second read the token as live before the first revoked it."""
+class TestRetriedRefresh:
+    """An app that never got the reply, or that refreshed twice at once, asks again."""
+
+    def test_a_retry_within_a_minute_keeps_the_app_connected(self, client):
+        client_id, _, _, tokens = _connect(client)
+        first = _refresh(client, client_id, tokens["refresh_token"])
+        _age(tokens["refresh_token"], 50)
+        second = _refresh(client, client_id, tokens["refresh_token"])
+        assert (first.status_code, second.status_code) == (200, 200), second.text
+        for pair in (first.json(), second.json()):
+            assert _tools(client, pair["access_token"])
+        # Whichever reply the app kept, it goes on.
+        for pair in (first.json(), second.json()):
+            assert _refresh(client, client_id, pair["refresh_token"]).status_code == 200
+        # One connected app in Account Settings, and disconnecting it ends all of it.
+        apps = client.get("/api/users/me/assistant-tokens").json()
+        assert [app["name"] for app in apps] == ["Claude"]
+        client.delete(f"/api/users/me/assistant-tokens/{apps[0]['token_id']}")
+        for pair in (first.json(), second.json()):
+            _tools(client, pair["access_token"], expect=401)
+
+    def test_not_once_the_user_disconnected_the_app(self, client):
+        client_id, _, _, tokens = _connect(client)
+        assert _refresh(client, client_id, tokens["refresh_token"]).status_code == 200
+        apps = client.get("/api/users/me/assistant-tokens").json()
+        client.delete(f"/api/users/me/assistant-tokens/{apps[0]['token_id']}")
+        assert _refresh(client, client_id, tokens["refresh_token"]).status_code == 400
+
+    def test_not_once_the_password_was_reset(self, client):
+        client_id, _, _, tokens = _connect(client)
+        assert _refresh(client, client_id, tokens["refresh_token"]).status_code == 200
+        with TestingSessionLocal() as db:
+            user = db.query(User).filter(User.user_id == TEST_USER_ID).one()
+            user.sessions_valid_after = datetime.utcnow() + timedelta(seconds=1)
+            db.commit()
+        assert _refresh(client, client_id, tokens["refresh_token"]).status_code == 400
+
+    @pytest.mark.parametrize("disconnected, status", [(False, 200), (True, 400)])
+    def test_two_refreshes_at_once(self, client, monkeypatch, disconnected, status):
+        """The second read the token as live before the first replaced it, or the user revoked it."""
         import mcp_server.oauth as oauth
-        from database.models import ApiToken
-        from services import api_tokens
 
         client_id, _, _, tokens = _connect(client)
-        with TestingSessionLocal() as db:
-            row = (
-                db.query(ApiToken)
-                .filter(ApiToken.token_hash == api_tokens.hash_token(tokens["refresh_token"]))
-                .one()
-            )
-            row.revoked_at = datetime.utcnow()  # the first refresh got there first
-            db.commit()
-        # The second request's read happened before that: to it, the token looked live.
-        monkeypatch.setattr(oauth.api_tokens, "is_live", lambda *args, **kwargs: True)
-        refused = client.post(
-            "/api/oauth/token",
-            data={
-                "grant_type": "refresh_token",
-                "refresh_token": tokens["refresh_token"],
-                "client_id": client_id,
-            },
-        )
-        assert refused.status_code == 400 and refused.json()["error"] == "invalid_grant"
+        if disconnected:
+            apps = client.get("/api/users/me/assistant-tokens").json()
+            client.delete(f"/api/users/me/assistant-tokens/{apps[0]['token_id']}")
+        else:
+            assert _refresh(client, client_id, tokens["refresh_token"]).status_code == 200
+        real = oauth._refreshable
+        stale_reads = iter([True, True])  # at the load, then at the exchange
+        monkeypatch.setattr(oauth, "_refreshable", lambda *a: next(stale_reads, None) or real(*a))
+        assert _refresh(client, client_id, tokens["refresh_token"]).status_code == status
+
+
+def test_an_app_a_user_allowed_can_reconnect_long_after(client):
+    from database.models import OAuthClient
+    from services.retention_worker import delete_finished_tokens
+
+    allowed, _, _, _ = _connect(client)
+    _register(client)  # nobody allowed this one
+    apps = client.get("/api/users/me/assistant-tokens").json()
+    client.delete(f"/api/users/me/assistant-tokens/{apps[0]['token_id']}")
+    with TestingSessionLocal() as db:
+        db.query(OAuthClient).update({OAuthClient.created_at: datetime(2020, 1, 1)})
+        db.commit()
+        delete_finished_tokens(db)
+        assert [c.client_id for c in db.query(OAuthClient)] == [allowed]
+    _, challenge = _pkce()
+    assert _consent_request(client, allowed, challenge)
 
 
 def test_used_and_expired_codes_are_deleted(client):
-    from database.models import OAuthClient, OAuthCode
+    from database.models import OAuthCode
     from services.retention_worker import delete_finished_tokens
 
     _connect(client)  # one code, used
     with TestingSessionLocal() as db:
         assert db.query(OAuthCode).count() == 1
-        # Recent or in-use client stays; 31-day-old unused client is removed
-        stale = OAuthClient(
-            client_id="abandoned-old-client",
-            client_info={"client_id": "abandoned-old-client", "redirect_uris": [CALLBACK]},
-            created_at=datetime.utcnow() - __import__("datetime").timedelta(days=31),
-        )
-        db.add(stale)
-        db.commit()
         delete_finished_tokens(db)
         assert db.query(OAuthCode).count() == 0
-        assert (
-            db.query(OAuthClient).filter(OAuthClient.client_id == "abandoned-old-client").first()
-            is None
-        )
-        assert db.query(OAuthClient).count() == 1
 
 
 def test_registration_rejects_empty_fragments_userinfo_and_oversized_bodies(client):
@@ -458,7 +499,9 @@ def test_refresh_replay_revokes_entire_client_grant(client):
     second = rotated.json()
     assert _tools(client, second["access_token"]).json()["result"]["tools"]
 
-    # Replaying first (already-rotated) refresh token fails AND revokes second's grant!
+    # Replaying first (already-rotated) refresh token, later than a retry would,
+    # fails AND revokes second's grant!
+    _age(first["refresh_token"], 61)
     replay = client.post(
         "/api/oauth/token",
         data={

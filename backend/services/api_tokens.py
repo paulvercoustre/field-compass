@@ -80,8 +80,13 @@ def _days(lifetime: timedelta | None) -> int | None:
 
 
 def is_live(token: ApiToken, user: User, now: datetime | None = None) -> bool:
+    return token.revoked_at is None and is_current(token, user, now)
+
+
+def is_current(token: ApiToken, user: User, now: datetime | None = None) -> bool:
+    """Whether the token would work, were it not revoked."""
     now = now or datetime.utcnow()
-    if token.revoked_at is not None or not user.is_active:
+    if not user.is_active:
         return False
     if token.expires_at is not None and naive_utc(token.expires_at) <= now:
         return False
@@ -153,14 +158,26 @@ def touch(db: Session, token: ApiToken, user: User) -> None:
 
 
 def listed(db: Session, user: User) -> list[ApiToken]:
-    """The user's live personal tokens and connected apps, newest first."""
+    """The user's live personal tokens and connected apps, newest first, each app once."""
     tokens = (
         db.query(ApiToken)
         .filter(ApiToken.user_id == user.user_id, ApiToken.kind != OAUTH_ACCESS)
         .order_by(ApiToken.created_at.desc())
         .all()
     )
-    return [token for token in tokens if is_live(token, user)]
+    shown: list[ApiToken] = []
+    apps: set[str] = set()
+    for token in tokens:
+        if not is_live(token, user):
+            continue
+        # An app can hold several refresh tokens: it connected twice, or
+        # refreshed twice at once. Revoking one revokes them all.
+        if token.client_id:
+            if token.client_id in apps:
+                continue
+            apps.add(token.client_id)
+        shown.append(token)
+    return shown
 
 
 def delete_finished(db: Session, now: datetime | None = None) -> int:
