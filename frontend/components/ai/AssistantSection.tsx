@@ -12,21 +12,37 @@ import Button from '../ui/Button';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { PlusIcon } from '../ui/icons';
 
-type Client = 'claude-code' | 'cursor' | 'claude-desktop';
+type Client = 'claude-code' | 'cursor' | 'vscode' | 'claude-desktop';
 
 const CLIENTS: Record<Client, string> = {
   'claude-code': 'Claude Code',
-  cursor: 'Cursor / VS Code',
+  cursor: 'Cursor',
+  vscode: 'VS Code',
   'claude-desktop': 'Claude Desktop',
 };
 
 const setup = (client: Client, url: string, token: string): string => {
   if (client === 'claude-code') {
-    return `claude mcp add --transport http field-compass ${url} --header "Authorization: Bearer ${token}"`;
+    return `claude mcp add --transport http field-compass "${url}" --header "Authorization: Bearer ${token}"`;
   }
   if (client === 'cursor') {
     return JSON.stringify(
       { mcpServers: { 'field-compass': { url, headers: { Authorization: `Bearer ${token}` } } } },
+      null,
+      2
+    );
+  }
+  if (client === 'vscode') {
+    return JSON.stringify(
+      {
+        servers: {
+          'field-compass': {
+            type: 'http',
+            url,
+            headers: { Authorization: `Bearer ${token}` },
+          },
+        },
+      },
       null,
       2
     );
@@ -47,7 +63,8 @@ const setup = (client: Client, url: string, token: string): string => {
 
 const WHERE: Record<Client, string> = {
   'claude-code': 'Run this in a terminal:',
-  cursor: 'Add this to .cursor/mcp.json (Cursor) or to your MCP settings (VS Code):',
+  cursor: 'Add this to .cursor/mcp.json (Cursor):',
+  vscode: 'Add this to .vscode/mcp.json or your VS Code MCP settings:',
   'claude-desktop': 'Add this to claude_desktop_config.json (Settings › Developer › Edit config), then restart:',
 };
 
@@ -65,10 +82,13 @@ const CopyBlock: React.FC<{ text: string; label: string }> = ({ text, label }) =
         type="button"
         aria-label={label}
         onClick={() => {
-          navigator.clipboard?.writeText(text).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          });
+          navigator.clipboard
+            ?.writeText(text)
+            .then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            })
+            .catch(() => {});
         }}
         className="absolute right-2 top-2 rounded bg-gray-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-gray-600"
       >
@@ -80,7 +100,7 @@ const CopyBlock: React.FC<{ text: string; label: string }> = ({ text, label }) =
 
 /**
  * Account settings › AI integration › Connect your AI assistant. A token
- * lets Claude Code, Cursor or Claude Desktop read your surveys' forms and
+ * lets Claude Code, Cursor, VS Code or Claude Desktop read your surveys' forms and
  * answer summaries and write checks, as you. Its text is shown once.
  */
 const AssistantSection: React.FC = () => {
@@ -92,6 +112,7 @@ const AssistantSection: React.FC = () => {
   const [days, setDays] = useState<TokenLifetime>(90);
   const [busy, setBusy] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
+  const [freshTokenId, setFreshTokenId] = useState<string | null>(null);
   const [client, setClient] = useState<Client>('claude-code');
   const [revoking, setRevoking] = useState<AssistantToken | null>(null);
 
@@ -117,6 +138,7 @@ const AssistantSection: React.FC = () => {
     try {
       const made = await createAssistantToken(name.trim(), days);
       setFresh(made.token);
+      setFreshTokenId(made.token_id);
       setCreating(false);
       setName('');
       await load();
@@ -129,9 +151,14 @@ const AssistantSection: React.FC = () => {
 
   const revoke = async () => {
     if (!revoking) return;
+    const revokedId = revoking.token_id;
     setBusy(true);
     try {
-      await revokeAssistantToken(revoking.token_id);
+      await revokeAssistantToken(revokedId);
+      if (revokedId === freshTokenId) {
+        setFresh(null);
+        setFreshTokenId(null);
+      }
       setRevoking(null);
       await load();
     } catch (err) {
@@ -151,9 +178,9 @@ const AssistantSection: React.FC = () => {
             Connect your AI assistant
           </h2>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Let your own assistant (Claude Code, Cursor, Claude Desktop) read your surveys' forms and answer summaries,
-            and write their checks. It works as you, on the surveys you can open; what it reads goes to its AI provider.
-            It never receives whole submissions.
+            Let your own assistant (Claude Code, Cursor, VS Code, Claude Desktop) read your surveys' forms and answer
+            summaries, and write their checks. It works as you, on the surveys you can open; what it reads goes to its
+            AI provider. It never receives whole submissions.
           </p>
         </div>
         {!creating && (
@@ -162,6 +189,10 @@ const AssistantSection: React.FC = () => {
           </Button>
         )}
       </div>
+
+      <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+        Server URL: <code className="font-mono text-gray-800 dark:text-gray-200">{url}</code>
+      </p>
 
       {error && (
         <Banner tone="error" className="mt-3" onDismiss={() => setError(null)}>
@@ -179,6 +210,7 @@ const AssistantSection: React.FC = () => {
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
+              maxLength={255}
               placeholder="e.g. Claude Code on my laptop"
               className="h-9 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
             />
@@ -235,7 +267,14 @@ const AssistantSection: React.FC = () => {
             Then ask it, for example: "Suggest consistency checks for my survey, test them on the data, and add the good
             ones." Checks it adds are marked Assistant and run at the next pull.
           </p>
-          <Button size="sm" variant="ghost" onClick={() => setFresh(null)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setFresh(null);
+              setFreshTokenId(null);
+            }}
+          >
             Done
           </Button>
         </div>

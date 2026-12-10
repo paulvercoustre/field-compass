@@ -275,3 +275,89 @@ class TestFailures:
     def test_an_unreadable_regex_is_an_error_not_a_flag(self):
         run = _run("regex(${a}, '(')", {"a": "x"})
         assert run.hits == [] and "can't read the pattern" in run.error
+
+    def test_deeply_nested_formulas_and_bad_references_are_refused(self):
+        with pytest.raises(FormulaError, match=r"nested|many parts"):
+            compile_formula("1+" * 1000 + "1")
+        with pytest.raises(FormulaError, match="empty"):
+            compile_formula("${   } = 'x'")
+        with pytest.raises(FormulaError, match="question reference"):
+            compile_formula("_ref0 = 'x' and ${a} = 'y'")
+
+    def test_extreme_numbers_and_infinities_never_crash_or_hang(self):
+        for formula in (
+            "round(${a}, 100000000) > 0",
+            "round(${a}, 400) > 0",
+            "round(${a}, -400) > 0",
+            "round(1 div 0, 0) > 0",
+            "round(1, 1 div 0) > 0",
+            "int(1 div 0) > 0",
+            "(1 div 0) mod 2 > 0",
+            f"${{a}} > {'9' * 310}",
+        ):
+            run = _run(formula, {"a": "1.5"})
+            assert run.error is None
+
+    def test_boolean_functions_compare_against_boolean_answers(self):
+        assert _flags("${consent} = false()", {"consent": "false"}) == 1
+        assert _flags("${consent} = false()", {"consent": False}) == 1
+        assert _flags("${consent} = false()", {"consent": "true"}) == 0
+        assert _flags("${consent} = true()", {"consent": "false"}) == 0
+        assert _flags("${consent} = true()", {"consent": "true"}) == 1
+        assert _flags("${consent} = true()", {"consent": True}) == 1
+        assert _flags("${consent} = false()", {}) == 0
+
+    def test_explicit_dont_know_choice_comparisons_match_without_judging_other_checks(self):
+        assert _flags("${crop} = 'dont_know'", {"crop": "dont_know"}) == 1
+        assert _flags("${crop} = 'dont_know'", {"crop": "maize"}) == 0
+        assert _flags("selected(${crop}, 'dont_know')", {"crop": "dont_know"}) == 1
+        assert _flags("selected(${crop}, 'maize')", {"crop": "dont_know"}) == 0
+        assert _flags("not(selected(${crop}, 'maize'))", {"crop": "dont_know"}) == 0
+
+    def test_xpath_backslashes_are_kept_verbatim(self):
+        assert _flags(r"regex(${t}, '\bword\b')", {"t": "a word here"}) == 1
+        assert _flags(r"regex(${t}, '\bword\b')", {"t": "swordfish"}) == 0
+        assert _flags(r"contains(${t}, '\')", {"t": r"a\b"}) == 1
+
+    def test_date_offsets_and_date_differences(self):
+        assert _flags("${d} < today() - 7", {"d": "2026-12-01"}) == 1
+        assert _flags("${d} < today() - 7", {"d": "2026-12-05"}) == 0
+        assert _flags("${end} - ${start} > 30", {"start": "2026-01-01", "end": "2026-03-01"}) == 1
+
+    def test_repeat_entry_omitted_fields_do_not_leak_sibling_entries(self):
+        ctx = Context(
+            dk_codes=[-99],
+            dk_tokens={"dont_know"},
+            repeat_questions=frozenset({"age", "role"}),
+            question_repeats={"age": "members", "role": "members"},
+        )
+        submission = {
+            "_attachments": [{"id": 999, "age": "500"}],
+            "members": [
+                {"members/role": "head"},  # age omitted
+                {"members/age": "-99", "members/role": "spouse"},
+            ],
+        }
+        assert _flags("${age} = ''", submission, roster="members", context=ctx) == 1
+        assert _flags("coalesce(${age}, 0) = 0", submission, roster="members", context=ctx) == 1
+        dk_run = _run("dont-know(${age})", submission, roster="members", context=ctx)
+        assert [h.entry for h in dk_run.hits] == [2]
+        msg_run = _run(
+            "${role} = 'head'",
+            submission,
+            message="Age is ${age}",
+            roster="members",
+            context=ctx,
+        )
+        assert msg_run.hits[0].message == "Entry 1: Age is blank"
+        assert msg_run.hits[0].values["age"] is None
+        # sum() over a repeat with a DK entry is UNKNOWN, not a partial sum.
+        assert _flags("sum(${age}) < 100", submission, context=ctx) == 0
+
+    def test_if_short_circuits_and_message_braces_ignore_quotes(self):
+        run = _run(
+            "if(${ok} = 'yes', true(), regex(${a}, '(a|aa)+$'))",
+            {"ok": "yes", "a": "a" * 60 + "b"},
+            message="Brace: {if(contains(${ok}, '}'), 'has', 'none')}",
+        )
+        assert run.error is None and run.hits[0].message == "Brace: none"

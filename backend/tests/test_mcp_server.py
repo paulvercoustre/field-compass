@@ -42,6 +42,7 @@ def client(monkeypatch):
     import mcp_server.tools as tools
 
     Base.metadata.create_all(bind=engine)
+    tools.reset_rate_limits()
     monkeypatch.setattr(oauth, "SessionLocal", TestingSessionLocal)
     monkeypatch.setattr(tools, "SessionLocal", TestingSessionLocal)
     from main import app
@@ -384,3 +385,182 @@ def test_test_check_examples_carry_no_submission_time(client):
     result = call(client, _token(), "test_check", survey_id=survey, formula=PROCESSOR)
     example = result["examples"][0]
     assert "submitted_at" not in example and example["submission_id"] == 1
+
+
+def test_blank_name_and_20_token_cap_are_refused(client):
+    assert (
+        client.post("/api/users/me/assistant-tokens", json={"name": "   ", "days": 90}).status_code
+        == 400
+    )
+    for _ in range(20):
+        _token()
+    over = client.post("/api/users/me/assistant-tokens", json={"name": "21st", "days": 90})
+    assert over.status_code == 400 and "20 active tokens" in over.json()["detail"]
+
+
+def test_changing_password_revokes_assistant_tokens(client):
+    from services.auth import get_password_hash
+
+    with TestingSessionLocal() as db:
+        user = _ensure_test_user(db)
+        user.password_hash = get_password_hash("OldPass123!")
+        db.commit()
+
+    raw = _token()
+    assert rpc(client, raw, "tools/list")["result"]["tools"]
+
+    res = client.put(
+        "/api/users/me/password",
+        json={"current_password": "OldPass123!", "new_password": "NewPassword456!"},
+    )
+    assert res.status_code == 200, res.text
+    rpc(client, raw, "tools/list", expect=401)
+
+
+def test_staff_admins_only_see_owned_and_explicitly_shared_surveys(client):
+    mine, shared, unshared = _survey("owner"), _survey("viewer"), _survey("none")
+    with TestingSessionLocal() as db:
+        user = _ensure_test_user(db)
+        user.is_admin = True
+        db.commit()
+
+    surveys = call(client, _token(), "list_surveys")["surveys"]
+    assert {(s["survey_id"], s["your_access"]) for s in surveys} == {
+        (mine, "owner"),
+        (shared, "viewer"),
+    }
+    err = call(client, _token(), "get_form", survey_id=unshared)
+    assert "error" in err and "access" in err["error"].lower()
+
+
+def test_viewers_cannot_test_checks_but_editors_can(client):
+    viewer_survey = _survey("viewer", submissions=[{**BASE, "activities": "trade"}])
+    refused = call(client, _token(), "test_check", survey_id=viewer_survey, formula=PROCESSOR)
+    assert "error" in refused and "editor access" in refused["error"]
+
+    editor_survey = _survey("editor", submissions=[{**BASE, "activities": "trade"}])
+    allowed = call(client, _token(), "test_check", survey_id=editor_survey, formula=PROCESSOR)
+    assert allowed["flagged"] == 1
+
+
+def test_test_check_redacts_template_formulas_on_unsafe_answers(client):
+    survey = _survey(submissions=[{**BASE, "activities": "trade"}])
+    res = call(
+        client,
+        _token(),
+        "test_check",
+        survey_id=survey,
+        formula=PROCESSOR,
+        message=(
+            "Phone {number(${backcheck_phone})} / "
+            "{if(contains(${value_addition}, 'Organic'), 'secret_yes', 'secret_no')}"
+        ),
+    )
+    msg = res["examples"][0]["message"]
+    assert "(redacted)" in msg
+    assert BASE["backcheck_phone"] not in msg
+    assert "secret_yes" not in msg and "Organic" not in msg
+
+
+def test_mcp_access_toggle_is_owner_only_and_hides_survey_when_off(client):
+    mine, shared = _survey("owner"), _survey("editor")
+    with TestingSessionLocal() as db:
+        user = _ensure_test_user(db)
+        user.is_admin = True
+        db.commit()
+
+    # Non-owner (even admin) cannot toggle mcp-access or overwrite it via update_survey
+    assert (
+        client.put(f"/api/surveys/{shared}/mcp-access", json={"enabled": False}).status_code == 403
+    )
+    upd = client.put(
+        f"/api/surveys/{shared}",
+        json={"config_data": {**CONFIG, "mcp_access_enabled": False}},
+    )
+    assert upd.status_code == 200
+    assert upd.json()["config_data"].get("mcp_access_enabled") is not False
+
+    # Owner disables MCP access on their own survey
+    off = client.put(f"/api/surveys/{mine}/mcp-access", json={"enabled": False})
+    assert off.status_code == 200 and off.json()["mcp_access_enabled"] is False
+
+    token = _token()
+    assert {s["survey_id"] for s in call(client, token, "list_surveys")["surveys"]} == {shared}
+    assert "turned off" in call(client, token, "get_form", survey_id=mine)["error"]
+    assert (
+        "turned off"
+        in call(client, token, "test_check", survey_id=mine, formula=PROCESSOR)["error"]
+    )
+
+    # Saving other settings on PUT /surveys/{id} preserves mcp_access_enabled=False
+    saved = client.put(f"/api/surveys/{mine}", json={"config_data": CONFIG})
+    assert saved.status_code == 200 and saved.json()["config_data"]["mcp_access_enabled"] is False
+
+    # Owner re-enables MCP access
+    on = client.put(f"/api/surveys/{mine}/mcp-access", json={"enabled": True})
+    assert on.status_code == 200 and on.json()["mcp_access_enabled"] is True
+    assert {s["survey_id"] for s in call(client, token, "list_surveys")["surveys"]} == {
+        mine,
+        shared,
+    }
+
+
+def test_summary_reports_truncated_flag_and_nested_repeat_answers(client):
+    nested_form = {
+        "survey": [
+            {"type": "begin_repeat", "name": "households", "label::English (en)": "Households"},
+            {"type": "begin_repeat", "name": "members", "label::English (en)": "Members"},
+            {"type": "integer", "name": "member_age", "label::English (en)": "Age"},
+            {"type": "end_repeat"},
+            {"type": "end_repeat"},
+        ],
+        "choices": [],
+    }
+    with TestingSessionLocal() as db:
+        _ensure_test_user(db)
+        survey = SurveyConfig(
+            survey_id=uuid4(),
+            survey_name="Nested repeats",
+            user_id=TEST_USER_ID,
+            kobo_asset_id="aNested",
+            config_data={"kobo_tool": nested_form},
+        )
+        db.add(survey)
+        db.flush()
+        db.add(
+            SubmissionCurrent(
+                _id=1,
+                survey_id=survey.survey_id,
+                _uuid=str(uuid4()),
+                _submission_time=datetime(2026, 12, 1),
+                end=datetime(2026, 12, 1),
+                submission_data={
+                    "households": [{"members": [{"member_age": "12"}, {"member_age": "34"}]}]
+                },
+                qa_status="PENDING_APPROVAL",
+            )
+        )
+        db.commit()
+        sid = str(survey.survey_id)
+
+    summary = call(client, _token(), "get_data_summary", survey_id=sid)
+    assert summary["truncated"] is False
+    assert summary["questions"]["member_age"]["answered"] == 2
+    assert summary["questions"]["member_age"]["numbers"]["min"] == 12
+    assert summary["questions"]["member_age"]["numbers"]["max"] == 34
+
+
+def test_mcp_and_discovery_cors_are_public_without_credentials(client):
+    preflight = client.options(
+        "/api/mcp",
+        headers={
+            "Origin": "https://claude.ai",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers.get("access-control-allow-origin") == "*"
+    assert preflight.headers.get("access-control-allow-credentials") is None
+
+    app_req = client.get("/api/surveys", headers={"Origin": "https://claude.ai"})
+    assert app_req.headers.get("access-control-allow-origin") != "*"

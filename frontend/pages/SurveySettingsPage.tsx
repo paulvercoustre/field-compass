@@ -35,6 +35,7 @@ import TranslationCard from '../components/translation/TranslationCard';
 import SurveyAccessTab from '../components/settings/SurveyAccessTab';
 import OutlierChecksSection from '../components/settings/OutlierChecksSection';
 import AiReviewSection from '../components/settings/AiReviewSection';
+import McpAccessSection from '../components/settings/McpAccessSection';
 import GeneralChecksSection from '../components/settings/GeneralChecksSection';
 import KoboFormSection from '../components/settings/KoboFormSection';
 import DeleteSurveySection from '../components/settings/DeleteSurveySection';
@@ -978,6 +979,25 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
             canEdit={canEditSurvey}
             controls={sections.controls('llm', isLlmDirty)}
             savedAt={savedAt.llm}
+            onError={setError}
+            onSuccess={setSuccess}
+          />
+
+          <McpAccessSection
+            surveyId={selectedSurvey.survey_id}
+            isOwner={selectedSurvey.is_owner === true}
+            enabled={config?.config_data?.mcp_access_enabled !== false}
+            disabled={isLoading || config === null}
+            onUpdated={(enabled) =>
+              setConfig((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      config_data: { ...(prev.config_data || {}), mcp_access_enabled: enabled },
+                    }
+                  : prev
+              )
+            }
             onError={setError}
             onSuccess={setSuccess}
           />

@@ -28,6 +28,8 @@ def client(monkeypatch):
     import mcp_server.tools as tools
 
     Base.metadata.create_all(bind=engine)
+    oauth.reset_consent_limits()
+    tools.reset_rate_limits()
     monkeypatch.setattr(oauth, "SessionLocal", TestingSessionLocal)
     monkeypatch.setattr(tools, "SessionLocal", TestingSessionLocal)
     from main import app
@@ -295,11 +297,276 @@ class TestRace:
 
 
 def test_used_and_expired_codes_are_deleted(client):
-    from database.models import OAuthCode
+    from database.models import OAuthClient, OAuthCode
     from services.retention_worker import delete_finished_tokens
 
     _connect(client)  # one code, used
     with TestingSessionLocal() as db:
         assert db.query(OAuthCode).count() == 1
+        # Recent or in-use client stays; 31-day-old unused client is removed
+        stale = OAuthClient(
+            client_id="abandoned-old-client",
+            client_info={"client_id": "abandoned-old-client", "redirect_uris": [CALLBACK]},
+            created_at=datetime.utcnow() - __import__("datetime").timedelta(days=31),
+        )
+        db.add(stale)
+        db.commit()
         delete_finished_tokens(db)
         assert db.query(OAuthCode).count() == 0
+        assert (
+            db.query(OAuthClient).filter(OAuthClient.client_id == "abandoned-old-client").first()
+            is None
+        )
+        assert db.query(OAuthClient).count() == 1
+
+
+def test_registration_rejects_empty_fragments_userinfo_and_oversized_bodies(client):
+    from mcp.server.auth.provider import RegistrationError
+    from mcp.shared.auth import OAuthClientInformationFull
+
+    import mcp_server.oauth as oauth
+
+    with pytest.raises(RegistrationError):
+        oauth.check_redirect_uris(
+            OAuthClientInformationFull.model_construct(client_id="c1", redirect_uris=[])
+        )
+
+    empty = client.post(
+        "/api/oauth/register",
+        json={
+            "redirect_uris": [],
+            "client_name": "Bad",
+            "token_endpoint_auth_method": "none",
+        },
+    )
+    assert empty.status_code == 400 and empty.json()["error"] in (
+        "invalid_redirect_uri",
+        "invalid_client_metadata",
+    )
+
+    for bad_uri in (
+        "https://claude.ai/cb#fragment",
+        "https://evil@claude.ai/cb",
+        "https://user:pass@claude.ai/cb",
+    ):
+        res = _register(client, bad_uri)
+        assert res.status_code == 400 and res.json()["error"] == "invalid_redirect_uri"
+
+    huge = client.post(
+        "/api/oauth/register",
+        content=b'{"redirect_uris":["https://claude.ai/cb"],"client_name":"'
+        + (b"a" * 33_000)
+        + b'"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert huge.status_code == 413
+
+
+def test_confidential_client_secret_encrypted_and_basic_auth_works(client):
+    from database.models import OAuthClient
+
+    reg = client.post(
+        "/api/oauth/register",
+        json={
+            "redirect_uris": [CALLBACK],
+            "client_name": "Confidential\u202eApp\n",
+            "token_endpoint_auth_method": "client_secret_basic",
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+        },
+    )
+    assert reg.status_code == 201, reg.text
+    creds = reg.json()
+    cid = creds["client_id"]
+    csecret = creds["client_secret"]
+
+    with TestingSessionLocal() as db:
+        row = db.query(OAuthClient).filter(OAuthClient.client_id == cid).one()
+        assert "client_secret" not in row.client_info
+        assert "client_secret_encrypted" in row.client_info
+
+    verifier, challenge = _pkce()
+    req_token = _consent_request(client, cid, challenge)
+    described = client.post("/api/oauth/assistant/describe", json={"request": req_token}).json()
+    assert described["client_name"] == "Confidential App"
+    assert "\u202e" not in described["client_name"]
+
+    redirect = client.post("/api/oauth/assistant/approve", json={"request": req_token}).json()[
+        "redirect"
+    ]
+    code = parse_qs(urlparse(redirect).query)["code"][0]
+    basic = base64.b64encode(f"{cid}:{csecret}".encode()).decode()
+
+    # Basic auth WITHOUT client_id in form body succeeds!
+    tokens = client.post(
+        "/api/oauth/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": CALLBACK,
+            "code_verifier": verifier,
+        },
+        headers={"Authorization": f"Basic {basic}"},
+    )
+    assert tokens.status_code == 200, tokens.text
+    assert _tools(client, tokens.json()["access_token"]).json()["result"]["tools"]
+
+    # RFC 7009 revoke via Basic auth (no client_id in form) revokes refresh + access
+    rev = client.post(
+        "/api/oauth/revoke",
+        data={"token": tokens.json()["refresh_token"]},
+        headers={"Authorization": f"Basic {basic}"},
+    )
+    assert rev.status_code == 200
+    _tools(client, tokens.json()["access_token"], expect=401)
+
+
+def test_public_client_revoke_and_cross_client_isolation(client):
+    cid_a, _, _, tokens_a = _connect(client)
+    cid_b, _, _, tokens_b = _connect(client)
+
+    # Client B cannot revoke Client A's token
+    cross = client.post(
+        "/api/oauth/revoke",
+        data={"token": tokens_a["refresh_token"], "client_id": cid_b},
+    )
+    assert cross.status_code == 200
+    assert _tools(client, tokens_a["access_token"]).json()["result"]["tools"]
+
+    # Public client A revokes its own refresh token without client_secret
+    own = client.post(
+        "/api/oauth/revoke",
+        data={"token": tokens_a["refresh_token"], "client_id": cid_a},
+    )
+    assert own.status_code == 200
+    _tools(client, tokens_a["access_token"], expect=401)
+    # Client B remains unaffected
+    assert _tools(client, tokens_b["access_token"]).json()["result"]["tools"]
+
+
+def test_refresh_replay_revokes_entire_client_grant(client):
+    client_id, _, _, first = _connect(client)
+    rotated = client.post(
+        "/api/oauth/token",
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": first["refresh_token"],
+            "client_id": client_id,
+        },
+    )
+    assert rotated.status_code == 200
+    second = rotated.json()
+    assert _tools(client, second["access_token"]).json()["result"]["tools"]
+
+    # Replaying first (already-rotated) refresh token fails AND revokes second's grant!
+    replay = client.post(
+        "/api/oauth/token",
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": first["refresh_token"],
+            "client_id": client_id,
+        },
+    )
+    assert replay.status_code == 400
+    _tools(client, second["access_token"], expect=401)
+
+
+def test_consent_request_works_once_and_rejects_wrong_resource(client):
+    client_id = _register(client).json()["client_id"]
+    _, challenge = _pkce()
+
+    wrong_res = client.get(
+        "/api/oauth/authorize",
+        params={
+            "response_type": "code",
+            "client_id": client_id,
+            "redirect_uri": CALLBACK,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "resource": "https://other.example/api/mcp",
+        },
+    )
+    assert wrong_res.status_code in (302, 307, 400)
+    if "location" in wrong_res.headers:
+        err = parse_qs(urlparse(wrong_res.headers["location"]).query)
+        assert err["error"] == ["invalid_target"]
+
+    req_token = _consent_request(client, client_id, challenge)
+    assert (
+        client.post("/api/oauth/assistant/describe", json={"request": req_token}).status_code == 200
+    )
+    assert (
+        client.post("/api/oauth/assistant/approve", json={"request": req_token}).status_code == 200
+    )
+    # Replaying approve, deny, or describe with the spent request fails
+    assert (
+        client.post("/api/oauth/assistant/approve", json={"request": req_token}).status_code == 400
+    )
+    assert client.post("/api/oauth/assistant/deny", json={"request": req_token}).status_code == 400
+    assert (
+        client.post("/api/oauth/assistant/describe", json={"request": req_token}).status_code == 400
+    )
+
+
+def test_last_used_at_is_tracked_on_oauth_refresh_and_preserved(client):
+    client_id, _, _, first = _connect(client)
+    assert _tools(client, first["access_token"]).json()["result"]["tools"]
+    listed = client.get("/api/users/me/assistant-tokens").json()
+    assert listed[0]["last_used_at"] is not None
+
+    rotated = client.post(
+        "/api/oauth/token",
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": first["refresh_token"],
+            "client_id": client_id,
+        },
+    )
+    assert rotated.status_code == 200
+    listed_after = client.get("/api/users/me/assistant-tokens").json()
+    assert listed_after[0]["last_used_at"] is not None
+
+
+def test_non_local_http_skips_oauth_with_warning_and_keeps_pat_working(monkeypatch, caplog):
+    import logging
+
+    import mcp_server.oauth as oauth
+    import mcp_server.tools as tools
+    from main import app
+    from services.auth import get_current_active_user
+    from services.database import get_db
+
+    Base.metadata.create_all(bind=engine)
+    oauth.reset_consent_limits()
+    tools.reset_rate_limits()
+    monkeypatch.setattr(oauth, "SessionLocal", TestingSessionLocal)
+    monkeypatch.setattr(tools, "SessionLocal", TestingSessionLocal)
+    monkeypatch.setenv("API_URL", "http://demo.example.org")
+    monkeypatch.setenv("APP_URL", "http://demo.example.org")
+    caplog.set_level(logging.WARNING)
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_active_user] = override_current_user
+    try:
+        with TestClient(app, follow_redirects=False) as http_client:
+            assert "Skipping MCP OAuth" in caplog.text
+            assert http_client.post("/api/oauth/register", json={}).status_code == 404
+            pat = http_client.post("/api/users/me/assistant-tokens", json={"name": "Demo"}).json()[
+                "token"
+            ]
+            assert _tools(http_client, pat).json()["result"]["tools"]
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_safe_next_and_decode_access_token_hardening():
+    from datetime import timedelta
+
+    from services.auth import decode_access_token
+    from services.sign_in import safe_next, seal
+
+    assert safe_next("/dashboard") == "/dashboard"
+    assert safe_next("/\t//evil.com") == "/"
+    assert safe_next("/\\evil.com") == "/"
+    sealed = seal({"sub": str(TEST_USER_ID)}, timedelta(minutes=5), "mcp_authorize")
+    assert decode_access_token(sealed) is None

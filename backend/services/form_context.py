@@ -16,18 +16,18 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from database.models import SurveyConfig
+from database.models import SubmissionCurrent, SurveyConfig
 from etl.dk_utils import dk_numeric_codes, dk_string_tokens, is_dk_value
 from forms.answers import find_answer
 from forms.schema import FormSchema, Question
 from linter.form_source import schema_from_payload
 from linter.models import survey_label_language
-from linter.questions import iter_answerable
+from linter.questions import enclosing_relevants, iter_answerable
 from rules.validate import NUMERIC_TYPES, SELECT_TYPES, repeat_of
-from services.survey_rows import survey_rows
 
 DATE_TYPES = frozenset({"date", "datetime", "time", "start", "end", "today"})
 _TOP_CHOICES = 50
+MAX_SUMMARY_ROWS = 20_000
 
 
 def stored_form(survey: SurveyConfig) -> FormSchema:
@@ -73,6 +73,9 @@ def describe_form(
             value = getattr(question, key)
             if value:
                 row[key] = value
+        enclosing = enclosing_relevants(schema, question)
+        if enclosing:
+            row["group_relevant"] = enclosing
         if question.required:
             row["required"] = True
         choices = schema.choices_for(question)
@@ -122,19 +125,29 @@ def _quantiles(values: list[float]) -> dict[str, float]:
     }
 
 
+def _find_roster_entries(data: dict[str, Any], roster_name: str) -> list[dict[str, Any]]:
+    entries, _ = find_answer(data, roster_name)
+    if isinstance(entries, list):
+        return [item for item in entries if isinstance(item, dict)]
+    nested: list[dict[str, Any]] = []
+    for list_key, value in data.items():
+        if list_key.startswith("_") or not isinstance(value, list):
+            continue
+        for item in value:
+            if isinstance(item, dict):
+                nested.extend(_find_roster_entries(item, roster_name))
+    return nested
+
+
 def _values_in(data: dict[str, Any], question: Question) -> list[Any]:
     """A question's answers in one submission: one, or one per repeat entry."""
     roster = repeat_of(question)
     if roster:
-        entries, _ = find_answer(data, roster)
-        if not isinstance(entries, list):
-            return []
         values = []
-        for entry in entries:
-            if isinstance(entry, dict):
-                value, key = find_answer(entry, question.name)
-                if key is not None:
-                    values.append(value)
+        for entry in _find_roster_entries(data, roster):
+            value, key = find_answer(entry, question.name)
+            if key is not None:
+                values.append(value)
         return values
     value, key = find_answer(data, question.name)
     return [] if key is None else [value]
@@ -155,7 +168,15 @@ def summarize_answers(
     dk_codes = dk_numeric_codes(special)
     dk_tokens = dk_string_tokens(special)
 
-    rows = [row.submission_data or {} for row in survey_rows(db, survey.survey_id).all()]
+    raw_rows = (
+        db.query(SubmissionCurrent.submission_data)
+        .filter(SubmissionCurrent.survey_id == survey.survey_id)
+        .order_by(SubmissionCurrent._submission_time.desc())
+        .limit(MAX_SUMMARY_ROWS + 1)
+        .all()
+    )
+    truncated = len(raw_rows) > MAX_SUMMARY_ROWS
+    rows = [row[0] or {} for row in raw_rows[:MAX_SUMMARY_ROWS]]
     summary: dict[str, Any] = {}
     for question in selected:
         answered = dk = 0
@@ -201,4 +222,4 @@ def summarize_answers(
         if lengths:
             entry["average_length"] = round(sum(lengths) / len(lengths), 1)
         summary[question.name] = entry
-    return {"submissions": len(rows), "questions": summary}
+    return {"submissions": len(rows), "truncated": truncated, "questions": summary}

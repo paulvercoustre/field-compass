@@ -292,3 +292,86 @@ def test_preview_can_redact_free_text(test_db, test_survey_config):
         "revenue_2026": "4000000",
     }
     assert example["message"] == "Says: (text, 27 characters) (4,000,000 AFN)"
+
+
+def test_preview_redacts_calculated_interpolations_on_unsafe_answers_and_entries_suffix(
+    test_db, test_survey_config
+):
+    from rules.preview import preview_check
+
+    test_survey_config.config_data = {**test_survey_config.config_data, **CONFIG}
+    test_db.add(
+        SubmissionCurrent(
+            _id=1,
+            survey_id=test_survey_config.survey_id,
+            _uuid="u1",
+            _submission_time=datetime(2026, 12, 1),
+            end=datetime(2026, 12, 1),
+            submission_data={
+                **BASE,
+                "backcheck_phone": "0799123456",
+                "value_addition": "We saw 3 entries",
+                "buyers": [{"buyers/buyer_kind": "trader", "buyers/buyer_share_pct": "100"}],
+            },
+            qa_status="PENDING_APPROVAL",
+        )
+    )
+    test_db.commit()
+    rule = {
+        "check_expression": "${revenue_2026} > 0 and count(${buyers}) > 0",
+        "issue": (
+            "Phone {number(${backcheck_phone})}; "
+            "leak {if(contains(${value_addition}, 'saw'), 'SAW', 'NO')}; "
+            "note ${value_addition}; "
+            "rev {${revenue_2026} div 1000}k"
+        ),
+    }
+    redacted = preview_check(test_db, test_survey_config, rule, redact_text=True)
+    ex = redacted["examples"][0]
+    assert "799" not in ex["message"] and "SAW" not in ex["message"]
+    assert "We saw 3 entries" not in ex["message"]
+    assert ex["message"] == (
+        "Phone (redacted); leak (redacted); note (text, 16 characters); rev 4,000k"
+    )
+    assert ex["values"]["value_addition"] == "(text, 16 characters)"
+    assert ex["values"]["buyers"] == "1 entries"
+
+
+def test_malformed_types_deep_formulas_and_syntax_downgrades_return_422(client):
+    survey_id = _survey()
+    deep = client.post(
+        f"/api/surveys/{survey_id}/rules/validate",
+        json={"formula": "1+" * 1000 + "1"},
+    )
+    assert deep.status_code == 200 and deep.json()["ok"] is False
+
+    bad_issue = client.post(
+        f"/api/surveys/{survey_id}/rules",
+        json={
+            "rule_name": "Bad types",
+            "rule_data": {"syntax": "xlsform", "check_expression": FORMULA, "issue": 123},
+        },
+    )
+    assert bad_issue.status_code == 422
+
+    bad_roster = client.post(
+        f"/api/surveys/{survey_id}/rules",
+        json={
+            "rule_name": "Bad roster",
+            "rule_data": {
+                "syntax": "xlsform",
+                "check_expression": FORMULA,
+                "roster_name": ["buyers"],
+            },
+        },
+    )
+    assert bad_roster.status_code == 422
+
+    created = _create(client, survey_id).json()
+    downgrade = client.put(
+        f"/api/surveys/{survey_id}/rules/{created['rule_id']}",
+        json={"rule_data": {"check_expression": "sampling_category == 'processor'"}},
+    )
+    assert downgrade.status_code == 422
+    saved = client.get(f"/api/surveys/{survey_id}/rules/{created['rule_id']}").json()
+    assert saved["rule_data"]["syntax"] == "xlsform"

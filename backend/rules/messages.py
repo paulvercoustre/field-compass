@@ -12,19 +12,23 @@ Numbers get thousands separators; an answer nobody gave reads "blank" or
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from rules.formula import (
     UNKNOWN,
+    Answer,
     Context,
     Formula,
     FormulaError,
+    Repeat,
     compile_formula,
     evaluate_value,
     format_value,
 )
+
+MAX_MESSAGE_LENGTH = 1000
 
 
 @dataclass(frozen=True)
@@ -36,7 +40,11 @@ class Template:
 
 
 def compile_template(source: str | None) -> Template:
+    if source is not None and not isinstance(source, str):
+        raise FormulaError("The message must be text.")
     text = source or ""
+    if len(text) > MAX_MESSAGE_LENGTH:
+        raise FormulaError(f"The message is too long (over {MAX_MESSAGE_LENGTH} characters).")
     parts: list[str | tuple[str, Any]] = []
     names: list[str] = []
     literal: list[str] = []
@@ -83,22 +91,59 @@ def compile_template(source: str | None) -> Template:
 
 def _matching_brace(text: str, start: int) -> int:
     depth = 0
+    quote: str | None = None
     index = start
     while index < len(text):
+        char = text[index]
+        if quote:
+            if char == quote:
+                quote = None
+            index += 1
+            continue
+        if char in "'\"":
+            quote = char
+            index += 1
+            continue
         if text.startswith("${", index):
             end = text.find("}", index)
             if end == -1:
                 break
             index = end + 1
             continue
-        if text[index] == "{":
+        if char == "{":
             depth += 1
-        elif text[index] == "}":
+        elif char == "}":
             depth -= 1
             if depth == 0:
                 return index
         index += 1
     raise FormulaError("A `{` in the message is never closed.")
+
+
+def _calc_uses_unsafe_answer(
+    formula: Formula,
+    values: Mapping[str, Any],
+    is_safe: Callable[[str, Any], bool],
+) -> bool:
+    for name in formula.names:
+        bound = values.get(name, UNKNOWN)
+        if isinstance(bound, Answer):
+            if not is_safe(name, bound.raw):
+                return True
+        elif isinstance(bound, Repeat):
+            if not bound.items and not is_safe(name, None):
+                return True
+            for item in bound.items:
+                if isinstance(item, dict):
+                    if not is_safe(name, f"{len(bound.items)} entries"):
+                        return True
+                    break
+                raw = item.raw if isinstance(item, Answer) else item
+                if not is_safe(name, raw):
+                    return True
+        elif not is_safe(name, bound):
+            return True
+    return False
 
 
 def render(
@@ -116,6 +161,11 @@ def render(
             out.append(format_value(values.get(payload, UNKNOWN), context))
             continue
         formula: Formula = payload
+        if context.is_safe is not None and _calc_uses_unsafe_answer(
+            formula, values, context.is_safe
+        ):
+            out.append("(redacted)")
+            continue
         names = {alias: values.get(name, UNKNOWN) for alias, name in formula.aliases.items()}
         try:
             result = evaluate_value(formula, names, context)

@@ -46,6 +46,7 @@ ruff==0.16.10
 pyright==1.1.414
 
 # Rate limiting
+limits==5.8.0
 slowapi==0.1.9
 
 # Error tracking (services/monitoring.py)

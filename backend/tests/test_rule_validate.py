@@ -125,3 +125,29 @@ def test_no_question_and_no_message_warn():
 def test_references_cover_formula_and_message():
     report = _report("${revenue_2026} > 0", message="${revenue_2025} then ${revenue_2026}")
     assert report.references == ["revenue_2026", "revenue_2025"]
+
+
+def test_or_other_from_file_date_sub_and_regex_validation():
+    schema = load_form_schema(
+        {
+            "survey": [
+                {"type": "select_one crops or_other", "name": "crop"},
+                {"type": "select_multiple_from_file districts.csv", "name": "districts"},
+                {"type": "date", "name": "visit_date"},
+                {"type": "text", "name": "phone"},
+            ],
+            "choices": [{"list_name": "crops", "name": "rose", "label": "Rose"}],
+        }
+    )
+    assert _errors("${crop} = 'other'", schema=schema) == []
+    assert _warnings("selected(${districts}, 'd1')", schema=schema) == []
+    assert _warnings("today() - ${visit_date} > 7", schema=schema) == []
+    assert _errors("regex(${phone}, '(')", schema=schema)
+
+
+def test_invalid_aggregates_and_deep_formulas_report_errors_without_crashing():
+    assert _errors("sum(${buyers}) > 1")
+    assert _errors("sum(${buyer_share_pct} * 2) > 100")
+    assert _errors("1+" * 1000 + "1")
+    report = validate_check("${revenue_2026} > 0", "ok", ["buyers"], SCHEMA)  # type: ignore[arg-type]
+    assert not report.ok and report.errors[0].where == "roster_name"

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { safeNext } from '../services/signInApi';
 import ConnectAssistantPage, { connectRequestFrom } from './ConnectAssistantPage';
 
 const auth = vi.hoisted(() => ({ user: { email: 'me@example.org' } as { email: string } | null }));
@@ -14,6 +15,13 @@ describe('connectRequestFrom', () => {
     expect(connectRequestFrom({ pathname: '/connect-assistant', search: '?request=abc' })).toBe('abc');
     expect(connectRequestFrom({ pathname: '/connect-assistant/', search: '' })).toBe('');
     expect(connectRequestFrom({ pathname: '/settings', search: '?request=abc' })).toBeNull();
+  });
+
+  it('rejects control characters and unsafe paths in safeNext', () => {
+    expect(safeNext('/connect-assistant?request=abc')).toBe('/connect-assistant?request=abc');
+    expect(safeNext('/\t//evil.com')).toBe('/');
+    expect(safeNext('/\\evil.com')).toBe('/');
+    expect(safeNext('//evil.com')).toBe('/');
   });
 });
 

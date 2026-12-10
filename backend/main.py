@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from mcp_server import server as mcp_server
 from routers import (
@@ -118,14 +119,56 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     )
 
 
-# Configure CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+_PUBLIC_OAUTH_CORS_PATHS = frozenset(
+    {
+        "/api/oauth/register",
+        "/api/oauth/token",
+        "/api/oauth/revoke",
+        "/api/oauth/authorize",
+    }
 )
+
+
+def _is_mcp_public_cors_path(path: str) -> bool:
+    return (
+        path == "/api/mcp"
+        or path.startswith("/api/mcp/")
+        or path.startswith("/.well-known/oauth-")
+        or path in _PUBLIC_OAUTH_CORS_PATHS
+    )
+
+
+class PathScopedCORSMiddleware:
+    """Public credential-free CORS for MCP and discovery paths; strict origins elsewhere."""
+
+    def __init__(self, app: ASGIApp, *, allowed_origins: list[str]) -> None:
+        self.mcp_cors = CORSMiddleware(
+            app,
+            allow_origins=["*"],
+            allow_credentials=False,
+            allow_methods=["*"],
+            allow_headers=["*"],
+            expose_headers=["WWW-Authenticate", "Mcp-Session-Id"],
+        )
+        self.app_cors = CORSMiddleware(
+            app,
+            allow_origins=allowed_origins,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app_cors(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        target = self.mcp_cors if _is_mcp_public_cors_path(path) else self.app_cors
+        await target(scope, receive, send)
+
+
+# Configure CORS
+app.add_middleware(PathScopedCORSMiddleware, allowed_origins=ALLOWED_ORIGINS)
 
 # Include routers
 app.include_router(users.router, prefix="/api", tags=["users"])

@@ -62,6 +62,11 @@ def _own_permission(db: Session, user: User, survey: SurveyConfig) -> Permission
     return None
 
 
+def get_own_permission(db: Session, user: User, survey: SurveyConfig) -> PermissionLevel | None:
+    """Return the user's explicit permission on a survey (owner or shared), ignoring admin rights."""
+    return _own_permission(db, user, survey)
+
+
 def get_accessible_surveys(db: Session, user: User) -> list[SurveyConfig]:
     """
     Get all surveys a user can access (owned + shared).
