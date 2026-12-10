@@ -20,7 +20,6 @@ from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import HTTPException
 from limits import parse
 from limits.storage import storage_from_string
 from limits.strategies import MovingWindowRateLimiter
@@ -28,12 +27,14 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
-from pydantic import BaseModel, Field
-from sqlalchemy import func
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from database.models import SubmissionCurrent, SurveyConfig, User, ValidationRule
+from database.models import SubmissionCurrent, SurveyAccess, SurveyConfig, User, ValidationRule
 from etl.dk_utils import dk_numeric_codes, dk_string_tokens
+from routers.surveys import mcp_access_enabled
 from rules.formula import FormulaError
 from rules.guide import syntax_guide
 from rules.preview import preview_check
@@ -41,7 +42,7 @@ from rules.service import RuleInvalid, RuleNameTaken, check_formula, create_rule
 from services import app_events
 from services.database import SessionLocal
 from services.form_context import describe_form, repeats_of, stored_form, summarize_answers
-from services.permissions import get_accessible_surveys, get_user_permission, require_survey_access
+from services.permissions import get_own_permission
 from settings import get_settings
 
 INSTRUCTIONS = """Field Compass runs data quality checks on KoboToolbox surveys. With these tools you help the user write consistency checks for a survey: formulas, in the XLSForm expression language, that are TRUE when an answer looks wrong.
@@ -59,9 +60,18 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 DELETES = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False)
 
-_limiter = MovingWindowRateLimiter(storage_from_string(get_settings().ratelimit_storage_uri))
+_limiter_storage = storage_from_string(get_settings().ratelimit_storage_uri)
+_limiter = MovingWindowRateLimiter(_limiter_storage)
 _CALLS = parse("120/minute")
 _TESTS = parse("30/minute")
+_LEVEL_RANK = {"viewer": 0, "editor": 1, "owner": 2}
+
+
+def reset_rate_limits() -> None:
+    """Clear in-memory rate-limit counters (used by test fixtures)."""
+    reset = getattr(_limiter_storage, "reset", None)
+    if callable(reset):
+        reset()
 
 
 # --------------------------------------------------------------------------
@@ -79,8 +89,7 @@ def _caller(db: Session, limit: Any = _CALLS) -> User:
     token = get_access_token()
     if token is None or not token.subject:
         raise ToolError("Not signed in: connect with a Field Compass token.")
-    key = (token.claims or {}).get("token_id") or token.subject
-    if not _limiter.hit(limit, "mcp", key):
+    if not _limiter.hit(limit, "mcp_user", token.subject):
         raise ToolError("Too many requests: wait a minute and try again.")
     user = db.query(User).filter(User.user_id == UUID(token.subject)).first()
     if user is None or not user.is_active:
@@ -93,16 +102,21 @@ def _survey(db: Session, user: User, survey_id: str, level: str = "viewer") -> S
         survey_uuid = UUID(str(survey_id))
     except ValueError:
         raise ToolError(f"'{survey_id}' isn't a survey id: use one from list_surveys.") from None
-    try:
-        return require_survey_access(db, user, survey_uuid, min_level=level)  # type: ignore[arg-type]
-    except HTTPException as exc:
-        if exc.status_code == 404:
-            raise ToolError("No such survey: use one from list_surveys.") from None
+    survey = db.query(SurveyConfig).filter(SurveyConfig.survey_id == survey_uuid).first()
+    if survey is None:
+        raise ToolError("No such survey: use one from list_surveys.")
+    own_level = get_own_permission(db, user, survey)
+    if own_level is None:
+        raise ToolError("You don't have access to this survey.")
+    if not mcp_access_enabled(survey):
+        raise ToolError("AI assistant access is turned off for this survey.")
+    if _LEVEL_RANK.get(own_level, -1) < _LEVEL_RANK[level]:
         raise ToolError(
             "You can read this survey but not change its checks: that needs editor access."
             if level == "editor"
             else "You don't have access to this survey."
-        ) from None
+        )
+    return survey
 
 
 def _rule(db: Session, survey: SurveyConfig, check_id: str) -> ValidationRule:
@@ -129,45 +143,83 @@ SurveyId = Annotated[str, Field(description="The survey's id, from list_surveys"
 
 class CheckInput(BaseModel):
     name: str = Field(
-        description="Short name for the problem, e.g. 'Processor that doesn't distil'"
+        min_length=1,
+        max_length=255,
+        description="Short name for the problem, e.g. 'Processor that doesn't distil'",
     )
-    formula: str = Field(description="XLSForm formula that is TRUE when there is a problem")
+    formula: str = Field(
+        min_length=1,
+        max_length=4000,
+        description="XLSForm formula that is TRUE when there is a problem",
+    )
     message: str = Field(
         default="",
+        max_length=1000,
         description="What the reviewer reads: the problem and what to verify. ${q} shows an answer, {formula} a computed value",
     )
     roster_name: str | None = Field(
-        default=None, description="A repeat's name, to check each of its entries; omit otherwise"
+        default=None,
+        max_length=255,
+        description="A repeat's name, to check each of its entries; omit otherwise",
     )
+
+    @field_validator("name")
+    @classmethod
+    def _name_non_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Give the check a name.")
+        return stripped
 
 
 def list_surveys() -> dict[str, Any]:
     """The surveys you can open, with your access, how many submissions each has and when the last came in."""
     with _session() as db:
         user = _caller(db)
-        surveys = get_accessible_surveys(db, user)
+        shared_levels: dict[UUID, str] = dict(
+            db.query(SurveyAccess.survey_id, SurveyAccess.permission_level)
+            .filter(SurveyAccess.user_id == user.user_id)
+            .all()  # type: ignore[arg-type]
+        )
+        ownership = SurveyConfig.user_id == user.user_id
+        access_filter = (
+            or_(ownership, SurveyConfig.survey_id.in_(shared_levels))
+            if shared_levels
+            else ownership
+        )
+        surveys = [
+            s
+            for s in db.query(SurveyConfig)
+            .filter(access_filter)
+            .order_by(SurveyConfig.survey_name)
+            .all()
+            if mcp_access_enabled(s)
+        ]
         ids = [s.survey_id for s in surveys]
         counts: dict[UUID, int] = {}
         latest: dict[UUID, datetime] = {}
-        for survey_id, count, last in (
-            db.query(
-                SubmissionCurrent.survey_id,
-                func.count(),
-                func.max(SubmissionCurrent._submission_time),
-            )
-            .filter(SubmissionCurrent.survey_id.in_(ids))
-            .group_by(SubmissionCurrent.survey_id)
-            .all()
-        ):
-            counts[survey_id] = count
-            if last is not None:
-                latest[survey_id] = last
+        if ids:
+            for survey_id, count, last in (
+                db.query(
+                    SubmissionCurrent.survey_id,
+                    func.count(),
+                    func.max(SubmissionCurrent._submission_time),
+                )
+                .filter(SubmissionCurrent.survey_id.in_(ids))
+                .group_by(SubmissionCurrent.survey_id)
+                .all()
+            ):
+                counts[survey_id] = count
+                if last is not None:
+                    latest[survey_id] = last
         return {
             "surveys": [
                 {
                     "survey_id": str(s.survey_id),
                     "name": s.survey_name,
-                    "your_access": get_user_permission(db, user, s.survey_id),
+                    "your_access": "owner"
+                    if s.user_id == user.user_id
+                    else shared_levels[s.survey_id],
                     "submissions": counts.get(s.survey_id, 0),
                     "last_submission": latest[s.survey_id].isoformat()
                     if s.survey_id in latest
@@ -218,7 +270,7 @@ def get_data_summary(
 ) -> dict[str, Any]:
     """Per question: how many answered, skipped or said don't know; number ranges and quantiles; how often each option was picked. Aggregates only, never a submission."""
     with _session() as db:
-        user = _caller(db)
+        user = _caller(db, _TESTS)
         survey = _survey(db, user, survey_id)
         return summarize_answers(db, survey, questions)
 
@@ -267,25 +319,34 @@ def list_checks(survey_id: SurveyId) -> dict[str, Any]:
 
 def get_check_syntax() -> str:
     """How to write a check's formula and message: operators, functions, missing answers, repeats, and what makes a good check. Read it before writing checks."""
+    with _session() as db:
+        _caller(db)
     return syntax_guide()
 
 
 def test_check(
     survey_id: SurveyId,
     formula: Annotated[
-        str, Field(description="XLSForm formula that is TRUE when there is a problem")
+        str,
+        Field(
+            min_length=1,
+            max_length=4000,
+            description="XLSForm formula that is TRUE when there is a problem",
+        ),
     ],
     message: Annotated[
-        str, Field(description="The reviewer's message, with ${q} and {formula}")
+        str,
+        Field(max_length=1000, description="The reviewer's message, with ${q} and {formula}"),
     ] = "",
     roster_name: Annotated[
-        str | None, Field(description="A repeat's name, to check each entry")
+        str | None,
+        Field(max_length=255, description="A repeat's name, to check each entry"),
     ] = None,
 ) -> dict[str, Any]:
     """Check a formula against the form and run it on the stored submissions, without saving: what is wrong with it, how many submissions it flags, and a few examples with the values it read (text answers shown as their length)."""
     with _session() as db:
         user = _caller(db, _TESTS)
-        survey = _survey(db, user, survey_id)
+        survey = _survey(db, user, survey_id, "editor")
         report = check_formula(survey, formula, message, roster_name)
         if not report.ok:
             return {"ok": False, **report.as_dict()}
@@ -318,24 +379,25 @@ def create_checks(
         saved, refused = [], []
         for check in checks:
             try:
-                rule, report = create_rule(
-                    db,
-                    survey,
-                    user,
-                    rule_name=check.name.strip()[:255],
-                    rule_data={
-                        "syntax": "xlsform",
-                        "check_expression": check.formula,
-                        "issue": check.message,
-                        "roster_name": check.roster_name,
-                    },
-                    source="assistant",
-                )
-                db.flush()
+                with db.begin_nested():
+                    rule, report = create_rule(
+                        db,
+                        survey,
+                        user,
+                        rule_name=check.name.strip()[:255],
+                        rule_data={
+                            "syntax": "xlsform",
+                            "check_expression": check.formula,
+                            "issue": check.message,
+                            "roster_name": check.roster_name,
+                        },
+                        source="assistant",
+                    )
+                    db.flush()
             except RuleInvalid as exc:
                 refused.append({"name": check.name, **exc.report.as_dict()})
                 continue
-            except RuleNameTaken:
+            except (RuleNameTaken, IntegrityError):
                 refused.append(
                     {
                         "name": check.name,
@@ -372,11 +434,12 @@ def update_check(
     check_id: Annotated[
         str, Field(description="The check's id, from list_checks or create_checks")
     ],
-    name: str | None = None,
-    formula: str | None = None,
-    message: str | None = None,
+    name: Annotated[str | None, Field(min_length=1, max_length=255)] = None,
+    formula: Annotated[str | None, Field(min_length=1, max_length=4000)] = None,
+    message: Annotated[str | None, Field(max_length=1000)] = None,
     roster_name: Annotated[
-        str | None, Field(description="A repeat's name; '' to check once per submission")
+        str | None,
+        Field(max_length=255, description="A repeat's name; '' to check once per submission"),
     ] = None,
 ) -> dict[str, Any]:
     """Change a check's name, formula, message or repeat. A new formula is checked against the form first. The check keeps its id, so its flags stay matched."""
@@ -384,6 +447,11 @@ def update_check(
         user = _caller(db)
         survey = _survey(db, user, survey_id, "editor")
         rule = _rule(db, survey, check_id)
+        clean_name: str | None = None
+        if name is not None:
+            clean_name = name.strip()
+            if not clean_name:
+                raise ToolError("Give the check a name.")
         data = dict(rule.rule_data or {})
         changed = data.get("syntax") == "xlsform" or formula is not None
         if formula is not None:
@@ -400,12 +468,13 @@ def update_check(
                 survey,
                 user,
                 rule,
-                rule_name=name.strip()[:255] if name else None,
+                rule_name=clean_name,
                 rule_data=data if changed else None,
             )
+            db.flush()
         except RuleInvalid as exc:
             return {"ok": False, **exc.report.as_dict()}
-        except RuleNameTaken:
+        except (RuleNameTaken, IntegrityError):
             raise ToolError("A check with this name exists already.") from None
         db.commit()
         return {

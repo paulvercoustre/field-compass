@@ -64,8 +64,17 @@ def list_tokens(db: DbSession, current_user: CurrentUser):
 @limiter.limit("20/hour")
 def create_token(request: Request, payload: TokenCreate, db: DbSession, current_user: CurrentUser):
     """A personal access token for an AI assistant. Its text is in this response only."""
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Give the token a name.")
+    active_pats = [t for t in api_tokens.listed(db, current_user) if t.kind == api_tokens.PAT]
+    if len(active_pats) >= 20:
+        raise HTTPException(
+            status_code=400,
+            detail="You already have 20 active tokens; revoke an old one before creating another.",
+        )
     token, raw = api_tokens.issue(
-        db, current_user, name=payload.name, lifetime=timedelta(days=payload.days)
+        db, current_user, name=name, lifetime=timedelta(days=payload.days)
     )
     db.commit()
     db.refresh(token)
