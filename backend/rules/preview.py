@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from database.models import SubmissionCurrent, SurveyConfig
 from forms.schema import FormSchema
 from rules.check import compile_check, run_check
-from rules.formula import SYNTAX, Answer, format_value
+from rules.formula import SYNTAX, Answer
 from rules.service import stored_schema
 from rules.validate import NUMERIC_TYPES, SELECT_TYPES, repeat_names
 from services.survey_rows import survey_rows
@@ -65,10 +65,10 @@ def _redact_value(schema: FormSchema, repeats: set[str], name: str, raw: Any) ->
     return raw if _is_safe(schema, repeats, name, raw) else _redacted(raw)
 
 
-def _display(schema: FormSchema, repeats: set[str]) -> Callable[[Answer], str]:
-    def show(answer: Answer) -> str:
+def _display(schema: FormSchema, repeats: set[str]) -> Callable[[Answer], str | None]:
+    def show(answer: Answer) -> str | None:
         if _is_safe(schema, repeats, answer.name, answer.raw):
-            return format_value(answer)
+            return None
         return _redacted(answer.raw)
 
     return show

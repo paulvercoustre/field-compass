@@ -60,6 +60,8 @@ _MAX_REGEX = 200
 _MAX_REGEX_INPUT = 2000
 # A pattern that backtracks without end ((a|aa)+$) is stopped, not waited for.
 _REGEX_TIMEOUT_SECONDS = 0.05
+# How much of a question's answers a message shows, as labels.
+_MAX_LABELS = 200
 _ISO_DATE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})")
 
 
@@ -129,8 +131,11 @@ class Context:
     # Question name -> the repeat it lives directly inside, from the form.
     question_repeats: Mapping[str, str] = field(default_factory=dict)
     today: date = field(default_factory=date.today)
-    # Formats an answer for a message; the preview redacts free text with it.
-    display: Callable[[Answer], str] | None = None
+    # Each choice question's options, code -> label, for the messages.
+    choice_labels: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    # Shows an answer in a message its own way; None leaves it as it is. The
+    # preview redacts free text with it.
+    display: Callable[[Answer], str | None] | None = None
     # Whether a question's answer is safe to expose verbatim in redacted previews.
     is_safe: Callable[[str, Any], bool] | None = None
 
@@ -1001,6 +1006,19 @@ def format_number(number: float) -> str:
     return f"{rounded:,.2f}".rstrip("0").rstrip(".")
 
 
+def _choice_label(answer: Answer, labels: Mapping[str, str] | None) -> str | None:
+    """The labels of the options picked; None when none of them is in the form."""
+    if not labels:
+        return None
+    if answer.text in labels:
+        return labels[answer.text]
+    codes = answer.text.split()
+    if not any(code in labels for code in codes):
+        return None
+    text = ", ".join(labels.get(code, code) for code in codes)
+    return text if len(text) <= _MAX_LABELS else text[: _MAX_LABELS - 1] + "…"
+
+
 def format_value(value: Any, context: Context | None = None) -> str:
     """An answer or computed value as a reviewer reads it in a message."""
     if value is UNKNOWN:
@@ -1010,8 +1028,11 @@ def format_value(value: Any, context: Context | None = None) -> str:
             return "don't know"
         if value.missing:
             return "blank"
-        if context is not None and context.display is not None:
-            return context.display(value)
+        if context is not None:
+            shown = context.display(value) if context.display is not None else None
+            shown = shown or _choice_label(value, context.choice_labels.get(value.name))
+            if shown is not None:
+                return shown
         number = _parse_number(value.text)
         if number is not UNKNOWN and not _ISO_DATE.match(value.text):
             return format_number(number)

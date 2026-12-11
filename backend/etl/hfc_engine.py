@@ -32,11 +32,12 @@ from etl.relevance import is_shown
 from forms.answers import find_answer
 from forms.schema import Question, load_form_schema
 from linter.form_source import SurveyForm, load_survey_form, schema_from_payload
+from linter.models import choice_label_language
 from linter.questions import iter_answerable
 from rules.check import CheckRun, CompiledCheck, compile_check, run_check
 from rules.formula import Context as FormulaContext
 from rules.formula import FormulaError, is_formula_rule
-from rules.validate import repeat_of
+from rules.validate import choice_labels, repeat_of
 from schemas import QualityIssue
 from services.survey_config import (
     DEFAULT_LLM_CHECK_TYPES,
@@ -237,6 +238,7 @@ class HFCEngine:
         self.skipped_rules: set[str] = set()
         self._repeat_names: frozenset[str] | None = None
         self._question_repeat_map: dict[str, str] | None = None
+        self._choice_labels: dict[str, dict[str, str]] = {}
         self._relevance_cache: dict[tuple[str, tuple[Any, ...]], bool | None] = {}
         self._today: date = date.today()
 
@@ -1476,23 +1478,28 @@ class HFCEngine:
 
     def formula_context(self, submission_data: dict[str, Any]) -> FormulaContext:
         """What a formula needs besides the answers, for one submission."""
-        repeat_questions, question_repeats = self._repeat_questions()
+        repeat_questions, question_repeats = self._read_form()
         return FormulaContext(
             dk_codes=list(self.dk_codes or []),
             dk_tokens=set(self.dk_tokens),
             shown=lambda name: self._question_shown(name, submission_data),
             repeat_questions=repeat_questions,
             question_repeats=question_repeats,
+            choice_labels=self._choice_labels,
             today=self._today,
         )
 
-    def _repeat_questions(self) -> tuple[frozenset[str], dict[str, str]]:
+    def _read_form(self) -> tuple[frozenset[str], dict[str, str]]:
+        """The form's repeat questions, and each one's repeat. Reads the options' labels too."""
         if self._repeat_names is None or self._question_repeat_map is None:
             schema = schema_from_payload((self.config_data or {}).get("kobo_tool"))
             mapping = {
                 q.name: roster for q in schema.questions if q.name and (roster := repeat_of(q))
             }
             self._question_repeat_map = mapping
+            self._choice_labels = choice_labels(
+                schema, choice_label_language(self.config_data, schema.languages)
+            )
             self._repeat_names = frozenset(mapping)
         return self._repeat_names, self._question_repeat_map
 
