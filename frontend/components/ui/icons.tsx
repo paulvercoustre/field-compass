@@ -155,3 +155,10 @@ export const SparkleIcon: React.FC<IconProps> = (p) => (
     <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
   </Icon>
 );
+
+/** A conversation with an assistant outside the app. */
+export const ChatIcon: React.FC<IconProps> = (p) => (
+  <Icon {...p}>
+    <path d="M21 12a8 8 0 0 1-8 8H4l1.8-3.2A8 8 0 1 1 21 12Z" />
+  </Icon>
+);

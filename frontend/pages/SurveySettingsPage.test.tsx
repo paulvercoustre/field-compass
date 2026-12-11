@@ -129,3 +129,20 @@ describe('SurveySettingsPage AI review key', () => {
     expect(view.queryByText('key picker: review')).toBeNull();
   });
 });
+
+describe('SurveySettingsPage, writing checks with Claude or ChatGPT', () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  const invitation = async (mcp_access_enabled?: boolean) => {
+    const saved = config('Household 2026');
+    api.getSurveyConfig.mockResolvedValue({ ...saved, config_data: { ...saved.config_data, mcp_access_enabled } });
+    const view = await renderPage();
+    fireEvent.click(view.getByRole('button', { name: 'Quality checks' }));
+    return view.queryByRole('button', { name: 'Use Claude or ChatGPT' });
+  };
+
+  it('is offered by default', async () => expect(await invitation()).toBeTruthy());
+
+  it('is not offered where the owner turned assistants off', async () => expect(await invitation(false)).toBeNull());
+});

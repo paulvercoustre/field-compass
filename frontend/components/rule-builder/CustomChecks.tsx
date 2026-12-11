@@ -4,15 +4,19 @@ import { GeneratedCheck, generateRuleFromNaturalLanguage } from '../../services/
 import { CheckDraft, CheckSource, CustomCheck, SOURCE_LABELS } from '../../utils/customChecks';
 import CheckEditor from './CheckEditor';
 import AISuggestedRules from './AISuggestedRules';
+import AssistantPanel from './AssistantPanel';
 import ErrorMessage from '../ui/ErrorMessage';
 import { Spinner } from '../Spinner';
-import { SparkleIcon } from '../ui/icons';
+import { ChatIcon, SparkleIcon } from '../ui/icons';
 
 interface CustomChecksProps {
   surveyId: string;
+  surveyName: string;
   checks: CustomCheck[];
   isLoading: boolean;
   canEdit: boolean;
+  /** The owner lets people's own assistants (Claude, ChatGPT) read this survey. */
+  assistantAllowed: boolean;
   /** The survey's form; adding or editing a check needs its questions. */
   koboToolData: KoboToolData | null;
   /** Creates a check when `checkId` is null, otherwise updates that one. Throws on failure. */
@@ -22,7 +26,7 @@ interface CustomChecksProps {
   onAddMany: (drafts: CheckDraft[], source: CheckSource) => Promise<void>;
 }
 
-type Panel = 'none' | 'compose' | 'suggest';
+type Panel = 'none' | 'compose' | 'suggest' | 'assistant';
 type Filter = 'all' | CheckSource;
 
 const describeAiError = (message: string): string => {
@@ -85,16 +89,20 @@ const ActiveSwitch: React.FC<{ check: CustomCheck; disabled: boolean; onChange: 
  */
 const CustomChecks: React.FC<CustomChecksProps> = ({
   surveyId,
+  surveyName,
   checks,
   isLoading,
   canEdit,
+  assistantAllowed,
   koboToolData,
   onSave,
   onSetActive,
   onDelete,
   onAddMany,
 }) => {
-  const [panel, setPanel] = useState<Panel>('none');
+  const [openedPanel, setPanel] = useState<Panel>('none');
+  // Switched off for this survey while open: the invitation goes.
+  const panel: Panel = openedPanel === 'assistant' && !assistantAllowed ? 'none' : openedPanel;
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -181,11 +189,22 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
             </p>
           )}
           {checks.length > 0 && (
-            <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">Checks run at the next pull from Kobo.</p>
+            <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">Run at the next pull from Kobo.</p>
           )}
         </div>
         {canEdit && panel === 'none' && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1">
+            {assistantAllowed && (
+              <button
+                type="button"
+                onClick={() => openPanel('assistant')}
+                disabled={!canCompose}
+                className={`${ghostButton} gap-1.5`}
+              >
+                <ChatIcon className="h-3.5 w-3.5" />
+                Use Claude or ChatGPT
+              </button>
+            )}
             <button
               type="button"
               onClick={() => openPanel('suggest')}
@@ -260,6 +279,12 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
             onRulesAdded={(suggested) => onAddMany(suggested.map(draftOf), 'ai')}
             onClose={closePanel}
           />
+        </div>
+      )}
+
+      {panel === 'assistant' && (
+        <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50/60 p-4 dark:border-gray-800 dark:bg-gray-950/40">
+          <AssistantPanel surveyName={surveyName} onClose={closePanel} />
         </div>
       )}
 

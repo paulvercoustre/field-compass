@@ -1009,9 +1009,14 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
             <CustomChecks
               key={selectedSurvey.survey_id}
               surveyId={selectedSurvey.survey_id}
+              surveyName={config?.survey_name ?? selectedSurvey.survey_name}
               checks={customChecks.checks}
               isLoading={customChecks.isLoading}
               canEdit={canEditChecks}
+              // Not until this survey's own settings are in: it could be off.
+              assistantAllowed={
+                config?.survey_id === selectedSurvey.survey_id && config.config_data?.mcp_access_enabled !== false
+              }
               koboToolData={koboToolData}
               onSave={customChecks.save}
               onSetActive={customChecks.setActive}
