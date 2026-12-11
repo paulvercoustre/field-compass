@@ -15,8 +15,16 @@ export const PROVIDER_LABELS: Record<SignInProvider, string> = {
 };
 
 /** Where to land after signing in: a path in the app, never another site. */
-export const safeNext = (path: string | null | undefined): string =>
-  path && path.startsWith('/') && !path.startsWith('//') && !path.includes('\\') ? path : '/';
+export const safeNext = (path: string | null | undefined): string => {
+  if (!path || /[\x00-\x1f\x7f\\]/.test(path) || !path.startsWith('/') || path.startsWith('//')) {
+    return '/';
+  }
+  try {
+    return new URL(path, 'https://app.internal').origin === 'https://app.internal' ? path : '/';
+  } catch {
+    return '/';
+  }
+};
 
 /** The address that leaves for the provider, coming back to `next`. */
 export const signInStartUrl = (provider: SignInProvider, next = '/') =>

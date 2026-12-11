@@ -333,7 +333,17 @@ class ETLPipeline:
                             }
                             for issue in issues
                         ]
-                        submission.data_quality_issues = deterministic_issues + preserved_llm_issues
+                        # A check left out because it was too slow hasn't cleared
+                        # what it flagged before: it looks again at the next pull.
+                        skipped_rules = hfc_engine.skipped_rules
+                        waiting_issues = [
+                            issue
+                            for issue in existing_issues
+                            if (issue.get("metadata") or {}).get("rule_id") in skipped_rules
+                        ]
+                        submission.data_quality_issues = (
+                            deterministic_issues + waiting_issues + preserved_llm_issues
+                        )
 
                         # Determine status from every stored issue, AI findings
                         # included, and the Kobo validation status.
@@ -348,7 +358,9 @@ class ETLPipeline:
 
                         # Update validation tracking
                         submission.last_validated_at = datetime.utcnow()
-                        submission.validation_rule_hash = current_rule_hash
+                        submission.validation_rule_hash = (
+                            None if skipped_rules else current_rule_hash
+                        )
 
                         # CRITICAL FIX: Reset is_edited flag after validation
                         # Once we've validated an edited submission, clear the flag

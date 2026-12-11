@@ -12,6 +12,7 @@ import SurveySettingsPage from './pages/SurveySettingsPage';
 import UserSettingsPage from './pages/UserSettingsPage';
 import LoginPage from './pages/LoginPage';
 import EmailLinkPage, { emailLinkFrom } from './pages/EmailLinkPages';
+import ConnectAssistantPage, { connectRequestFrom } from './pages/ConnectAssistantPage';
 import Sidebar from './components/Sidebar';
 import { Spinner } from './components/Spinner';
 import SetupChecklist from './components/onboarding/SetupChecklist';
@@ -226,10 +227,12 @@ const AppContent: React.FC = () => {
   const { user, isLoading } = useAuth();
   // A link from an email opens its own page, signed in or not.
   const [emailLink] = useState(() => emailLinkFrom(window.location));
+  // An AI app (Claude.ai, ChatGPT) asking to connect, sent here by OAuth.
+  const [connectRequest] = useState(() => connectRequestFrom(window.location));
 
   useEffect(() => {
-    if (!user && !isLoading && !emailLink) document.title = 'Sign in · Field Compass';
-  }, [user, isLoading, emailLink]);
+    if (!user && !isLoading && !emailLink && connectRequest === null) document.title = 'Sign in · Field Compass';
+  }, [user, isLoading, emailLink, connectRequest]);
 
   if (isLoading) {
     return (
@@ -241,6 +244,10 @@ const AppContent: React.FC = () => {
 
   if (emailLink) {
     return <EmailLinkPage link={emailLink} />;
+  }
+
+  if (connectRequest !== null) {
+    return <ConnectAssistantPage request={connectRequest} />;
   }
 
   if (!user) {

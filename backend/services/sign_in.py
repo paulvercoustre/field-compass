@@ -31,6 +31,7 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 import jwt
@@ -129,9 +130,16 @@ def provider(name: str) -> Provider | None:
 
 def safe_next(path: str | None) -> str:
     """Where to land after signing in: a path in the app, never another site."""
-    if path and path.startswith("/") and not path.startswith("//") and "\\" not in path:
-        return path
-    return "/"
+    if not path:
+        return "/"
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in path):
+        return "/"
+    if not path.startswith("/") or path.startswith("//") or "\\" in path:
+        return "/"
+    parsed = urlparse(path)
+    if parsed.scheme or parsed.netloc:
+        return "/"
+    return path
 
 
 # --- Signed cookies ---------------------------------------------------------------

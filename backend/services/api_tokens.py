@@ -22,7 +22,7 @@ from uuid import UUID
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from database.models import ApiToken, User
+from database.models import ApiToken, OAuthCode, User
 from services import app_events
 from services.email_tokens import naive_utc
 
@@ -49,6 +49,7 @@ def issue(
     lifetime: timedelta | None = None,
     client_id: str | None = None,
     scopes: str = SCOPE,
+    last_used_at: datetime | None = None,
 ) -> tuple[ApiToken, str]:
     """A new token, added to the caller's transaction, and its text: shown once."""
     if kind not in KINDS:
@@ -63,6 +64,7 @@ def issue(
         client_id=client_id,
         scopes=scopes,
         created_at=datetime.utcnow(),
+        last_used_at=naive_utc(last_used_at) if last_used_at else None,
         expires_at=datetime.utcnow() + lifetime if lifetime else None,
     )
     db.add(token)
@@ -78,8 +80,13 @@ def _days(lifetime: timedelta | None) -> int | None:
 
 
 def is_live(token: ApiToken, user: User, now: datetime | None = None) -> bool:
+    return token.revoked_at is None and is_current(token, user, now)
+
+
+def is_current(token: ApiToken, user: User, now: datetime | None = None) -> bool:
+    """Whether the token would work, were it not revoked."""
     now = now or datetime.utcnow()
-    if token.revoked_at is not None or not user.is_active:
+    if not user.is_active:
         return False
     if token.expires_at is not None and naive_utc(token.expires_at) <= now:
         return False
@@ -103,6 +110,16 @@ def verify(db: Session, raw: str, kind: str | None = None) -> tuple[ApiToken, Us
     return token, user
 
 
+def _touch_refresh(db: Session, token: ApiToken, now: datetime) -> None:
+    if token.kind == OAUTH_ACCESS and token.client_id:
+        db.query(ApiToken).filter(
+            ApiToken.user_id == token.user_id,
+            ApiToken.client_id == token.client_id,
+            ApiToken.kind == OAUTH_REFRESH,
+            ApiToken.revoked_at.is_(None),
+        ).update({ApiToken.last_used_at: now}, synchronize_session=False)
+
+
 def touch(db: Session, token: ApiToken, user: User) -> None:
     """Note the use: at most once a minute, so a busy assistant doesn't write on every call."""
     now = datetime.utcnow()
@@ -115,6 +132,7 @@ def touch(db: Session, token: ApiToken, user: User) -> None:
             )
             if claimed:
                 token.last_used_at = now
+                _touch_refresh(db, token, now)
                 app_events.record(
                     db, app_events.MCP_FIRST_USE, user=user, details={"kind": token.kind}
                 )
@@ -133,20 +151,33 @@ def touch(db: Session, token: ApiToken, user: User) -> None:
             )
             if updated:
                 token.last_used_at = now
+                _touch_refresh(db, token, now)
                 db.commit()
     except SQLAlchemyError:
         db.rollback()
 
 
 def listed(db: Session, user: User) -> list[ApiToken]:
-    """The user's live personal tokens and connected apps, newest first."""
+    """The user's live personal tokens and connected apps, newest first, each app once."""
     tokens = (
         db.query(ApiToken)
         .filter(ApiToken.user_id == user.user_id, ApiToken.kind != OAUTH_ACCESS)
         .order_by(ApiToken.created_at.desc())
         .all()
     )
-    return [token for token in tokens if is_live(token, user)]
+    shown: list[ApiToken] = []
+    apps: set[str] = set()
+    for token in tokens:
+        if not is_live(token, user):
+            continue
+        # An app can hold several refresh tokens: it connected twice, or
+        # refreshed twice at once. Revoking one revokes them all.
+        if token.client_id:
+            if token.client_id in apps:
+                continue
+            apps.add(token.client_id)
+        shown.append(token)
+    return shown
 
 
 def delete_finished(db: Session, now: datetime | None = None) -> int:
@@ -184,12 +215,15 @@ def delete_finished(db: Session, now: datetime | None = None) -> int:
 
 
 def revoke_all(db: Session, user_id: UUID, now: datetime | None = None) -> int:
-    """Revoke every active token belonging to ``user_id`` in the caller's transaction."""
+    """Revoke every active token and spend unused OAuth codes for ``user_id``."""
     moment = naive_utc(now) if now else datetime.utcnow()
     revoked = (
         db.query(ApiToken)
         .filter(ApiToken.user_id == user_id, ApiToken.revoked_at.is_(None))
         .update({ApiToken.revoked_at: moment}, synchronize_session=False)
+    )
+    db.query(OAuthCode).filter(OAuthCode.user_id == user_id, OAuthCode.used_at.is_(None)).update(
+        {OAuthCode.used_at: moment}, synchronize_session=False
     )
     return int(revoked)
 
@@ -208,7 +242,7 @@ def revoke(db: Session, user: User, token_id: UUID) -> bool:
         return False
     now = datetime.utcnow()
     token.revoked_at = now
-    if token.client_id:
+    if token.kind == OAUTH_REFRESH and token.client_id:
         db.query(ApiToken).filter(
             ApiToken.user_id == user.user_id,
             ApiToken.client_id == token.client_id,

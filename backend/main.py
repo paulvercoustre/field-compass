@@ -119,9 +119,22 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     )
 
 
+_PUBLIC_OAUTH_CORS_PATHS = frozenset(
+    {
+        "/api/oauth/register",
+        "/api/oauth/token",
+        "/api/oauth/revoke",
+        "/api/oauth/authorize",
+    }
+)
+
+
 def _is_mcp_public_cors_path(path: str) -> bool:
     return (
-        path == "/api/mcp" or path.startswith("/api/mcp/") or path.startswith("/.well-known/oauth-")
+        path == "/api/mcp"
+        or path.startswith("/api/mcp/")
+        or path.startswith("/.well-known/oauth-")
+        or path in _PUBLIC_OAUTH_CORS_PATHS
     )
 
 

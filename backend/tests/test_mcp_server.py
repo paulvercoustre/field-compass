@@ -38,12 +38,12 @@ PROCESSOR = "${sampling_category} = 'processor' and not(selected(${activities}, 
 
 @pytest.fixture
 def client(monkeypatch):
-    import mcp_server.server as server
+    import mcp_server.oauth as oauth
     import mcp_server.tools as tools
 
     Base.metadata.create_all(bind=engine)
     tools.reset_rate_limits()
-    monkeypatch.setattr(server, "SessionLocal", TestingSessionLocal)
+    monkeypatch.setattr(oauth, "SessionLocal", TestingSessionLocal)
     monkeypatch.setattr(tools, "SessionLocal", TestingSessionLocal)
     from main import app
     from services.auth import get_current_active_user

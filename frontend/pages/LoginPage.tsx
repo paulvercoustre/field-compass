@@ -13,9 +13,11 @@ type Mode = 'login' | 'register' | 'forgot';
 interface LoginPageProps {
   /** Opened from a survey invitation: the address is the invited one. */
   invitation?: { token: string; offer: InvitationOffer };
+  /** Where Google or Microsoft sign-in comes back to: the page that asked for it. */
+  next?: string;
 }
 
-const LoginPage: React.FC<LoginPageProps> = ({ invitation }) => {
+const LoginPage: React.FC<LoginPageProps> = ({ invitation, next }) => {
   const { login, register, emailEnabled, signInProviders, isLoading: authLoading } = useAuth();
 
   // The marketing site links straight here with #register on its "Create an
@@ -150,7 +152,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ invitation }) => {
               {/* From an invitation, back to it: it opens the survey. */}
               <ProviderButtons
                 providers={signInProviders}
-                next={invitation ? `/invite?token=${encodeURIComponent(invitation.token)}` : '/'}
+                next={invitation ? `/invite?token=${encodeURIComponent(invitation.token)}` : (next ?? '/')}
               />
               <div className="my-5 flex items-center gap-3 text-xs text-gray-400 dark:text-gray-500" aria-hidden="true">
                 <span className="h-px flex-1 bg-gray-200 dark:bg-gray-800" />

@@ -253,6 +253,8 @@ def decode_access_token(token: str) -> TokenData | None:
     """Decode and validate a JWT access token."""
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        if "use" in payload:
+            return None
         user_id = payload.get("sub")
         email = payload.get("email")
         issued_at = payload.get("iat")

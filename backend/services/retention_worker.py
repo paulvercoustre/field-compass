@@ -64,7 +64,14 @@ def delete_finished_links(db: Session, now: datetime | None = None) -> tuple[int
 
 def delete_finished_tokens(db: Session, now: datetime | None = None) -> int:
     """Delete AI assistants' tokens that expired or were revoked, and commit."""
+    from mcp_server.oauth import (  # the MCP server imports services
+        delete_abandoned_clients,
+        delete_finished_codes,
+    )
+
     tokens = api_tokens.delete_finished(db, now)
+    delete_finished_codes(db, now)
+    delete_abandoned_clients(db, now)
     db.commit()
     return tokens
 

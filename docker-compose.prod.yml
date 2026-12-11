@@ -16,6 +16,13 @@ services:
     container_name: field-compass-caddy
     restart: unless-stopped
     logging: *logging
+    # Caddy reads the Caddyfile when it starts, and `up -d` leaves a container
+    # whose definition hasn't changed running: without this, a deploy with a new
+    # Caddyfile would go on serving the old one. The label is the file's hash, so
+    # changing one changes the other and the deploy replaces the container.
+    # backend/tests/test_caddyfile.py fails until they match, and gives the hash.
+    labels:
+      org.fieldcompass.caddyfile: "69b2a512a913"
     ports:
       - "80:80"
       - "443:443"
