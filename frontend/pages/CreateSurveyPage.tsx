@@ -2,12 +2,11 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useSurvey } from '../contexts/SurveyContext';
 import { useNavigation } from '../contexts/NavigationContext';
 import { useActivity } from '../contexts/ActivityContext';
-import { createSurvey, Survey, SurveyCreate } from '../services/progressApi';
+import { createSurvey, SurveyCreate } from '../services/progressApi';
 import { KoboToolData } from '../types';
 import { Spinner } from '../components/Spinner';
 import ErrorMessage from '../components/ui/ErrorMessage';
 import SuccessMessage from '../components/ui/SuccessMessage';
-import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { parseKoboAssetId, labelColumnFor } from '../utils/koboUrl';
 import { getKoboProjectForm, KoboProject } from '../services/api';
 import KoboProjectPicker from '../components/ui/KoboProjectPicker';
@@ -28,8 +27,6 @@ const CreateSurveyPage: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [showQualityCheckPrompt, setShowQualityCheckPrompt] = useState(false);
-  const [createdSurvey, setCreatedSurvey] = useState<Survey | null>(null);
 
   // Kobo tool state
   const [koboToolData, setKoboToolData] = useState<KoboToolData | null>(null);
@@ -238,13 +235,12 @@ const CreateSurveyPage: React.FC = () => {
       // Its submissions are on their way from Kobo already: show it.
       if (newSurvey.first_pull) trackRun(newSurvey.first_pull);
 
-      // Select the new survey, then ask whether to set up its checks now.
+      // On to its submissions: the setup steps along the top say what comes next.
       const surveys = await refreshSurveys();
       const created = surveys.find((s) => s.survey_id === newSurvey.survey_id);
       if (created) {
         setSelectedSurvey(created);
-        setCreatedSurvey(created);
-        setShowQualityCheckPrompt(true);
+        navigate({ view: 'dashboard', survey: created });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create survey');
@@ -252,18 +248,6 @@ const CreateSurveyPage: React.FC = () => {
       setIsSaving(false);
     }
   };
-
-  /** Leave for the new survey's quality checks, or for its submissions. */
-  const leaveFor = (view: 'settings' | 'dashboard') => {
-    setShowQualityCheckPrompt(false);
-    navigate({
-      view,
-      survey: createdSurvey ?? undefined,
-      tab: view === 'settings' ? 'quality' : undefined,
-    });
-  };
-  const handleConfigureNow = () => leaveFor('settings');
-  const handleConfigureLater = () => leaveFor('dashboard');
 
   return (
     <div className="h-full overflow-y-auto p-4 md:p-8 text-gray-700 dark:text-gray-300">
@@ -477,21 +461,6 @@ const CreateSurveyPage: React.FC = () => {
           </div>
         </div>
       </div>
-
-      <ConfirmDialog
-        open={showQualityCheckPrompt}
-        title="Set up quality checks"
-        tone="primary"
-        confirmLabel="Set up now"
-        cancelLabel="Later"
-        onConfirm={handleConfigureNow}
-        onCancel={handleConfigureLater}
-      >
-        <p>
-          Survey created. Its submissions are coming in from Kobo now, and new ones will by themselves. Set up its
-          quality checks while they do?
-        </p>
-      </ConfirmDialog>
     </div>
   );
 };

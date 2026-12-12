@@ -4,7 +4,15 @@ import { useActivity } from '../contexts/ActivityContext';
 import { forgetSurveyId } from '../utils/selectedSurveyStorage';
 import { PRIVACY_NOTICE_URL } from '../constants/links';
 import { LogoTile } from './ui/Logo';
-import { ChevronUpDownIcon, ExternalLinkIcon, LogoutIcon, PlusIcon, SidebarIcon, UserCogIcon } from './ui/icons';
+import {
+  ChevronUpDownIcon,
+  ExternalLinkIcon,
+  HelpIcon,
+  LogoutIcon,
+  PlusIcon,
+  SidebarIcon,
+  UserCogIcon,
+} from './ui/icons';
 
 interface User {
   username: string;
@@ -20,6 +28,9 @@ interface SidebarProps {
   isUserSettingsActive?: boolean;
   isOpen?: boolean;
   onToggle?: () => void;
+  /** Help about the open page: whether it's showing, and how to show or hide it. */
+  isHelpOpen?: boolean;
+  onHelp?: () => void;
 }
 
 const PermissionBadge: React.FC<{ permission?: string }> = ({ permission }) => {
@@ -46,6 +57,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   isUserSettingsActive = false,
   isOpen = true,
   onToggle,
+  isHelpOpen = false,
+  onHelp,
 }) => {
   const { surveys, selectedSurvey, isLoading, setSelectedSurvey } = useSurvey();
   const { isSurveyBusy } = useActivity();
@@ -191,6 +204,33 @@ const Sidebar: React.FC<SidebarProps> = ({
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Help about the open page: shown beside it, only when asked for. */}
+      {onHelp && (
+        <div
+          className={`border-t border-gray-200 dark:border-gray-800 ${isOpen ? 'px-2.5 pt-2.5' : 'flex justify-center px-2 pt-2'}`}
+        >
+          <button
+            type="button"
+            onClick={onHelp}
+            aria-pressed={isHelpOpen}
+            title="Help"
+            aria-label={isOpen ? undefined : 'Help'}
+            className={
+              isOpen
+                ? `${rowClass} h-8 px-2 font-medium ${
+                    isHelpOpen
+                      ? 'bg-gray-200/60 text-gray-900 dark:bg-gray-800 dark:text-white'
+                      : 'text-gray-700 hover:bg-gray-200/60 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white'
+                  }`
+                : iconButtonClass
+            }
+          >
+            <HelpIcon className="h-4 w-4 flex-shrink-0" />
+            {isOpen && <span>Help</span>}
+          </button>
         </div>
       )}
 

@@ -135,7 +135,7 @@ class TestReviewDecisions:
         assert _events(app_events.REVIEW_DECISION, survey_id) == []
 
     def test_approving_the_clean_ones_is_a_decision(self, client, fake_kobo):  # noqa: F811
-        survey_id = _survey(client)
+        survey_id = _survey(client, config_data={"quality_checks": {"flag_weekend": True}})
         _add(survey_id, {})
         response = client.post("/api/submissions/approve-clean", params={"survey_id": survey_id})
         assert response.json() == {"approved": 1, "failed": 0}
