@@ -436,12 +436,14 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
         ...(await api.updateValidationStatus(before._id, surveyId, before.kobo_validation_status ?? null)),
         transcript_summary: before.transcript_summary,
       };
-      setSubmissions((list) => {
-        const without = list.filter((s) => s._id !== restored._id);
-        if (!stillMatches(restored, filters)) return without;
-        const at = Math.min(Math.max(position, 0), without.length);
-        return [...without.slice(0, at), restored, ...without.slice(at)];
-      });
+      // Back where it was, in the list and in what is loaded: reading the next
+      // part counts from the latter, and would otherwise add it again at the end.
+      const without = loaded.current.filter((s) => s._id !== restored._id);
+      const at = Math.min(Math.max(position, 0), without.length);
+      loaded.current = stillMatches(restored, filters)
+        ? [...without.slice(0, at), restored, ...without.slice(at)]
+        : without;
+      setSubmissions(loaded.current);
       // Back in the tab: refreshCounts below brings the total back too.
       select(restored);
       refreshCounts();
