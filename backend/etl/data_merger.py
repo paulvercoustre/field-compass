@@ -255,6 +255,21 @@ def parse_kobo_submission(kobo_data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _same_time(stored: datetime | None, new: datetime | None) -> bool:
+    """
+    One instant, whatever the zones. Stored times are UTC; a database that
+    keeps no zone (SQLite) gives them back without one, which is no change
+    in Kobo.
+    """
+    if stored is None or new is None:
+        return stored is new
+    if stored.tzinfo is None:
+        stored = stored.replace(tzinfo=UTC)
+    if new.tzinfo is None:
+        new = new.replace(tzinfo=UTC)
+    return stored == new
+
+
 def merge_submission(
     db: Session,
     parsed_submission: dict[str, Any],
@@ -352,7 +367,7 @@ def merge_submission(
                 existing.has_edit_history = True  # Permanent flag: was edited at least once
                 existing.kobo_validation_status = kobo_validation_status
                 existing.kobo_edit_url = kobo_edit_url
-                existing.updated_at = datetime.utcnow()
+                existing.updated_at = existing.kobo_changed_at = datetime.utcnow()
 
                 logger.info(
                     f"Updated submission {submission_id} (edited: {edit_reason}, {len(data_delta)} data changes)"
@@ -375,11 +390,11 @@ def merge_submission(
                     existing._uuid = new_uuid
                     metadata_changed = True
 
-                if existing._submission_time != new_submission_time:
+                if not _same_time(existing._submission_time, new_submission_time):
                     existing._submission_time = new_submission_time
                     metadata_changed = True
 
-                if existing.end != new_end:
+                if not _same_time(existing.end, new_end):
                     existing.end = new_end
                     metadata_changed = True
 
@@ -394,9 +409,11 @@ def merge_submission(
                 if _refresh_supplement(existing, new_data):
                     metadata_changed = True
 
-                # Don't set is_edited=True since no data changed
-                # Don't update updated_at since this is not a real change
+                # Don't set is_edited=True since no answer changed. What did
+                # (Kobo's validation status, say) is still read by the checks:
+                # they run again.
                 if metadata_changed:
+                    existing.kobo_changed_at = datetime.utcnow()
                     logger.debug(
                         f"Updated metadata for submission {submission_id} (deprecatedID present but no data changes)"
                     )
@@ -430,11 +447,11 @@ def merge_submission(
                 metadata_changed = True
                 logger.debug(f"UUID updated for submission {submission_id} (no edit detected)")
 
-            if existing._submission_time != new_submission_time:
+            if not _same_time(existing._submission_time, new_submission_time):
                 existing._submission_time = new_submission_time
                 metadata_changed = True
 
-            if existing.end != new_end:
+            if not _same_time(existing.end, new_end):
                 existing.end = new_end
                 metadata_changed = True
 
@@ -446,9 +463,9 @@ def merge_submission(
                 existing.kobo_edit_url = kobo_edit_url
                 metadata_changed = True
 
-            # Only update updated_at if something actually changed
+            # Only if something actually changed: the checks run again then
             if metadata_changed:
-                existing.updated_at = datetime.utcnow()
+                existing.updated_at = existing.kobo_changed_at = datetime.utcnow()
                 logger.debug(f"Updated submission {submission_id} metadata (no edit detected)")
 
         db.commit()
