@@ -36,6 +36,7 @@ import SurveyAccessTab from '../components/settings/SurveyAccessTab';
 import OutlierChecksSection from '../components/settings/OutlierChecksSection';
 import AiReviewSection from '../components/settings/AiReviewSection';
 import McpAccessSection from '../components/settings/McpAccessSection';
+import KoboUpdatesSection from '../components/settings/KoboUpdatesSection';
 import GeneralChecksSection from '../components/settings/GeneralChecksSection';
 import KoboFormSection from '../components/settings/KoboFormSection';
 import DeleteSurveySection from '../components/settings/DeleteSurveySection';
@@ -727,7 +728,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
                 />
                 {config?.kobo_asset_id && pickedAssetId && pickedAssetId !== config.kobo_asset_id && (
                   <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-                    Submissions already pulled from the current project stay. Once saved, pulls read the new one.
+                    Submissions already in from the current project stay. Once saved, updates read the new one.
                   </p>
                 )}
               </div>
@@ -793,6 +794,10 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
             )}
           </div>
         </section>
+
+        {selectedSurvey && (
+          <KoboUpdatesSection surveyId={selectedSurvey.survey_id} onError={setError} onSuccess={setSuccess} />
+        )}
 
         <KoboFormSection
           koboToolData={koboToolData}

@@ -56,6 +56,7 @@ from services import ai_budget
 from services.ai_allowance import Account, translation_not_run_message, translations_remaining
 from services.ai_errors import NOT_CONFIGURED
 from services.ai_providers import translation_connection, translation_paused_error
+from services.automatic_work import may_retry_failure
 from services.email_confirmation import unconfirmed_owner_error
 from services.text_versions import (
     KOBO,
@@ -96,6 +97,7 @@ class TranslationQueuer:
         *,
         run_id: UUID | None,
         user_id: UUID | None,
+        automatic: bool = False,
     ):
         from services.ai_service import AIService
 
@@ -103,6 +105,8 @@ class TranslationQueuer:
         self.survey = survey_config
         self.run_id = run_id
         self.user_id = user_id
+        # An automatic update: new and changed answers only (services/automatic_work.py).
+        self.automatic = automatic
         self.settings = translation_settings(survey_config.config_data)
         self.language = self.settings.language if self.settings.active else None
         self.questions: dict[str, TranslatableQuestion] = {
@@ -161,15 +165,20 @@ class TranslationQueuer:
         )
 
     def _needs(self, row: AnswerTranslation, input_hash: str) -> bool:
-        if row.input_hash != input_hash or row.language != self.language:
+        if row.language != self.language:
+            # Every answer again, into the language just chosen: on a refresh.
+            return not self.automatic
+        if row.input_hash != input_hash:
             return True
         if row.status == "cancelled":
-            return True
+            return not self.automatic
         if row.status == NOT_RUN_ALLOWANCE:
             return self.allowance_left is None or self.allowance_left > 0
         if row.status == "failed":
             category = (row.last_error or "").split(":", 1)[0]
-            return category not in _FINAL_CATEGORIES
+            if category in _FINAL_CATEGORIES:
+                return False
+            return not self.automatic or may_retry_failure(row.last_error, row.finished_at)
         return False
 
     def _take_from_kobo(

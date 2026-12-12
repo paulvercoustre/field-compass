@@ -405,7 +405,8 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
           {timeMissing ? (
             <p className="rounded-xl border border-gray-200 bg-white px-4 py-6 text-sm text-gray-600 shadow-card dark:border-gray-800 dark:bg-gray-950 dark:text-gray-300">
               No audit logs, so no time per question. It comes from the Kobo audit log: the form needs an{' '}
-              <code>audit</code> question (Form check says when it has none), and a refresh from Kobo reads the logs.
+              <code>audit</code> question (Form check says when it has none), and the next update from Kobo reads the
+              logs.
             </p>
           ) : (
             <TableFrame className="rounded-xl border border-gray-200 bg-white shadow-card dark:border-gray-800 dark:bg-gray-950">

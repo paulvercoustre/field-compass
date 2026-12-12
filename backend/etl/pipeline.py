@@ -27,8 +27,10 @@ from services.translation_queue import TranslationQueuer
 logger = logging.getLogger(__name__)
 
 # How often (in submissions) a pull reports its progress and checks whether
-# someone asked it to stop.
+# someone asked it to stop; and at least this often in time, so the sweep
+# knows it is alive (services/runs.py, STALLED_PULL_SILENT).
 _PROGRESS_EVERY = 25
+_ALIVE_EVERY_SECONDS = 60
 
 
 def _read_audit(parsed: dict[str, Any], fetcher: KoboFetcher) -> dict[str, Any] | None:
@@ -109,6 +111,7 @@ class ETLPipeline:
         run: Run | None = None,
         started_by_user_id: UUID | None = None,
         tasks: PipelineTasks | None = None,
+        automatic: bool = False,
     ):
         """
         Initialize ETL pipeline.
@@ -119,6 +122,10 @@ class ETLPipeline:
             kobo_api_token: Kobo API token (required if kobo_fetcher not provided)
             kobo_api_url: Optional Kobo API URL (defaults to kf.kobotoolbox.org)
             tasks: Where background jobs are sent (the Celery tasks by default)
+            automatic: An automatic update (services/kobo_updates.py): AI
+                reviews, transcriptions and translations run for new and
+                changed answers only; doing everything again, what someone
+                stopped and failures less than a day old wait for a refresh
 
         Raises:
             ValueError: If neither kobo_fetcher nor kobo_api_token is provided
@@ -128,6 +135,8 @@ class ETLPipeline:
         self.run = run
         self.started_by_user_id = started_by_user_id
         self.tasks = tasks or PipelineTasks()
+        self.automatic = automatic
+        self._alive_at = datetime.utcnow()
         self.kobo_api_token = kobo_api_token
         self.kobo_api_url = kobo_api_url or "https://kf.kobotoolbox.org/api/v2"
 
@@ -209,10 +218,19 @@ class ETLPipeline:
         try:
             # Step 1: Fetch submissions from Kobo
             logger.info("Step 1: Fetching submissions from KoboToolbox...")
+            # What was stored after this moment was decided here meanwhile:
+            # Kobo's copy, read from now on, may not show it yet.
+            fetched_at = datetime.utcnow()
             kobo_submissions = self.kobo_fetcher.get_asset_submissions(
-                asset_uid=survey_config.kobo_asset_id, start=start_date, limit=limit
+                asset_uid=survey_config.kobo_asset_id,
+                start=start_date,
+                limit=limit,
+                on_page=lambda _count: self._report(),
             )
             stats["fetched"] = len(kobo_submissions)
+            ids = [sub["_id"] for sub in kobo_submissions if isinstance(sub.get("_id"), int)]
+            # The newest one, for an automatic update's next look (services/kobo_updates.py).
+            stats["latest_id"] = max(ids) if ids else None
             logger.info(f"Fetched {stats['fetched']} submissions from Kobo")
             self._report(stage="checking", fetched=stats["fetched"], processed=0)
 
@@ -238,21 +256,34 @@ class ETLPipeline:
             logger.info(f"Current validation rule hash: {current_rule_hash}")
             # AI reviews and transcriptions: decided per submission, sent
             # after each commit so a worker never sees a row before it is pending.
-            ai_reviews = AIReviewQueuer(self.db, survey_config, hfc_engine, run_id=run_id)
+            ai_reviews = AIReviewQueuer(
+                self.db, survey_config, hfc_engine, run_id=run_id, automatic=self.automatic
+            )
             transcriptions = TranscriptionQueuer(
-                self.db, survey_config, run_id=run_id, user_id=self.started_by_user_id
+                self.db,
+                survey_config,
+                run_id=run_id,
+                user_id=self.started_by_user_id,
+                automatic=self.automatic,
             )
             # Typed answers and transcripts already made (or taken from Kobo)
             # are translated here, or Kobo's translations taken; new
             # transcripts as soon as each is made.
             translations = TranslationQueuer(
-                self.db, survey_config, run_id=run_id, user_id=self.started_by_user_id
+                self.db,
+                survey_config,
+                run_id=run_id,
+                user_id=self.started_by_user_id,
+                automatic=self.automatic,
             )
 
             # Step 3: Process each submission
             logger.info("Step 2: Processing submissions...")
             for index, kobo_sub in enumerate(kobo_submissions):
-                if index and index % _PROGRESS_EVERY == 0:
+                if index and (
+                    index % _PROGRESS_EVERY == 0
+                    or (datetime.utcnow() - self._alive_at).total_seconds() >= _ALIVE_EVERY_SECONDS
+                ):
                     if self._stop_requested():
                         logger.info("Pull %s stopped after %s submissions", run_id, index)
                         stats["stopped_after"] = index
@@ -273,6 +304,7 @@ class ETLPipeline:
                         kobo_asset_id=survey_config.kobo_asset_id,
                         kobo_data=kobo_sub,  # Pass raw Kobo data for deprecatedID detection
                         kobo_api_url=survey_config.kobo_api_url,
+                        fetched_at=fetched_at,
                     )
 
                     _keep_question_seconds(submission, audit_metrics)
@@ -434,15 +466,17 @@ class ETLPipeline:
         return stats
 
     def _report(self, **values: Any) -> None:
-        """Tell the run how far the pull has got."""
+        """Tell the run how far the pull has got, and that it is alive."""
+        self._alive_at = datetime.utcnow()
         if self.run is None:
             return
-        from services.runs import update_stats
+        from services.runs import heartbeat, update_stats
 
         stage = values.pop("stage", None)
         if stage:
             self.run.stage = stage
         update_stats(self.run, **values)
+        heartbeat(self.run)
         self.db.commit()
 
     def _stop_requested(self) -> bool:

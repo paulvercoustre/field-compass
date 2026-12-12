@@ -51,6 +51,7 @@ celery_app = Celery(
     include=[
         "services.qualitative_worker",
         "services.pull_worker",
+        "services.kobo_updates",
         "services.transcription_worker",
         "services.translation_worker",
         "services.kobo_sync_worker",
@@ -78,6 +79,10 @@ celery_app.conf.update(
         # Pulls, transcriptions and Kobo sends on their own queues, so a long
         # recording never holds up AI reviews and the two scale separately.
         "services.pull_worker.run_pull_task": {"queue": "pulls"},
+        # An automatic update reads Kobo and may pull: with the pulls. The
+        # minute's dispatch only claims a row, so it goes with the housekeeping.
+        "services.kobo_updates.update_survey_task": {"queue": "pulls"},
+        "services.kobo_updates.dispatch_updates_task": {"queue": "transcriptions"},
         # Reads from Kobo, like a pull. tests/test_job_queue.py fails for a
         # task left out here: it would go to "default", which no worker reads.
         "services.kobo_history.import_kobo_history_task": {"queue": "pulls"},
@@ -107,6 +112,13 @@ celery_app.conf.update(
         "send-ai-budget-alerts": {
             "task": "services.ai_budget_worker.send_ai_budget_alerts_task",
             "schedule": 300.0,
+        },
+        # Automatic updates from Kobo (services/kobo_updates.py): hands the most
+        # overdue survey to the worker unless an update is under way. A second
+        # beat finds it claimed.
+        "dispatch-kobo-updates": {
+            "task": "services.kobo_updates.dispatch_updates_task",
+            "schedule": 60.0,
         },
         # After the 02:00 backup. A second beat deletes nothing more.
         "delete-old-usage-records": {

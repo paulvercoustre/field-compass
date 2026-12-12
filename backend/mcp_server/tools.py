@@ -7,8 +7,8 @@ summaries and checks, and when it tests a check, the values of the questions
 that check reads for a few flagged submissions -- free text replaced by its
 length. Never whole submissions: what it reads goes to its AI provider.
 
-Checks it saves are marked as the assistant's, are on, and run at the next
-pull from Kobo.
+Checks it saves are marked as the assistant's, are on, and run on the
+survey's submissions a few minutes later (services/kobo_updates.py).
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from rules.formula import FormulaError
 from rules.guide import syntax_guide
 from rules.preview import preview_check
 from rules.service import RuleInvalid, RuleNameTaken, check_formula, create_rule, update_rule
-from services import app_events
+from services import app_events, kobo_updates
 from services.database import SessionLocal
 from services.form_context import describe_form, repeats_of, stored_form, summarize_answers
 from services.permissions import get_own_permission
@@ -52,7 +52,7 @@ Work like this:
 2. get_data_summary to see the answers' ranges and options, so checks fit the data.
 3. get_check_syntax once, for the formula language (it differs from Kobo constraints: a check describes the problem).
 4. test_check each check before saving: it says what is wrong with the formula and how many submissions it would flag, with examples.
-5. create_checks to save them. They run at the next pull from Kobo.
+5. create_checks to save them. They run on the survey's submissions a few minutes later.
 
 Prefer checks of consistency between answers. Single-answer ranges belong in the form's own constraints. Use list_checks to see what exists before adding."""
 
@@ -372,7 +372,7 @@ def create_checks(
         list[CheckInput], Field(description="The checks to save", min_length=1, max_length=50)
     ],
 ) -> dict[str, Any]:
-    """Save checks to the survey. Each is checked against the form first: those with errors are not saved and come back with what is wrong. Saved checks are on, and run at the next pull from Kobo."""
+    """Save checks to the survey. Each is checked against the form first: those with errors are not saved and come back with what is wrong. Saved checks are on, and run on the survey's submissions a few minutes later."""
     with _session() as db:
         user = _caller(db)
         survey = _survey(db, user, survey_id, "editor")
@@ -421,11 +421,12 @@ def create_checks(
                 details={"count": len(saved)},
             )
             app_events.record_checks_on(db, user, survey)
+            kobo_updates.update_soon(db, survey)
         db.commit()
         return {
             "saved": saved,
             "refused": refused,
-            "note": "Saved checks run at the next pull from Kobo.",
+            "note": "Saved checks run on the survey's submissions a few minutes from now.",
         }
 
 
@@ -476,6 +477,7 @@ def update_check(
             return {"ok": False, **exc.report.as_dict()}
         except (RuleNameTaken, IntegrityError):
             raise ToolError("A check with this name exists already.") from None
+        kobo_updates.update_soon(db, survey)
         db.commit()
         return {
             "ok": True,
@@ -489,7 +491,7 @@ def set_check_active(
     check_id: Annotated[str, Field(description="The check's id, from list_checks")],
     active: Annotated[bool, Field(description="True to turn it on, False to turn it off")],
 ) -> dict[str, Any]:
-    """Turn a check on or off. An off check stays saved and stops flagging at the next pull."""
+    """Turn a check on or off. An off check stays saved and stops flagging a few minutes later."""
     with _session() as db:
         user = _caller(db)
         survey = _survey(db, user, survey_id, "editor")
@@ -497,6 +499,7 @@ def set_check_active(
         rule.is_active = active
         if active:
             app_events.record_checks_on(db, user, survey)
+        kobo_updates.update_soon(db, survey)
         db.commit()
         return {"check_id": str(rule.rule_id), "active": active}
 
@@ -512,6 +515,7 @@ def delete_check(
         rule = _rule(db, survey, check_id)
         name = rule.rule_name
         db.delete(rule)
+        kobo_updates.update_soon(db, survey)
         db.commit()
         return {"deleted": name}
 

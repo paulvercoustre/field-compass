@@ -24,7 +24,9 @@ const describeTranscript = (
   transcribed: boolean
 ): { tone: Tone; text: string } | null => {
   if (!transcript) {
-    return transcribed ? { tone: 'muted', text: 'Not transcribed yet: it will be on the next pull.' } : null;
+    return transcribed
+      ? { tone: 'muted', text: 'Not transcribed yet: it will be at the next update from Kobo.' }
+      : null;
   }
   if (transcript.source === 'kobo') {
     return {
@@ -49,7 +51,10 @@ const describeTranscript = (
         text: message || 'Not transcribed: this survey has used its included minutes for this month.',
       };
     case 'cancelled':
-      return { tone: 'muted', text: message || 'Stopped before it ran. It runs again on the next pull.' };
+      return {
+        tone: 'muted',
+        text: message || 'Stopped before it ran. It runs again when someone refreshes from Kobo.',
+      };
     case 'skipped':
       if (transcript.skip_reason === 'too_long')
         return { tone: 'warn', text: 'Not transcribed: the recording is too long.' };
@@ -65,7 +70,8 @@ const describeTranscript = (
       };
       return {
         tone: 'warn',
-        text: reasons[category] ?? "Couldn't transcribe this time. It will be retried on the next pull.",
+        text:
+          reasons[category] ?? "Couldn't transcribe this time. It will be tried again at the next update from Kobo.",
       };
     }
   }

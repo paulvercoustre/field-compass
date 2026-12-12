@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { rerunAiChecks } from '../../services/progressApi';
+import { useActivity } from '../../contexts/ActivityContext';
 import { QualityChecksForm } from '../../utils/qualityCheckSettings';
 import SurveyKeyPicker from '../ai/SurveyKeyPicker';
 import { SparkleIcon } from '../ui/icons';
@@ -33,13 +34,19 @@ const AiReviewSection: React.FC<AiReviewSectionProps> = ({
   onSuccess,
 }) => {
   const [isRerunning, setIsRerunning] = useState(false);
+  const { trackRun } = useActivity();
 
   const rerun = async () => {
     setIsRerunning(true);
     onError(null);
     try {
-      const count = await rerunAiChecks(surveyId);
-      onSuccess(`${count} submissions will be reviewed again on the next pull.`);
+      const { submissions, run } = await rerunAiChecks(surveyId);
+      if (run) {
+        trackRun(run);
+        onSuccess(`Reviewing ${submissions} submissions again. The activity panel shows how far it has got.`);
+      } else {
+        onSuccess(`${submissions} submissions will be reviewed again at the next refresh from Kobo.`);
+      }
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Could not schedule the review');
     } finally {
@@ -126,7 +133,7 @@ const AiReviewSection: React.FC<AiReviewSectionProps> = ({
             )}
           </div>
         )}
-        {/* Only for what is saved: the next pull reviews with the saved questions. */}
+        {/* Only for what is saved: the review uses the saved questions. */}
         {canEdit && !controls.dirty && checks.flag_llm_qualitative && (
           <div className="ml-7 flex flex-wrap items-center gap-3">
             <button
@@ -137,8 +144,9 @@ const AiReviewSection: React.FC<AiReviewSectionProps> = ({
               {isRerunning ? 'Scheduling…' : 'Review all answers again'}
             </button>
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              On the next pull, including answers already reviewed. Counts toward the included usage, unless it runs on
-              your own API key.
+              Now, including answers already reviewed: new answers are reviewed by themselves, but a change here applies
+              to earlier ones only once you press this. Counts toward the included usage, unless it runs on your own API
+              key.
             </p>
           </div>
         )}

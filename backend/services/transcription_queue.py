@@ -38,6 +38,7 @@ from services import ai_budget
 from services.ai_allowance import Account
 from services.ai_errors import AUTH, NOT_CONFIGURED, PROVIDER_QUOTA
 from services.ai_usage import TRANSCRIPTION
+from services.automatic_work import may_retry_failure
 from services.email_confirmation import unconfirmed_owner_error
 from services.text_versions import record_removed_transcript, record_transcript
 from services.transcription_allowance import seconds_remaining
@@ -106,11 +107,14 @@ class TranscriptionQueuer:
         *,
         run_id: UUID | None,
         user_id: UUID | None,
+        automatic: bool = False,
     ):
         self.db = db
         self.survey = survey_config
         self.run_id = run_id
         self.user_id = user_id
+        # An automatic update: new recordings only (services/automatic_work.py).
+        self.automatic = automatic
         self.settings = transcription_settings(survey_config.config_data)
         self.questions = selected_questions(survey_config.config_data, self.settings)
         # Every audio question can have a transcript in Kobo (Kobo's
@@ -148,12 +152,14 @@ class TranscriptionQueuer:
         if row.input_hash != input_hash:
             return True
         if row.status == "cancelled":
-            return True
+            return not self.automatic
         if row.status == "not_run_allowance":
             return self.has_allowance
         if row.status == "failed":
             category = (row.last_error or "").split(":", 1)[0]
-            return category not in _FINAL_CATEGORIES
+            if category in _FINAL_CATEGORIES:
+                return False
+            return not self.automatic or may_retry_failure(row.last_error, row.finished_at)
         return False
 
     def _take_from_kobo(

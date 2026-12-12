@@ -195,7 +195,7 @@ const AssistantTokens: React.FC<AssistantTokensProps> = ({ fresh, onFresh, onMad
           <CopyBlock mono text={setup(client, url, fresh.text)} label={`Copy the ${CLIENTS[client]} setup`} />
           <p className="text-xs text-gray-500 dark:text-gray-400">
             Then ask it, for example: "Suggest consistency checks for my survey, test them on the data, and add the good
-            ones." Checks it adds are marked Assistant and run at the next pull.
+            ones." Checks it adds are marked Assistant and run on your submissions a few minutes later.
           </p>
           <Button size="sm" variant="ghost" onClick={() => onFresh(null)}>
             Done

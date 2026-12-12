@@ -22,6 +22,7 @@ const time = (iso: string | null) =>
   iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '';
 
 export const runTitle = (run: RunSummary): string => {
+  if (run.automatic) return `Automatic update from Kobo, ${time(run.started_at || run.created_at)}`;
   const who = run.started_by.name ? ` by ${run.started_by.name}` : '';
   const what = {
     pull: 'Pull',
@@ -41,7 +42,7 @@ export const runStatusLabel = (
     case 'queued':
       return { label: 'Starting', tone: 'busy' };
     case 'running':
-      return { label: run.stage === 'fetching' ? 'Pulling from Kobo' : 'Checking', tone: 'busy' };
+      return { label: run.stage === 'fetching' ? 'Updating from Kobo' : 'Checking', tone: 'busy' };
     case 'background':
       return { label: run.stop_requested ? 'Stopping' : 'Working', tone: 'busy' };
     case 'failed':
@@ -520,7 +521,7 @@ const RunProgress: React.FC<RunProgressProps> = ({ run, compact = false }) => {
 
       {run.stop_requested && isOpen(run) && (
         <p className="text-xs text-gray-500 dark:text-gray-400">
-          Stopping: work already under way finishes; the rest runs on the next pull.
+          Stopping: work already under way finishes; the rest runs when someone refreshes from Kobo.
         </p>
       )}
 
@@ -549,7 +550,7 @@ const RunProgress: React.FC<RunProgressProps> = ({ run, compact = false }) => {
           <strong className="text-gray-900 dark:text-white">{run.survey_name}</strong> won't run now. Work already under
           way finishes.
         </p>
-        <p>Everything stopped runs again on the next pull.</p>
+        <p>Everything stopped runs again when someone refreshes from Kobo.</p>
         {stopError && <p className="text-red-600 dark:text-red-400">{stopError}</p>}
       </ConfirmDialog>
     </div>

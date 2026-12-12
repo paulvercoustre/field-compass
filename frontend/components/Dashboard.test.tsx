@@ -30,10 +30,11 @@ vi.mock('../contexts/AuthContext', () => ({ useReviewPreferences: vi.fn() }));
 vi.mock('../contexts/NavigationContext', () => ({
   useNavigation: () => ({ navigate: vi.fn(), reportPlace: vi.fn() }),
 }));
-vi.mock('./activity/PullButton', () => ({
-  usePull: () => ({ run: undefined, pulling: false }),
-  PullButton: () => null,
-  PullStartError: () => null,
+vi.mock('./activity/UpdateStatus', () => ({
+  useKoboUpdates: () => ({ run: undefined, pulling: false }),
+  UpdateStatus: () => null,
+  UpdateNotices: () => null,
+  noSubmissionsYet: () => '',
 }));
 vi.mock('./transcription/AudioAnswers', () => ({
   useSubmissionTranscripts: () => null,

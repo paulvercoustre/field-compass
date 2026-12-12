@@ -23,7 +23,7 @@ from rules.service import (
     create_rule,
     update_rule,
 )
-from services import app_events
+from services import app_events, kobo_updates
 from services.auth import CurrentUser
 from services.database import DbSession
 from services.permissions import EditableSurvey, ViewableSurvey, parse_uuid
@@ -218,6 +218,7 @@ def create_validation_rule(
         raise _invalid(exc) from exc
 
     app_events.record_checks_on(db, current_user, survey)
+    kobo_updates.update_soon(db, survey)
     db.commit()
     db.refresh(rule)
     return _serialize(rule, report.warnings)
@@ -253,6 +254,7 @@ def update_validation_rule(
 
     if rule_update.is_active is not None:
         app_events.record_checks_on(db, current_user, survey)
+    kobo_updates.update_soon(db, survey)
     db.commit()
     db.refresh(rule)
     return _serialize(rule, report.warnings)
@@ -268,5 +270,6 @@ def delete_validation_rule(
     rule = _find(db, survey.survey_id, rule_id)
     rule_name = rule.rule_name
     db.delete(rule)
+    kobo_updates.update_soon(db, survey)
     db.commit()
     return {"message": f"Validation rule '{rule_name}' has been deleted successfully"}

@@ -37,7 +37,10 @@ const describeTranslation = (translation: Translation): { tone: Tone; text: stri
         text: message || 'Not translated: this survey has used its included translations for this month.',
       };
     case 'cancelled':
-      return { tone: 'muted', text: 'Translation stopped before it ran. It runs again on the next pull.' };
+      return {
+        tone: 'muted',
+        text: 'Translation stopped before it ran. It runs again when someone refreshes from Kobo.',
+      };
     default: {
       const reasons: Record<string, string> = {
         unconfirmed: "Not translated: the survey owner hasn't confirmed their email address yet.",
@@ -48,7 +51,7 @@ const describeTranslation = (translation: Translation): { tone: Tone; text: stri
       };
       return {
         tone: 'warn',
-        text: reasons[category] ?? "Couldn't translate this time. It will be retried on the next pull.",
+        text: reasons[category] ?? "Couldn't translate this time. It will be tried again at the next update from Kobo.",
       };
     }
   }
@@ -86,7 +89,7 @@ export const TranslationBlock: React.FC<TranslationBlockProps> = ({ translation,
           Made from an earlier transcript: the transcript was corrected since.{' '}
           {translation.origin === 'kobo'
             ? 'Kept as Kobo has it until the survey owner translates out-of-date answers again (Survey settings › Translation).'
-            : 'It is translated again on the next pull.'}
+            : 'It is translated again at the next update from Kobo.'}
         </p>
       )}
       {kobo && <p className={`text-xs ${toneClass[kobo.tone]}`}>{kobo.text}</p>}

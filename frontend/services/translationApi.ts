@@ -71,7 +71,7 @@ export interface TranslationOverview {
     from_kobo: number;
     /** Answers with no translation in the survey's language yet. */
     missing: number;
-    /** Translations made from an earlier transcript: ours are made again on the next pull. */
+    /** Translations made from an earlier transcript: ours are made again at the next update from Kobo. */
     out_of_date?: number;
     /** Of those, Kobo's: kept until the owner translates them again. */
     out_of_date_from_kobo?: number;

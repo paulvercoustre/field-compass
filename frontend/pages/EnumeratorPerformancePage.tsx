@@ -5,7 +5,7 @@ import { RequestedTab, useNavigation } from '../contexts/NavigationContext';
 import { FilterState, PerformanceData } from '../types';
 import { Spinner } from '../components/Spinner';
 import PageHeader from '../components/ui/PageHeader';
-import { PullButton, PullStartError, usePull } from '../components/activity/PullButton';
+import { UpdateNotices, UpdateStatus, useKoboUpdates } from '../components/activity/UpdateStatus';
 import CapabilityNotice from '../components/ui/CapabilityNotice';
 import SummaryTiles, { NoChecksNotice } from '../components/metrics/SummaryTiles';
 import PeriodSelect from '../components/ui/PeriodSelect';
@@ -80,7 +80,7 @@ const EnumeratorPerformancePage: React.FC<EnumeratorPerformancePageProps> = ({
       .catch(() => setConfig(null));
   }, [selectedSurvey]);
 
-  const pull = usePull(() => fetchData(true));
+  const updates = useKoboUpdates(() => fetchData(true));
 
   const open = (id: string | null) => {
     setOpenId(id);
@@ -128,11 +128,11 @@ const EnumeratorPerformancePage: React.FC<EnumeratorPerformancePageProps> = ({
         actions={
           <>
             <PeriodSelect value={period} onChange={setPeriod} />
-            <PullButton pull={pull} />
+            <UpdateStatus updates={updates} />
           </>
         }
       >
-        <PullStartError pull={pull} />
+        <UpdateNotices updates={updates} />
       </PageHeader>
 
       {sheet ? (

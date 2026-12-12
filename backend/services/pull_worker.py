@@ -34,10 +34,11 @@ def execute_pull(
     from database.models import Run, SurveyConfig, User
     from etl.kobo_fetcher import KoboFetcher, KoboFetchError, describe_kobo_error
     from etl.pipeline import ETLPipeline
+    from services import kobo_updates
     from services.auth import get_user_kobo_token
     from services.database import SessionLocal
     from services.kobo_servers import KoboAccessError, require_survey_server, survey_server
-    from services.runs import fail_run, finish_if_done
+    from services.runs import fail_run, finish_if_done, heartbeat
 
     options = options or {}
     run_uuid = run_id if isinstance(run_id, UUID) else UUID(str(run_id))
@@ -48,23 +49,33 @@ def execute_pull(
         run.status = "running"
         run.stage = "fetching"
         run.started_at = datetime.utcnow()
+        heartbeat(run)
         db.commit()
 
-        user = db.query(User).filter(User.user_id == run.started_by_user_id).first()
-        token = get_user_kobo_token(user) if user else None
         survey = db.query(SurveyConfig).filter(SurveyConfig.survey_id == run.survey_id).first()
         if survey is None:
-            fail_run(db, run, "The survey no longer exists.")
+            fail_run(db, run, "The survey no longer exists.", cause=kobo_updates.ERROR)
             return None
+        # Whose key: whoever asked, or for an automatic update the survey's owner.
+        user_id = survey.user_id if run.automatic else run.started_by_user_id
+        user = db.query(User).filter(User.user_id == user_id).first() if user_id else None
+        token = get_user_kobo_token(user) if user else None
         if user is None or not token:
-            fail_run(db, run, "No Kobo API key: add one in Account settings, then pull again.")
+            fail_run(
+                db,
+                run,
+                "The survey owner has no Kobo API key."
+                if run.automatic
+                else "No Kobo API key: add one in Account settings, then pull again.",
+                cause=kobo_updates.NO_KEY,
+            )
             return None
         # The survey's own server, never the one the user's account points at
         # now: another server's data must not fill this survey.
         try:
             require_survey_server(survey, user)
         except KoboAccessError as exc:
-            fail_run(db, run, str(exc))
+            fail_run(db, run, str(exc), cause=kobo_updates.OTHER_SERVER)
             return None
         fetcher = KoboFetcher(api_token=token, api_url=survey_server(survey))
 
@@ -77,6 +88,7 @@ def execute_pull(
                 kobo_fetcher=fetcher,
                 run=run,
                 started_by_user_id=user.user_id,
+                automatic=bool(run.automatic),
             )
             stats = pipeline.run_pipeline(
                 survey_id=str(run.survey_id),
@@ -86,12 +98,12 @@ def execute_pull(
             )
         except KoboFetchError as exc:
             db.rollback()
-            fail_run(db, run, describe_kobo_error(exc))
+            fail_run(db, run, describe_kobo_error(exc), cause=kobo_updates.cause_of(exc))
             return None
         except Exception as exc:
             logger.error("Pull %s failed: %s", run_uuid, exc, exc_info=True)
             db.rollback()
-            fail_run(db, run, f"The pull failed: {exc}"[:500])
+            fail_run(db, run, f"The pull failed: {exc}"[:500], cause=kobo_updates.ERROR)
             return None
 
         run = db.query(Run).filter(Run.run_id == run_uuid).first()
@@ -103,6 +115,11 @@ def execute_pull(
         run.status = "background"
         run.stage = "background"
         db.commit()
+        try:
+            kobo_updates.note_pull(db, run, stats, options)
+        except Exception:
+            logger.exception("Could not note pull %s on the survey's schedule", run_uuid)
+            db.rollback()
         finish_if_done(db, run.run_id)
         return stats
 

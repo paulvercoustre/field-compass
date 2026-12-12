@@ -212,8 +212,8 @@ const KoboConnection: React.FC = () => {
                 Disconnect KoboToolbox
               </h2>
               <p className="text-gray-700 dark:text-gray-300 mb-4">
-                Field Compass will delete your stored Kobo API key. You won't be able to pull new submissions or add
-                surveys until you connect again. Your surveys and their data stay as they are.
+                Field Compass will delete your stored Kobo API key. Your surveys won't update from Kobo, and you can't
+                add surveys until you connect again. Your surveys and their data stay as they are.
               </p>
               {removeError && (
                 <div className="p-3 bg-red-50 dark:bg-red-500/10 ring-1 ring-inset ring-red-600/15 dark:ring-red-400/20 rounded-lg mb-4">

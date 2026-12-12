@@ -43,7 +43,11 @@ Use this checklist to ensure all deployment steps are completed.
   - [ ] `SENTRY_DSN` (EU region) and `BACKUP_HEARTBEAT_URL`, and an uptime
         monitor on `/api/health`: see [docs/monitoring.md](docs/monitoring.md)
   - [ ] `AI_MONTHLY_BUDGET_USD`, `USAGE_ADMIN_EMAILS` for its alerts, and the
-        OpenAI and ElevenLabs accounts' own limits: see [docs/ai-budget.md](docs/ai-budget.md)
+        OpenAI and ElevenLabs accounts' own limits: see [docs/ai-budget.md](docs/ai-budget.md).
+        Surveys update from Kobo by themselves, AI reviews of new answers
+        included, so the budget is the ceiling on what that spends
+  - [ ] `AUTO_UPDATES_ENABLED`: empty keeps automatic updates from Kobo on
+        (`false` turns them off for every survey); see `backend/services/kobo_updates.py`
   - [ ] `GOOGLE_CLIENT_ID`/`_SECRET` and `MICROSOFT_CLIENT_ID`/`_SECRET` if
         people may sign in with them: see [docs/sign-in.md](docs/sign-in.md).
         The Microsoft secret expires: note its date

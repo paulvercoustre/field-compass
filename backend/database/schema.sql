@@ -130,11 +130,41 @@ CREATE TABLE runs (
     stopped_by_user_id UUID REFERENCES users(user_id) ON DELETE SET NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     started_at TIMESTAMP WITH TIME ZONE,
-    finished_at TIMESTAMP WITH TIME ZONE
+    finished_at TIMESTAMP WITH TIME ZONE,
+    automatic BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 COMMENT ON TABLE runs IS 'A pull or re-run and the background work it started; drives progress and notifications';
 COMMENT ON COLUMN runs.status IS 'queued | running (fetching, checking) | background | finished | failed | stopped';
+COMMENT ON COLUMN runs.automatic IS 'Started by Field Compass on its schedule (services/kobo_updates.py), with nobody as started_by';
+
+-- ============================================================================
+-- Table: update_schedules
+-- ============================================================================
+-- When Field Compass next updates each survey from Kobo by itself, and how
+-- its last tries went. See services/kobo_updates.py.
+-- ============================================================================
+
+CREATE TABLE update_schedules (
+    survey_id UUID PRIMARY KEY REFERENCES survey_configs(survey_id) ON DELETE CASCADE,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    next_at TIMESTAMP WITH TIME ZONE,
+    claimed_at TIMESTAMP WITH TIME ZONE,
+    pull_due BOOLEAN NOT NULL DEFAULT FALSE,
+    checked_at TIMESTAMP WITH TIME ZONE,
+    pulled_at TIMESTAMP WITH TIME ZONE,
+    last_new_at TIMESTAMP WITH TIME ZONE,
+    kobo_count INTEGER,
+    kobo_latest_id BIGINT,
+    failures INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    stopped_reason VARCHAR(32),
+    stopped_at TIMESTAMP WITH TIME ZONE
+);
+
+COMMENT ON TABLE update_schedules IS 'Automatic updates from Kobo: when each survey is next due, and how the last tries went';
+COMMENT ON COLUMN update_schedules.next_at IS 'When the next look at Kobo is due; NULL: none until someone refreshes';
+COMMENT ON COLUMN update_schedules.stopped_reason IS 'Why automatic updates stopped until someone acts (no_key, kobo_auth, ...); NULL while they go on';
 
 -- ============================================================================
 -- Table: validation_rules
@@ -628,6 +658,7 @@ CREATE INDEX idx_submissions_llm_run ON submissions_current(llm_run_id, llm_chec
 CREATE UNIQUE INDEX idx_runs_one_active_per_survey ON runs(survey_id)
     WHERE status IN ('queued', 'running');
 CREATE INDEX idx_runs_survey_created ON runs(survey_id, created_at);
+CREATE INDEX idx_update_schedules_next_at ON update_schedules(next_at);
 CREATE INDEX idx_runs_status ON runs(status) WHERE status IN ('queued', 'running', 'background');
 CREATE INDEX idx_audio_transcripts_run ON audio_transcripts(run_id, status);
 CREATE INDEX idx_audio_transcripts_kobo_run ON audio_transcripts(kobo_run_id, kobo_status);

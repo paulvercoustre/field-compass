@@ -189,7 +189,9 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
             </p>
           )}
           {checks.length > 0 && (
-            <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">Run at the next pull from Kobo.</p>
+            <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+              Run on your submissions a few minutes after you save them.
+            </p>
           )}
         </div>
         {canEdit && panel === 'none' && (

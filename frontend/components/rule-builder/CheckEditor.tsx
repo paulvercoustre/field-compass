@@ -350,7 +350,7 @@ const PreviewResult: React.FC<{ preview: CheckPreview }> = ({ preview }) => {
     >
       <p className="text-sm text-gray-900 dark:text-white">
         {preview.submissions === 0 ? (
-          'No submissions to test on yet. Pull data from Kobo first.'
+          'No submissions to test on yet. They come in from Kobo by themselves.'
         ) : (
           <>
             Flags <strong>{preview.flagged}</strong> of {preview.submissions.toLocaleString()} submissions ({share}%)

@@ -7,16 +7,20 @@ import { Spinner } from '../Spinner';
 import RunProgress, { runStatusLabel, runTitle } from './RunProgress';
 import { needReview } from '../../utils/glossary';
 
-/** One line for the header: what is running, briefly. */
+/**
+ * One line for the header: what is running, briefly. Automatic updates from
+ * Kobo stay out of it: they run every hour, and the survey's own pages say
+ * when they do. The panel lists them.
+ */
 const headline = (runs: RunSummary[]): string | null => {
-  const open = runs.filter(isOpen);
+  const open = runs.filter((run) => isOpen(run) && !run.automatic);
   if (open.length === 0) return null;
   if (open.length > 1) return `${open.length} things running`;
   const run = open[0];
   const name = run.survey_name || 'Survey';
   if (run.status === 'queued') return `${name}: starting`;
   if (run.status === 'running') {
-    return run.stage === 'fetching' ? `${name}: pulling from Kobo` : `${name}: checking`;
+    return run.stage === 'fetching' ? `${name}: updating from Kobo` : `${name}: checking`;
   }
   const parts: string[] = [];
   if (run.transcripts && run.transcripts.open > 0) {
@@ -179,6 +183,16 @@ const ActivityIndicator: React.FC = () => {
   );
 };
 
+const broughtNothing = (run: RunSummary) =>
+  !!run.automatic &&
+  run.status === 'finished' &&
+  !run.problems.length &&
+  !run.pull?.new &&
+  !run.pull?.edited &&
+  !run.ai_checks?.queued &&
+  !run.transcripts?.queued &&
+  !run.translations?.queued;
+
 /** What happened before: a survey's last runs, one line each. */
 const RecentRuns: React.FC<{ surveyId: string; exclude: Set<string> }> = ({ surveyId, exclude }) => {
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
@@ -194,9 +208,10 @@ const RecentRuns: React.FC<{ surveyId: string; exclude: Set<string> }> = ({ surv
     };
   }, [surveyId]);
 
-  const older = (runs ?? []).filter((run) => !exclude.has(run.run_id));
+  // Automatic updates that brought nothing new would fill the list, hourly.
+  const older = (runs ?? []).filter((run) => !exclude.has(run.run_id) && !broughtNothing(run));
   if (runs === null) return <p className="text-xs text-gray-500 dark:text-gray-400">Loading…</p>;
-  if (older.length === 0) return <p className="text-xs text-gray-500 dark:text-gray-400">No earlier pulls.</p>;
+  if (older.length === 0) return <p className="text-xs text-gray-500 dark:text-gray-400">Nothing earlier.</p>;
   return (
     <ul className="divide-y divide-gray-100 dark:divide-gray-800">
       {older.map((run) => {

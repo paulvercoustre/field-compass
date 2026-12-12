@@ -51,6 +51,21 @@ def _refresh_supplement(existing: SubmissionCurrent, new_data: dict[str, Any]) -
     return True
 
 
+def _naive_utc(value: datetime) -> datetime:
+    return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo else value
+
+
+def _decided_here_since(existing: SubmissionCurrent, fetched_at: datetime | None) -> bool:
+    """
+    The row changed here after Kobo's copy was read -- a reviewer's decision,
+    most likely. Kobo has the decision too, but the copy this pull read may
+    predate it: keep ours until the next pull reads Kobo's again.
+    """
+    if fetched_at is None or existing.updated_at is None:
+        return False
+    return _naive_utc(existing.updated_at) > _naive_utc(fetched_at)
+
+
 def calculate_json_diff(old_data: dict[str, Any], new_data: dict[str, Any]) -> list[dict[str, Any]]:
     """
     Calculate JSON patch diff between old and new data.
@@ -262,6 +277,7 @@ def merge_submission(
     kobo_asset_id: str | None = None,
     kobo_data: dict[str, Any] | None = None,
     kobo_api_url: str | None = None,
+    fetched_at: datetime | None = None,
 ) -> tuple[SubmissionCurrent, SubmissionHistory | None, bool]:
     """
     Merge a submission into the database (upsert with edit detection).
@@ -278,6 +294,8 @@ def merge_submission(
         kobo_asset_id: Optional Kobo asset ID for constructing edit URL
         kobo_data: Optional raw Kobo data for checking deprecatedID
         kobo_api_url: The survey's Kobo server, for the edit URL
+        fetched_at: When the pull started reading Kobo: a validation status
+            stored here since then is kept over the copy's
 
     Returns:
         Tuple of (SubmissionCurrent, SubmissionHistory or None, is_new: bool)
@@ -311,6 +329,8 @@ def merge_submission(
 
     if existing:
         new_data = _keeping_audit_times(existing.submission_data, new_data)
+        if _decided_here_since(existing, fetched_at):
+            kobo_validation_status = existing.kobo_validation_status
 
         # Check if this is an edit by looking for deprecatedID
         is_edited, edit_reason = is_edited_submission(kobo_data=kobo_data)

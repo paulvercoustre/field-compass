@@ -429,7 +429,8 @@ class TestRerunEndpoint:
 
         response = client.post(f"/api/surveys/{survey_id}/ai-checks/rerun")
         assert response.status_code == 200, response.text
-        assert response.json() == {"submissions": 2}
+        # No Kobo key here, so no pull starts: the next refresh reviews them.
+        assert response.json() == {"submissions": 2, "started": False, "run": None}
 
         db = TestingSessionLocal()
         hashes = {s.llm_rules_hash for s in db.query(SubmissionCurrent).all()}

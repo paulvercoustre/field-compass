@@ -181,7 +181,7 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
       setDraft({ ...saved.settings });
       setNotice(
         saved.settings.enabled && !settings.enabled
-          ? 'Translation is on. New answers are translated on each pull; use “Translate now” for the ones already pulled.'
+          ? 'Translation is on. New answers are translated as they come in from Kobo; use “Translate now” for the ones already in.'
           : 'Translation settings saved.'
       );
     } catch (err) {
@@ -327,7 +327,7 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
               Translate answers
             </label>
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              Each answer is translated once, in the background, on the next pull, and again if it changes.{' '}
+              Each answer is translated once, in the background, as it comes in from Kobo, and again if it changes.{' '}
               {ownKey
                 ? `Runs on your key “${key.label}”, with no Field Compass limit.`
                 : key.source === 'operator' && allowance
@@ -536,8 +536,8 @@ const TranslationCard: React.FC<TranslationCardProps> = ({ surveyId, formKey }) 
                   {outOfDateFromKobo > 0 &&
                     (outOfDateFromKobo === outOfDate
                       ? ` ${outOfDate === 1 ? 'It is' : 'They are'} Kobo's, so ${outOfDate === 1 ? 'it is' : 'they are'} kept until you translate ${outOfDate === 1 ? 'it' : 'them'} again.`
-                      : ` ${outOfDateFromKobo.toLocaleString()} of them are Kobo's, kept until you translate them again; ours are redone on the next pull.`)}
-                  {outOfDateFromKobo === 0 && ' They are translated again on the next pull.'}
+                      : ` ${outOfDateFromKobo.toLocaleString()} of them are Kobo's, kept until you translate them again; ours are redone at the next update from Kobo.`)}
+                  {outOfDateFromKobo === 0 && ' They are translated again at the next update from Kobo.'}
                 </p>
                 {canEdit && overview.available && (
                   <div className="flex flex-wrap items-center gap-2">
