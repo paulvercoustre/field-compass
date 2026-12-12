@@ -162,3 +162,35 @@ export const ChatIcon: React.FC<IconProps> = (p) => (
     <path d="M21 12a8 8 0 0 1-8 8H4l1.8-3.2A8 8 0 1 1 21 12Z" />
   </Icon>
 );
+
+export const HelpIcon: React.FC<IconProps> = (p) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.8M12 17.2v.1" />
+  </Icon>
+);
+
+export const PhoneIcon: React.FC<IconProps> = (p) => (
+  <Icon {...p}>
+    <rect x="7" y="3" width="10" height="18" rx="2" />
+    <path d="M11 17.5h2" />
+  </Icon>
+);
+
+export const ArriveIcon: React.FC<IconProps> = (p) => (
+  <Icon {...p}>
+    <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14" />
+  </Icon>
+);
+
+export const FlagIcon: React.FC<IconProps> = (p) => (
+  <Icon {...p}>
+    <path d="M6 21V4h11l-2 4 2 4H6" />
+  </Icon>
+);
+
+export const CloseIcon: React.FC<IconProps> = (p) => (
+  <Icon {...p}>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </Icon>
+);

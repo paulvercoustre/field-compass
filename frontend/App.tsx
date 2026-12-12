@@ -16,6 +16,9 @@ import ConnectAssistantPage, { connectRequestFrom } from './pages/ConnectAssista
 import Sidebar from './components/Sidebar';
 import { Spinner } from './components/Spinner';
 import SetupChecklist from './components/onboarding/SetupChecklist';
+import SetupSteps from './components/onboarding/SetupSteps';
+import HelpPanel from './components/help/HelpPanel';
+import { SetupProvider } from './contexts/SetupContext';
 import VerifyEmailBanner from './components/onboarding/VerifyEmailBanner';
 import { ActivityProvider } from './contexts/ActivityContext';
 import ActivityIndicator, { ActivityPanel } from './components/activity/ActivityIndicator';
@@ -135,6 +138,10 @@ const Shell: React.FC = () => {
     });
   };
 
+  // Help about the open page, beside it, only when asked for.
+  const [helpOpen, setHelpOpen] = useState(false);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
+
   const toSubmissions = (filters?: Partial<FilterState>) => navigate({ view: 'dashboard', filters });
   const handleAddSurvey = () => navigate({ view: 'createSurvey' });
 
@@ -185,6 +192,8 @@ const Shell: React.FC = () => {
           isUserSettingsActive={view === 'userSettings'}
           isOpen={isSidebarOpen}
           onToggle={handleSidebarToggle}
+          isHelpOpen={helpOpen}
+          onHelp={() => setHelpOpen((open) => !open)}
         />
 
         <div className="flex flex-col flex-1 min-w-0">
@@ -209,12 +218,16 @@ const Shell: React.FC = () => {
           </header>
 
           <VerifyEmailBanner />
+          {SURVEY_SCOPED_VIEWS.includes(view) && <SetupSteps />}
 
-          <main className="flex-1 min-h-0 overflow-hidden">
-            <RequiresSurvey view={view} onAddSurvey={handleAddSurvey}>
-              {views[view]}
-            </RequiresSurvey>
-          </main>
+          <div className="flex flex-1 min-h-0">
+            <main className="flex-1 min-w-0 min-h-0 overflow-hidden">
+              <RequiresSurvey view={view} onAddSurvey={handleAddSurvey}>
+                {views[view]}
+              </RequiresSurvey>
+            </main>
+            {helpOpen && <HelpPanel view={view} onClose={closeHelp} />}
+          </div>
         </div>
       </div>
       <ActivityPanel />
@@ -259,7 +272,9 @@ const AppContent: React.FC = () => {
     <SurveyProvider>
       <NavigationProvider>
         <ActivityProvider>
-          <Shell />
+          <SetupProvider>
+            <Shell />
+          </SetupProvider>
         </ActivityProvider>
       </NavigationProvider>
     </SurveyProvider>

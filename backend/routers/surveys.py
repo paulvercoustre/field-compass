@@ -38,6 +38,7 @@ from services.permissions import (
     revoke_survey_access,
 )
 from services.rate_limit import limiter
+from services.survey_config import has_checks_on
 from services.survey_deletion import delete_survey_and_data
 from settings import get_settings
 
@@ -301,6 +302,25 @@ def update_survey(
         "config_data": survey.config_data,
         "permission": "owner",
         "updated_at": updated_at.isoformat() if (updated_at := survey.updated_at) else None,
+    }
+
+
+@router.get("/surveys/{survey_id}/setup")
+def get_setup(survey: ViewableSurvey, db: DbSession, current_user: CurrentUser) -> dict[str, bool]:
+    """
+    How far a survey is through its first run, for the steps the app shows
+    until they are done: Kobo connected, submissions in, a check on, and a
+    first decision. The milestones the usage figures count (routers/admin.py).
+    """
+    in_survey = SubmissionCurrent.survey_id == survey.survey_id
+    return {
+        "kobo_connected": bool(current_user.kobo_api_token_encrypted),
+        "has_submissions": db.query(SubmissionCurrent._id).filter(in_survey).first() is not None,
+        "checks_on": has_checks_on(survey),
+        "decided": db.query(SubmissionCurrent._id)
+        .filter(in_survey, SubmissionCurrent.kobo_validation_status.is_not(None))
+        .first()
+        is not None,
     }
 
 

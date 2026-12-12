@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { FilterState, QAStatus, Submission, SubmissionFacets } from '../types';
 import { api } from '../services/api';
 import { useReviewPreferences } from '../contexts/AuthContext';
+import { useSetup } from '../contexts/SetupContext';
 import Dashboard from './Dashboard';
 
 vi.mock('../services/api', () => ({
@@ -27,6 +28,7 @@ vi.mock('../contexts/SurveyContext', () => {
 });
 vi.mock('../contexts/ActivityContext', () => ({ useActivity: () => ({ runs: [] }) }));
 vi.mock('../contexts/AuthContext', () => ({ useReviewPreferences: vi.fn() }));
+vi.mock('../contexts/SetupContext', () => ({ useSetup: vi.fn(() => null) }));
 vi.mock('../contexts/NavigationContext', () => ({
   useNavigation: () => ({ navigate: vi.fn(), reportPlace: vi.fn() }),
 }));
@@ -191,6 +193,36 @@ describe('Dashboard review loop', () => {
     fireEvent.click(view.getByRole('button', { name: 'Approve 1' }));
     await waitFor(() => expect(api.approveCleanSubmissions).toHaveBeenCalled());
     await waitFor(() => expect(view.getByRole('status').textContent).toContain('Approved 1 clean submission in Kobo.'));
+  });
+
+  it('with no check on, says nothing has been checked and offers no approval', async () => {
+    store = store.map((s) => ({ ...s, data_quality_issues: [] }));
+    vi.mocked(useSetup).mockReturnValue({
+      setup: { kobo_connected: true, has_submissions: true, checks_on: false, decided: false },
+      hidden: false,
+      hide: vi.fn(),
+      show: vi.fn(),
+      refresh: vi.fn(),
+    });
+    vi.mocked(api.getSubmissionFacets).mockImplementation(async () => ({
+      ...facets('all'),
+      tabs: { needs_review: 0, on_hold: 0, reviewed: 0, all: 3 },
+      clean: { ready: 3, waiting: 0 },
+    }));
+    // Nothing flagged, so the queue opens on All.
+    vi.mocked(api.getSubmissions).mockImplementation(async () => ({
+      submissions: store,
+      total: store.length,
+      page: 1,
+      page_size: 50,
+      review: 'all',
+      sort: 'newest',
+    }));
+    const view = render(<Dashboard />);
+    await waitFor(() => expect(view.getByText('None of these have been checked')).toBeTruthy());
+    expect(view.getByRole('button', { name: 'Turn on checks' })).toBeTruthy();
+    expect(view.queryByRole('button', { name: /^Approve 3 clean/ })).toBeNull();
+    vi.mocked(useSetup).mockReturnValue(null);
   });
 
   it('loads a long queue in parts, and J reads on past the end of what is loaded', async () => {

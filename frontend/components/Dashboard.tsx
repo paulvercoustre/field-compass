@@ -5,6 +5,8 @@ import { useSurvey } from '../contexts/SurveyContext';
 import { useActivity } from '../contexts/ActivityContext';
 import { useReviewPreferences } from '../contexts/AuthContext';
 import { useNavigation } from '../contexts/NavigationContext';
+import { useSetup } from '../contexts/SetupContext';
+import { noteDecision } from '../utils/decisionHints';
 import { getSurveyConfig, SurveyConfig } from '../services/progressApi';
 import { menuFilterCount, stillMatches } from '../utils/filterUtils';
 import { PullButton, PullStartError, usePull } from './activity/PullButton';
@@ -66,7 +68,7 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
   const surveyId = selectedSurvey?.survey_id;
   const canEdit = selectedSurvey?.permission !== 'viewer';
   const { autoAdvance, shortcuts } = useReviewPreferences();
-  const { requestedSubmission, reportPlace } = useNavigation();
+  const { requestedSubmission, reportPlace, navigate } = useNavigation();
 
   const [filters, setFilters] = useState<FilterState>(initialFilters ?? {});
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -366,6 +368,7 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
         ...(await api.updateValidationStatus(before._id, surveyId, status)),
         transcript_summary: before.transcript_summary,
       };
+      if (status) noteDecision();
       const stays = stillMatches(after, filters);
       // Back in a tab it had left (e.g. on hold, then not reviewed again): the
       // list is read again so it sits in its place.
@@ -536,7 +539,11 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
   const tab = filters.review;
   const clean = facets?.clean ?? { ready: 0, waiting: 0 };
   const narrowed = menuFilterCount(filters) > 0 || !!filters.search || !!filters.validationStatuses?.length;
-  const offerApprove = canEdit && clean.ready > 0;
+  // With no check on, nothing can be flagged: every submission looks clean
+  // without having been checked. Unknown (still loading) counts as on.
+  const setup = useSetup()?.setup;
+  const checksOn = setup?.checks_on ?? true;
+  const offerApprove = canEdit && clean.ready > 0 && checksOn;
 
   const approveButton = (
     <button
@@ -685,6 +692,27 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
         )}
         <div className={`${selected ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col`}>
           <SubmissionDetail
+            empty={
+              !checksOn && total > 0 ? (
+                <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+                  <p className="text-base font-semibold text-gray-900 dark:text-white">
+                    None of these have been checked
+                  </p>
+                  <p className="max-w-sm text-sm text-gray-600 dark:text-gray-400">
+                    No checks are on, so Field Compass can’t tell you which submissions need a look.
+                  </p>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => navigate({ view: 'settings', tab: 'quality' })}
+                      className="mt-1 h-9 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white shadow-xs hover:bg-indigo-500"
+                    >
+                      Turn on checks
+                    </button>
+                  )}
+                </div>
+              ) : undefined
+            }
             submission={selected}
             surveyConfig={surveyConfig}
             position={{ index, total }}
