@@ -566,12 +566,16 @@ jobs:
         BODY=$(curl -fsS --max-time 15 "$BASE/")
         HEADERS=$(curl -fsSI --max-time 15 "$BASE/")
 
+        # Every test below reads the page with <<<, never `echo | grep -q`:
+        # grep -q stops at its first match, and under pipefail the echo it
+        # leaves writing into a closed pipe fails the test at random.
+
         # The marketing page, not the app shell. Wrangler's framework detection
         # once deployed the React build here; this is the guard against that.
-        if ! echo "$BODY" | grep -q "Data quality for KoboToolbox surveys"; then
+        if ! grep -q "Data quality for KoboToolbox surveys" <<< "$BODY"; then
           echo "::error::unexpected page content at $BASE"; exit 1
         fi
-        if echo "$BODY" | grep -q 'id="root"'; then
+        if grep -q 'id="root"' <<< "$BODY"; then
           echo "::error::the app shell is being served at $BASE, not the site"; exit 1
         fi
         echo "✓ serving the marketing page"
@@ -579,17 +583,17 @@ jobs:
         # site/_headers is the only thing applying these -- Caddy does not serve
         # this site. Deleting that file would otherwise fail silently.
         for h in content-security-policy x-frame-options x-content-type-options; do
-          if ! echo "$HEADERS" | grep -qi "^$h:"; then
+          if ! grep -qi "^$h:" <<< "$HEADERS"; then
             echo "::error::missing $h header"; exit 1
           fi
         done
         echo "✓ security headers present"
 
         # CTAs reach the app, and no placeholder host survived a find/replace.
-        if ! echo "$BODY" | grep -q "$APP"; then
+        if ! grep -q "$APP" <<< "$BODY"; then
           echo "::error::no links to $APP — CTAs may hold a stale host"; exit 1
         fi
-        if echo "$BODY" | grep -q "app\.example\.com"; then
+        if grep -q "app\.example\.com" <<< "$BODY"; then
           echo "::error::placeholder app URL is live on the site"; exit 1
         fi
         echo "✓ CTAs point at $APP"
