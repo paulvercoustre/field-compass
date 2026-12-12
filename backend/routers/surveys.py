@@ -21,7 +21,7 @@ from database.models import (
     ValidationRule,
 )
 from routers.ai_connections import connection_summary
-from services import account_emails, app_events, invitations, mailer
+from services import account_emails, app_events, invitations, kobo_updates, mailer
 from services.ai_providers import survey_connection
 from services.auth import CurrentUser, get_user_by_email
 from services.database import DbSession
@@ -38,6 +38,7 @@ from services.permissions import (
     revoke_survey_access,
 )
 from services.rate_limit import limiter
+from services.runs import run_summary
 from services.survey_deletion import delete_survey_and_data
 from settings import get_settings
 
@@ -86,6 +87,10 @@ class UpdateAccessRequest(BaseModel):
 
 
 class McpAccessUpdate(BaseModel):
+    enabled: bool
+
+
+class KoboUpdatesUpdate(BaseModel):
     enabled: bool
 
 
@@ -225,6 +230,11 @@ def create_survey(
 
     logger.info(f"User {current_user.user_id} created survey {survey.survey_id}")
 
+    # Its submissions start coming in now, as they will by themselves from
+    # then on (services/kobo_updates.py): nobody has to know to pull.
+    first_pull = kobo_updates.start_first_pull(db, survey, current_user)
+    db.refresh(survey)
+
     return {
         "survey_id": str(survey.survey_id),
         "survey_name": survey.survey_name,
@@ -234,6 +244,7 @@ def create_survey(
         "owner_id": str(survey.user_id),
         "is_owner": True,
         "created_at": survey.created_at.isoformat() if survey.created_at else None,
+        "first_pull": run_summary(db, first_pull, survey) if first_pull else None,
     }
 
 
@@ -269,6 +280,8 @@ def update_survey(
         survey.survey_name = survey_update.survey_name
 
     if survey_update.kobo_asset_id is not None:
+        if survey_update.kobo_asset_id != survey.kobo_asset_id:
+            kobo_updates.project_changed(db, survey)
         survey.kobo_asset_id = survey_update.kobo_asset_id
 
     if survey_update.config_data is not None:
@@ -284,6 +297,9 @@ def update_survey(
                 incoming["mcp_access_enabled"] = existing_config["mcp_access_enabled"]
             else:
                 incoming.pop("mcp_access_enabled", None)
+        if incoming != existing_config:
+            # The checks may have changed: they apply to what is in already.
+            kobo_updates.update_soon(db, survey)
         survey.config_data = incoming
         app_events.record_checks_on(db, current_user, survey)
 
@@ -334,6 +350,37 @@ def set_mcp_access(
         "mcp_access_enabled": mcp_access_enabled(survey),
         "config_data": survey.config_data,
     }
+
+
+@router.get("/surveys/{survey_id}/kobo-updates")
+def get_kobo_updates(survey: ViewableSurvey, db: DbSession, current_user: CurrentUser):
+    """When the survey was last updated from Kobo, and whether it updates by itself."""
+    permission = get_user_permission(db, current_user, survey.survey_id)
+    return kobo_updates.status(db, survey, current_user, permission)
+
+
+@router.put("/surveys/{survey_id}/kobo-updates")
+def set_kobo_updates(
+    payload: KoboUpdatesUpdate,
+    survey: OwnedSurvey,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    Turn automatic updates from Kobo on or off for this survey. The owner's
+    choice: off, it updates only when someone refreshes it. Turning it on
+    updates it now, and starts again updates that had stopped.
+    """
+    kobo_updates.set_enabled(db, survey, payload.enabled)
+    db.commit()
+    logger.info(
+        "User %s set automatic updates %s on survey %s",
+        current_user.user_id,
+        "on" if payload.enabled else "off",
+        survey.survey_id,
+    )
+    permission = get_user_permission(db, current_user, survey.survey_id)
+    return kobo_updates.status(db, survey, current_user, permission)
 
 
 @router.delete("/surveys/{survey_id}")
@@ -392,13 +439,17 @@ def rerun_ai_checks(
     current_user: CurrentUser,
 ):
     """
-    Make the next pull run every submission's AI check again.
+    Run every submission's AI check again, now: a pull as the caller.
 
     A pull re-queues a check when the stored rules hash no longer matches, so
     clearing it is enough. For checks recorded as successful while the AI
     provider was in fact failing -- which they were, until failures were
     stored as such -- and for any time the owner wants a fresh pass.
     Requires owner access: re-running spends AI credit.
+
+    ``started`` is false when the pull could not start (another is under way,
+    or no Kobo key): the next refresh runs them. An automatic update doesn't:
+    it reviews new and changed answers only (services/automatic_work.py).
     """
     require_confirmed_for_ai(current_user)
 
@@ -409,7 +460,40 @@ def rerun_ai_checks(
     )
     db.commit()
     logger.info("AI checks reset for %s submissions of survey %s", count, survey.survey_id)
-    return {"submissions": count}
+    run = _start_pull_now(db, survey, current_user)
+    return {
+        "submissions": count,
+        "started": run is not None,
+        "run": run_summary(db, run, survey) if run else None,
+    }
+
+
+def _start_pull_now(db: Session, survey: SurveyConfig, user) -> Any:
+    """A pull as ``user``, queued now; None when one is under way or it can't start."""
+    from services.auth import get_user_kobo_token
+    from services.kobo_servers import on_survey_server
+    from services.pull_worker import run_pull_task
+    from services.runs import RunAlreadyActive, fail_run, start_pull
+
+    if not survey.kobo_asset_id or not get_user_kobo_token(user):
+        return None
+    if not on_survey_server(survey, user):
+        return None
+    try:
+        run = start_pull(db, survey, user)
+    except RunAlreadyActive:
+        return None
+    try:
+        result = run_pull_task.apply_async(
+            kwargs={"run_id": str(run.run_id), "options": {}}, task_id=str(run.run_id)
+        )
+    except Exception as exc:  # noqa: BLE001 -- the worker is down: say so on the run
+        logger.error("Could not queue pull %s: %s", run.run_id, exc)
+        fail_run(db, run, "The pull could not start: the background worker is unavailable.")
+        return None
+    run.task_id = result.id
+    db.commit()
+    return run
 
 
 @router.get("/surveys/{survey_id}/access")

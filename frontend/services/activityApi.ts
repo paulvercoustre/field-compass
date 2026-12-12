@@ -35,6 +35,8 @@ export interface RunSummary {
   survey_id: string;
   survey_name: string | null;
   kind: RunKind;
+  /** Started by Field Compass on its schedule, with the survey owner's Kobo key; started_by is nobody. */
+  automatic?: boolean;
   status: RunStatus;
   stage: 'queued' | 'fetching' | 'checking' | 'background' | 'done';
   started_by: { user_id: string | null; name: string | null };
@@ -114,6 +116,31 @@ export const startPull = async (surveyId: string): Promise<RunSummary> => {
   const body = await request<{ data: { run: RunSummary } }>(`/api/etl/run/${surveyId}`, { method: 'POST' });
   return body.data.run;
 };
+
+/** When a survey was last updated from Kobo, and whether it updates by itself. */
+export interface KoboUpdates {
+  /** Updates run by themselves: on for the survey, and on the server. */
+  automatic: boolean;
+  /** The owner's switch for this survey. */
+  enabled: boolean;
+  /** Whether the caller may turn it on or off (the owner). */
+  can_change: boolean;
+  /** When Kobo was last read: a pull, or a look that found nothing new. */
+  checked_at: string | null;
+  next_at: string | null;
+  /** Why the last try failed, while Field Compass keeps trying. */
+  failing: string | null;
+  /** Why updates stopped until someone acts, in the caller's words. */
+  stopped: { reason: string; text: string; action: RunAction } | null;
+}
+
+export const getKoboUpdates = (surveyId: string) => request<KoboUpdates>(`/api/surveys/${surveyId}/kobo-updates`);
+
+export const setKoboUpdates = (surveyId: string, enabled: boolean) =>
+  request<KoboUpdates>(`/api/surveys/${surveyId}/kobo-updates`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  });
 
 export const getNotifications = () =>
   request<{ notifications: AppNotification[]; unread: number }>('/api/notifications');

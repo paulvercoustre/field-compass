@@ -61,7 +61,7 @@ const KoboFormSection: React.FC<KoboFormSectionProps> = ({
         {canEdit && (
           <>
             <p className="pt-1 text-xs text-gray-500 dark:text-gray-400">
-              Each pull reads the form from Kobo again. Refresh to see a change made in Kobo now.
+              Each update from Kobo reads the form again. Refresh to see a change made in Kobo now.
             </p>
             <button
               type="button"

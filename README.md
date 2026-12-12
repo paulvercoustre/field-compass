@@ -44,7 +44,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 and register. Then, under **Account settings → Kobo connection**, connect your Kobo account, create a survey from a Kobo project link, and pull its submissions. The API docs are at http://localhost:8000/docs.
+Open http://localhost:3000 and register. Then, under **Account settings → Kobo connection**, connect your Kobo account, and create a survey from a Kobo project link: its submissions come in by themselves. The API docs are at http://localhost:8000/docs.
 
 Migrations run on their own: the `migrate` service runs `alembic upgrade head` before the API and worker start.
 

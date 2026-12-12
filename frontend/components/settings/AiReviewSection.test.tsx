@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { RunSummary } from '../../services/activityApi';
 import * as progressApi from '../../services/progressApi';
 import { DEFAULT_QUALITY_CHECKS } from '../../utils/qualityCheckSettings';
 import AiReviewSection from './AiReviewSection';
@@ -7,6 +8,8 @@ import type { SectionControls } from './SectionControls';
 
 vi.mock('../../services/progressApi', () => ({ rerunAiChecks: vi.fn() }));
 vi.mock('../ai/SurveyKeyPicker', () => ({ default: () => null }));
+const trackRun = vi.fn();
+vi.mock('../../contexts/ActivityContext', () => ({ useActivity: () => ({ trackRun }) }));
 
 const controls = (dirty: boolean): SectionControls => ({
   dirty,
@@ -36,16 +39,29 @@ const renderSection = ({ canEdit = true, dirty = false } = {}) => {
 describe('AiReviewSection', () => {
   afterEach(cleanup);
 
-  it('asks for the answers to be reviewed again and says how many', async () => {
-    vi.mocked(progressApi.rerunAiChecks).mockResolvedValue(42);
+  it('reviews the answers again now, says how many, and shows the run', async () => {
+    const run = { run_id: 'r1' } as RunSummary;
+    vi.mocked(progressApi.rerunAiChecks).mockResolvedValue({ submissions: 42, started: true, run });
+    const { view, props } = renderSection();
+
+    fireEvent.click(view.getByRole('button', { name: 'Review all answers again' }));
+
+    await waitFor(() => expect(props.onSuccess).toHaveBeenCalledWith(expect.stringMatching(/^Reviewing 42 /)));
+    expect(progressApi.rerunAiChecks).toHaveBeenCalledWith('s1');
+    expect(trackRun).toHaveBeenCalledWith(run);
+  });
+
+  it('says when they wait for the next refresh, as one is under way', async () => {
+    vi.mocked(progressApi.rerunAiChecks).mockResolvedValue({ submissions: 42, started: false, run: null });
     const { view, props } = renderSection();
 
     fireEvent.click(view.getByRole('button', { name: 'Review all answers again' }));
 
     await waitFor(() =>
-      expect(props.onSuccess).toHaveBeenCalledWith('42 submissions will be reviewed again on the next pull.')
+      expect(props.onSuccess).toHaveBeenCalledWith(
+        '42 submissions will be reviewed again at the next refresh from Kobo.'
+      )
     );
-    expect(progressApi.rerunAiChecks).toHaveBeenCalledWith('s1');
   });
 
   it('lets editors pick questions straight away, and viewers only read them', () => {

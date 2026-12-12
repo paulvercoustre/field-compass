@@ -59,10 +59,14 @@ STALLED_HISTORY_IMPORT = timedelta(hours=6)
 _RATE_WINDOW = timedelta(minutes=2)
 _ETA_AFTER = 10
 
-# A pull that has said nothing for this long has lost its worker.
-STALLED_PULL_RUNNING = timedelta(hours=2)
+# A pull that has said nothing for this long has lost its worker (a deploy
+# stopped it, say). A pull says it is alive at least every minute
+# (etl/pipeline.py), so this is long enough for a slow page from Kobo.
+STALLED_PULL_SILENT = timedelta(minutes=20)
 STALLED_PULL_QUEUED = timedelta(hours=1)
 KEEP_RUNS_FOR = timedelta(days=90)
+# Automatic updates that brought nothing new are history nobody reads.
+KEEP_EMPTY_AUTOMATIC_RUNS_FOR = timedelta(days=7)
 
 
 class RunAlreadyActive(Exception):
@@ -97,8 +101,13 @@ def active_pull(db: Session, survey_id: UUID) -> Run | None:
     )
 
 
-def start_pull(db: Session, survey: SurveyConfig, user: User | None) -> Run:
-    """A queued pull run; :class:`RunAlreadyActive` when one is under way."""
+def start_pull(
+    db: Session, survey: SurveyConfig, user: User | None, *, automatic: bool = False
+) -> Run:
+    """
+    A queued pull run; :class:`RunAlreadyActive` when one is under way. An
+    automatic one (services/kobo_updates.py) is started by nobody.
+    """
     existing = active_pull(db, survey.survey_id)
     if existing is not None:
         raise RunAlreadyActive(existing)
@@ -106,6 +115,7 @@ def start_pull(db: Session, survey: SurveyConfig, user: User | None) -> Run:
         survey_id=survey.survey_id,
         kind=PULL,
         started_by_user_id=user.user_id if user else None,
+        automatic=automatic,
         status="queued",
         stage="queued",
         stats={},
@@ -146,6 +156,24 @@ def update_stats(run: Run, **values: Any) -> None:
     stats = dict(run.stats or {})
     stats.update(values)
     run.stats = stats  # reassigned so the JSON column is marked changed
+
+
+def heartbeat(run: Run) -> None:
+    """The pull is alive: the sweep leaves it running. Not committed."""
+    update_stats(run, heartbeat=datetime.utcnow().isoformat())
+
+
+def _last_sign_of_life(run: Run) -> datetime | None:
+    beat = (run.stats or {}).get("heartbeat")
+    if beat:
+        try:
+            return datetime.fromisoformat(beat)
+        except ValueError:
+            pass
+    started = run.started_at
+    if started is not None and started.tzinfo is not None:
+        started = started.astimezone(UTC).replace(tzinfo=None)
+    return started
 
 
 def stop_requested(db: Session, run_id: UUID) -> bool:
@@ -626,6 +654,7 @@ def run_summary(db: Session, run: Run, survey: SurveyConfig | None = None) -> di
         "survey_id": str(run.survey_id),
         "survey_name": survey.survey_name if survey else None,
         "kind": run.kind,
+        "automatic": bool(run.automatic),
         "history": history_progress(run),
         "status": run.status,
         "stage": run.stage,
@@ -710,7 +739,7 @@ def _finished_text(summary: dict[str, Any]) -> tuple[str, str]:
         parts.append(
             "Stopped before the end."
             if history
-            else "Stopped before the end; the rest is picked up by the next pull."
+            else "Stopped before the end; the next update from Kobo picks up the rest."
         )
     title = {
         PULL: f"{name}: pull finished",
@@ -766,11 +795,18 @@ def finish_if_done(db: Session, run_id: UUID | str | None) -> bool:
     return True
 
 
-def fail_run(db: Session, run: Run, message: str) -> None:
+def fail_run(db: Session, run: Run, message: str, cause: str | None = None) -> None:
+    """
+    End a run that failed, and tell whoever started it (nobody, for an
+    automatic update: services/kobo_updates.py decides whom to tell, from
+    ``cause``). Commits.
+    """
     run.status = "failed"
     run.stage = "done"
     run.error = message
     run.finished_at = datetime.utcnow()
+    if cause:
+        update_stats(run, cause=cause)
     survey = db.query(SurveyConfig).filter(SurveyConfig.survey_id == run.survey_id).first()
     name = survey.survey_name if survey else "Survey"
     notify(
@@ -824,12 +860,13 @@ def notify_pause(
 def stop_run(db: Session, run: Run, user: User) -> list[str]:
     """
     Stop a run's remaining work: queued AI reviews, transcriptions and translations are
-    cancelled (the next pull picks them up again), unsent transcripts stay
+    cancelled (a refresh from Kobo picks them up again; an automatic update
+    leaves them), unsent transcripts stay
     unsent. Items already in progress finish. A pull still fetching stops
     queueing after the submission it is on. Returns the job ids to revoke.
     """
     name = user_name(user) or "someone"
-    message = f"cancelled: Stopped by {name}. It runs again on the next pull."
+    message = f"cancelled: Stopped by {name}. It runs again when someone refreshes from Kobo."
     update_stats(run, stop_requested=True)
     run.stopped_by_user_id = user.user_id
 
@@ -941,16 +978,18 @@ def fail_stalled_kobo_sends(db: Session, model, now: datetime) -> int:
 def sweep_runs(db: Session, now: datetime | None = None) -> dict[str, int]:
     """
     Fail pulls that lost their worker, finish background runs whose items all
-    ended, and forget runs older than 90 days. Runs on Celery beat.
+    ended, and forget runs older than 90 days (automatic updates that brought
+    nothing new, after a week). Runs on Celery beat.
     """
     now = now or datetime.utcnow()
     swept = {"failed": 0, "finished": 0, "deleted": 0}
-    stalled = (
+    silent_since = now - STALLED_PULL_SILENT
+    running = db.query(Run).filter(Run.status == "running").all()
+    stalled = [
+        run for run in running if (alive := _last_sign_of_life(run)) is None or alive < silent_since
+    ] + (
         db.query(Run)
-        .filter(
-            ((Run.status == "running") & (Run.started_at < now - STALLED_PULL_RUNNING))
-            | ((Run.status == "queued") & (Run.created_at < now - STALLED_PULL_QUEUED))
-        )
+        .filter(Run.status == "queued", Run.created_at < now - STALLED_PULL_QUEUED)
         .all()
     )
     for run in stalled:
@@ -987,5 +1026,18 @@ def sweep_runs(db: Session, now: datetime | None = None) -> dict[str, int]:
         .filter(Run.status.notin_(RUN_OPEN), Run.created_at < now - KEEP_RUNS_FOR)
         .delete(synchronize_session=False)
     )
+    empty = [
+        run.run_id
+        for run in db.query(Run).filter(
+            Run.automatic.is_(True),
+            Run.status == "finished",
+            Run.created_at < now - KEEP_EMPTY_AUTOMATIC_RUNS_FOR,
+        )
+        if not (run.stats or {}).get("created") and not (run.stats or {}).get("edited")
+    ]
+    if empty:
+        swept["deleted"] += (
+            db.query(Run).filter(Run.run_id.in_(empty)).delete(synchronize_session=False)
+        )
     db.commit()
     return swept

@@ -218,7 +218,7 @@ const AudioTranscriptionCard: React.FC<AudioTranscriptionCardProps> = ({
       }
       setNotice(
         (saved.settings.enabled && !settings.enabled
-          ? 'Transcription is on. New recordings are transcribed on each pull; use “Transcribe now” for the ones already pulled.'
+          ? 'Transcription is on. New recordings are transcribed as they come in from Kobo; use “Transcribe now” for the ones already in.'
           : 'Transcription settings saved.') + translationNote
       );
     } catch (err) {
@@ -361,7 +361,7 @@ const AudioTranscriptionCard: React.FC<AudioTranscriptionCardProps> = ({
               Transcribe audio answers
             </label>
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              Each new recording is transcribed once, in the background, on the next pull.{' '}
+              Each new recording is transcribed once, in the background, as it comes in from Kobo.{' '}
               {ownKey
                 ? `Runs on the key \u201c${overview.key.label}\u201d, with no Field Compass limit.`
                 : overview.key.source === 'operator'
@@ -774,7 +774,7 @@ const AudioTranscriptionCard: React.FC<AudioTranscriptionCardProps> = ({
           <>
             <p>
               {estimate.recordings === 0
-                ? 'Every recording already pulled has a transcript.'
+                ? 'Every recording so far has a transcript.'
                 : `About ${estimate.recordings.toLocaleString()} ${estimate.recordings === 1 ? 'recording' : 'recordings'}${
                     estimate.known_minutes
                       ? estimate.known_minutes < 1.5

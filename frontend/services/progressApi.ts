@@ -1,6 +1,7 @@
 import { ProgressData, PerformanceData, SamplingMode } from '../types';
 
 import { request } from './apiBase';
+import { RunSummary } from './activityApi';
 import { rememberCheckNames } from '../utils/issueNames';
 
 export interface Survey {
@@ -147,8 +148,11 @@ export const getSurveyConfig = async (surveyId: string) => {
   return config;
 };
 
+/** A new survey, with the pull that brings its submissions in, when it could start. */
+export type CreatedSurvey = SurveyConfig & { first_pull?: RunSummary | null };
+
 export const createSurvey = (surveyData: SurveyCreate) =>
-  request<SurveyConfig>('/api/surveys', { method: 'POST', body: JSON.stringify(surveyData) });
+  request<CreatedSurvey>('/api/surveys', { method: 'POST', body: JSON.stringify(surveyData) });
 
 export const updateSurvey = (surveyId: string, updates: Partial<SurveyCreate>) =>
   request<SurveyConfig>(`/api/surveys/${surveyId}`, { method: 'PUT', body: JSON.stringify(updates) });
@@ -159,15 +163,15 @@ export const deleteSurvey = async (surveyId: string): Promise<void> => {
 };
 
 /**
- * Make the next pull run every submission's AI check again (owner only).
- * Returns how many submissions will be re-checked.
+ * Run every submission's AI check again, now (owner only): a refresh from
+ * Kobo as the caller. `run` is null when it could not start (one is under
+ * way): the next refresh runs them.
  */
-export const rerunAiChecks = async (surveyId: string): Promise<number> => {
-  const data = await request<{ submissions: number }>(`/api/surveys/${surveyId}/ai-checks/rerun`, {
-    method: 'POST',
-  });
-  return data.submissions;
-};
+export const rerunAiChecks = (surveyId: string) =>
+  request<{ submissions: number; started: boolean; run: RunSummary | null }>(
+    `/api/surveys/${surveyId}/ai-checks/rerun`,
+    { method: 'POST' }
+  );
 
 /** Allow or block AI assistant (MCP) access on this survey (survey owner only). */
 export const setSurveyMcpAccess = async (surveyId: string, enabled: boolean): Promise<boolean> => {

@@ -13,7 +13,15 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from fastapi.security import OAuth2PasswordRequestForm
 
 from database.models import SurveyConfig, User
-from services import account_emails, api_tokens, app_events, email_tokens, invitations, mailer
+from services import (
+    account_emails,
+    api_tokens,
+    app_events,
+    email_tokens,
+    invitations,
+    kobo_updates,
+    mailer,
+)
 from services.auth import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
     TERMS_VERSION,
@@ -440,6 +448,7 @@ def set_kobo_api_key(
     current_user.kobo_api_token_encrypted = encrypt_api_key(api_key_data.kobo_api_token.strip())
     current_user.updated_at = datetime.utcnow()
     app_events.record(db, app_events.KOBO_CONNECTED, user=current_user)
+    kobo_updates.resume_for_owner(db, current_user)
     db.commit()
     db.refresh(current_user)
 
@@ -606,6 +615,8 @@ def set_kobo_connection(
     current_user.kobo_api_token_encrypted = encrypt_api_key(api_token)
     current_user.updated_at = datetime.utcnow()
     app_events.record(db, app_events.KOBO_CONNECTED, user=current_user, details={"server": api_url})
+    # Their surveys' automatic updates that stopped for want of a key start again.
+    kobo_updates.resume_for_owner(db, current_user)
     db.commit()
     db.refresh(current_user)
 

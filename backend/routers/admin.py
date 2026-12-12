@@ -194,9 +194,11 @@ def get_usage(
     users = db.query(User).all()
     signups = [_naive_utc(u.created_at) for u in users if u.created_at]
     surveys = db.query(SurveyConfig.survey_id, SurveyConfig.user_id, SurveyConfig.created_at).all()
+    # Pulls people asked for: automatic updates (services/kobo_updates.py) say
+    # nothing about whether anyone uses the app.
     pulls = (
         db.query(Run.survey_id, Run.started_by_user_id, Run.created_at)
-        .filter(Run.kind == PULL)
+        .filter(Run.kind == PULL, Run.automatic.is_(False))
         .all()
     )
     events = (

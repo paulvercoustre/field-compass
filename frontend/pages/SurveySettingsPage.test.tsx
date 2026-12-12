@@ -34,6 +34,8 @@ vi.mock('../contexts/SurveyContext', () => ({
 // Cards that fetch their own data; not what these tests are about.
 vi.mock('../components/transcription/AudioTranscriptionCard', () => ({ default: () => null }));
 vi.mock('../components/translation/TranslationCard', () => ({ default: () => null }));
+vi.mock('../components/settings/KoboUpdatesSection', () => ({ default: () => null }));
+vi.mock('../contexts/ActivityContext', () => ({ useActivity: () => ({ trackRun: vi.fn() }) }));
 vi.mock('../components/ai/SurveyKeyPicker', () => ({
   default: ({ use }: { use: string }) => <span>key picker: {use}</span>,
 }));

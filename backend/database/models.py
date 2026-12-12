@@ -712,9 +712,13 @@ class Run(Base):
     )
     # pull | ai_rerun | transcription_rerun | kobo_resend
     kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Nobody, for an automatic update from Kobo (services/kobo_updates.py).
     started_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True
     )
+    # Started by Field Compass on its schedule, with the survey owner's Kobo
+    # key: notifies nobody, and runs less AI work than a pull someone asks for.
+    automatic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # queued | running | background | finished | failed | stopped
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     # queued | fetching | checking | background | done
@@ -740,6 +744,48 @@ class Run(Base):
             sqlite_where=text("status IN ('queued', 'running')"),
         ),
     )
+
+
+class UpdateSchedule(Base):
+    """
+    When Field Compass next updates a survey from Kobo by itself, and how the
+    last tries went. One row per survey; see services/kobo_updates.py.
+    """
+
+    __tablename__ = "update_schedules"
+
+    survey_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("survey_configs.survey_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    # The owner's switch.
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # When the next look at Kobo is due. NULL: none planned until someone
+    # refreshes (a survey nobody had touched in 30 days when this began).
+    next_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Set while an update is handed to the worker: at most one at a time.
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The next update reads every submission, whatever Kobo's count says: the
+    # checks or the project changed.
+    pull_due: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # When Kobo was last read: a pull, or a look that found nothing new.
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When every submission was last read.
+    pulled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When a pull last brought a new or edited submission.
+    last_new_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # What Kobo had then: how many submissions, and the newest one.
+    kobo_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kobo_latest_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Automatic tries in a row that failed, and why the last one did.
+    failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Why automatic updates stopped until someone acts, or NULL while they go on.
+    stopped_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (Index("idx_update_schedules_next_at", "next_at"),)
 
 
 class AudioTranscript(Base):
