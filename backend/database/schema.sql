@@ -189,6 +189,7 @@ CREATE TABLE submissions_current (
     reviewer_notes TEXT,
     last_validated_at TIMESTAMP WITH TIME ZONE,
     validation_rule_hash VARCHAR(64),
+    kobo_changed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     llm_check_status VARCHAR(20) DEFAULT 'skipped' NOT NULL,
     llm_rules_hash VARCHAR(64),
     llm_input_hash VARCHAR(64),
@@ -226,6 +227,8 @@ COMMENT ON COLUMN submissions_current.kobo_edit_url IS 'Deep link to view/edit t
 COMMENT ON COLUMN submissions_current.reviewer_notes IS 'Optional free-text notes entered by reviewers';
 COMMENT ON COLUMN submissions_current.last_validated_at IS 'When validation checks last ran, for incremental revalidation';
 COMMENT ON COLUMN submissions_current.validation_rule_hash IS 'Hash of the rule config used at last validation';
+COMMENT ON COLUMN submissions_current.kobo_changed_at IS
+    'When a pull last found Kobo''s copy changed; the checks run again once it is later than last_validated_at';
 COMMENT ON COLUMN submissions_current.llm_check_status IS 'Status of qualitative LLM checks: pending, running, success, failed, skipped';
 COMMENT ON COLUMN submissions_current.llm_rules_hash IS 'Hash of LLM qualitative rule/config at last run';
 COMMENT ON COLUMN submissions_current.llm_input_hash IS 'Hash of normalized qualitative input values at last run';

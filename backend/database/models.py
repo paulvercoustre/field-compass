@@ -263,6 +263,13 @@ class SubmissionCurrent(Base):
     validation_rule_hash: Mapped[str | None] = mapped_column(
         String(64), nullable=True
     )  # Hash of rule config used for validation
+    # When a pull last found Kobo's copy changed (etl/data_merger.py), and
+    # nothing else moves it: the checks run again once it is later than
+    # last_validated_at. Not updated_at, which every write to the row moves,
+    # the checks' own included.
+    kobo_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow
+    )
     # LLM qualitative check tracking fields
     llm_check_status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="skipped"
