@@ -29,6 +29,7 @@ from services.ai_allowance import (
     not_run_message,
 )
 from services.ai_providers import paused_error, survey_connection
+from services.automatic_work import may_review
 from services.email_confirmation import unconfirmed_owner_error
 
 logger = logging.getLogger(__name__)
@@ -62,7 +63,12 @@ def transcript_views(db: Session, survey_id: UUID, submission_id: int) -> dict[s
 
 class AIReviewQueuer:
     def __init__(
-        self, db: Session, survey_config: SurveyConfig, engine, run_id: UUID | None = None
+        self,
+        db: Session,
+        survey_config: SurveyConfig,
+        engine,
+        run_id: UUID | None = None,
+        automatic: bool = False,
     ):
         from services.ai_service import AIService
 
@@ -70,6 +76,9 @@ class AIReviewQueuer:
         self.survey = survey_config
         self.engine = engine
         self.run_id = run_id
+        # An automatic update: reviews for new and changed answers only
+        # (services/automatic_work.py).
+        self.automatic = automatic
         connection = survey_connection(db, survey_config)
         self.model = connection.check_model if connection else AIService().qual_check_model
         self.rules_hash = engine.compute_llm_rules_hash(self.model)
@@ -123,6 +132,15 @@ class AIReviewQueuer:
         if not needs:
             self.stats["llm_skipped"] += 1
             return reason
+        if self.automatic and not may_review(
+            reason,
+            input_changed=submission.llm_input_hash != input_hash,
+            error=submission.llm_last_error,
+            failed_at=submission.llm_checked_at,
+        ):
+            # Left as it is, for the next refresh.
+            self.stats["llm_held"] += 1
+            return "held"
         if waiting:
             # Hashes stay as they were, so the review is still "needed" once
             # the transcript is in.

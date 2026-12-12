@@ -130,6 +130,10 @@ class Settings(BaseModel):
     audit_dir: str | None = None
     # Kobo servers on private networks or plain http (services/kobo_servers.py).
     kobo_allow_private_servers: bool = False
+    # Field Compass updating surveys from Kobo by itself (services/kobo_updates.py).
+    # Unset: on, except in development, where it would read real projects and
+    # spend real AI credit from a laptop.
+    auto_updates_enabled: bool | None = None
 
     # --- AI on the operator's key ---------------------------------------------
     openai_api_key: str | None = None
@@ -244,6 +248,13 @@ class Settings(BaseModel):
     @property
     def operator_transcription_key(self) -> str | None:
         return (self.elevenlabs_api_key or "").strip() or None
+
+    @property
+    def auto_updates(self) -> bool:
+        """Whether surveys are updated from Kobo on a schedule."""
+        if self.auto_updates_enabled is None:
+            return not self.is_development
+        return self.auto_updates_enabled
 
     @property
     def allowance_enabled(self) -> bool:

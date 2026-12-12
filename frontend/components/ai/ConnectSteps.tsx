@@ -134,7 +134,8 @@ const ConnectSteps: React.FC = () => {
         <CopyBlock text={IMPROVE_CHECKS_PROMPT} label="Copy the question about existing checks" />
       </div>
       <p className={note}>
-        The checks it adds appear in the survey's custom checks, marked Assistant, and run at the next pull from Kobo.
+        The checks it adds appear in the survey's custom checks, marked Assistant, and run on your submissions a few
+        minutes later.
       </p>
     </div>
   );

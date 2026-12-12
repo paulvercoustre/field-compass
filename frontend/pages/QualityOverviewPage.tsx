@@ -14,7 +14,7 @@ import Banner from '../components/ui/Banner';
 import { Card, CardHeader } from '../components/ui/Card';
 import { SubTabButton } from '../components/ui/SubTabButton';
 import TermInfo from '../components/ui/TermInfo';
-import { PullButton, PullStartError, usePull } from '../components/activity/PullButton';
+import { noSubmissionsYet, UpdateNotices, UpdateStatus, useKoboUpdates } from '../components/activity/UpdateStatus';
 import SummaryTiles, { NoChecksNotice } from '../components/metrics/SummaryTiles';
 import { ReviewCount } from '../components/metrics/ReviewBar';
 import DailyChart from '../components/charts/DailyChart';
@@ -118,7 +118,7 @@ const QualityOverviewPage: React.FC<QualityOverviewPageProps> = ({
     if (tab === 'by-question' && questions?.key !== questionsKey) loadQuestions();
   }, [tab, questions?.key, questionsKey, loadQuestions]);
 
-  const pull = usePull(() => {
+  const updates = useKoboUpdates(() => {
     load(true);
     if (questions) loadQuestions();
   });
@@ -179,7 +179,7 @@ const QualityOverviewPage: React.FC<QualityOverviewPageProps> = ({
             {period === 'all' ? 'No submissions yet' : 'No submissions in this period'}
           </h2>
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            {period === 'all' ? 'Refresh from Kobo to pull them.' : 'Choose a longer period, or all time.'}
+            {period === 'all' ? noSubmissionsYet(updates) : 'Choose a longer period, or all time.'}
           </p>
         </div>
       );
@@ -277,11 +277,11 @@ const QualityOverviewPage: React.FC<QualityOverviewPageProps> = ({
         actions={
           <>
             <PeriodSelect value={period} onChange={setPeriod} />
-            <PullButton pull={pull} />
+            <UpdateStatus updates={updates} />
           </>
         }
       >
-        <PullStartError pull={pull} />
+        <UpdateNotices updates={updates} />
       </PageHeader>
       <div className="flex-1 overflow-y-auto p-4 text-gray-700 md:p-6 dark:text-gray-300">
         <div className="mx-auto max-w-screen-2xl space-y-5">

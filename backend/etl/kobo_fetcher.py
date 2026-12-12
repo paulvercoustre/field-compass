@@ -6,6 +6,7 @@ Fetches submissions and audit logs from KoboToolbox API.
 import logging
 import os
 import time
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 from urllib.parse import urljoin, urlparse
@@ -129,6 +130,7 @@ class KoboFetcher:
         start: datetime | None = None,
         limit: int | None = 30000,
         query: dict | None = None,
+        on_page: Callable[[int], None] | None = None,
     ) -> list[dict[str, Any]]:
         """
         Fetch all submissions for a given asset (survey).
@@ -138,6 +140,7 @@ class KoboFetcher:
             start: Only fetch submissions after this datetime (optional)
             limit: Maximum number of submissions to fetch
             query: Additional query parameters
+            on_page: Called with the number read so far after each page
 
         Returns:
             List of submission dictionaries
@@ -186,6 +189,8 @@ class KoboFetcher:
                 logger.info(
                     f"Fetched {len(submissions)} submissions (total: {len(all_submissions)})"
                 )
+                if on_page is not None:
+                    on_page(len(all_submissions))
 
                 # Check if there are more results
                 if len(submissions) < page_size:
@@ -211,6 +216,36 @@ class KoboFetcher:
         if effective_limit is not None:
             return all_submissions[:effective_limit]
         return all_submissions
+
+    def submission_marker(self, asset_uid: str) -> tuple[int, int | None]:
+        """
+        How many submissions Kobo has for the project, and the newest one's
+        ``_id``: one small request, for an automatic update to know whether
+        anything came in since (services/kobo_updates.py). Raises
+        :class:`KoboFetchError`.
+        """
+        import json
+
+        try:
+            response = self._make_request(
+                f"/assets/{asset_uid}/data/",
+                params={
+                    "format": "json",
+                    "limit": 1,
+                    "sort": json.dumps({"_id": -1}),
+                    "fields": json.dumps(["_id"]),
+                },
+            )
+        except requests.RequestException as e:
+            status = (
+                e.response.status_code
+                if isinstance(e, requests.HTTPError) and e.response is not None
+                else None
+            )
+            raise KoboFetchError(str(e), status=status) from e
+        results = response.get("results") or []
+        latest = results[0].get("_id") if results and isinstance(results[0], dict) else None
+        return int(response.get("count") or 0), latest
 
     def download_audit_log(self, audit_url: str, output_path: str) -> bool:
         """

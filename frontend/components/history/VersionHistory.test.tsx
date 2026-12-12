@@ -92,7 +92,7 @@ describe('TranslationBlock', () => {
   it('says when a translation is of an earlier transcript, and what happens next', () => {
     const ours = render(<TranslationBlock translation={translation({ out_of_date: true })} />);
     expect(ours.container.textContent).toContain('Made from an earlier transcript');
-    expect(ours.container.textContent).toContain('translated again on the next pull');
+    expect(ours.container.textContent).toContain('translated again at the next update from Kobo');
     cleanup();
     const kobos = render(<TranslationBlock translation={translation({ out_of_date: true, origin: 'kobo' })} />);
     expect(kobos.container.textContent).toContain('until the survey owner translates out-of-date answers again');

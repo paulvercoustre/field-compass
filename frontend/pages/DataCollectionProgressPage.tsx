@@ -6,7 +6,7 @@ import { FilterState, ProgressData } from '../types';
 import { Spinner } from '../components/Spinner';
 import PageHeader from '../components/ui/PageHeader';
 import { Card, CardHeader } from '../components/ui/Card';
-import { PullButton, PullStartError, usePull } from '../components/activity/PullButton';
+import { UpdateNotices, UpdateStatus, useKoboUpdates } from '../components/activity/UpdateStatus';
 import ProgressSummary from '../components/progress-tracker/ProgressSummary';
 import CollectionChart from '../components/progress-tracker/CollectionChart';
 import ProgressTable from '../components/progress-tracker/ProgressTable';
@@ -56,12 +56,12 @@ const DataCollectionProgressPage: React.FC<DataCollectionProgressPageProps> = ({
     fetchData();
   }, [fetchData]);
 
-  const pull = usePull(() => fetchData(true));
+  const updates = useKoboUpdates(() => fetchData(true));
 
   return (
     <div className="flex flex-col h-full">
-      <PageHeader title="Progress" actions={<PullButton pull={pull} />}>
-        <PullStartError pull={pull} />
+      <PageHeader title="Progress" actions={<UpdateStatus updates={updates} />}>
+        <UpdateNotices updates={updates} />
       </PageHeader>
 
       <div className="flex-1 overflow-y-auto p-4 md:p-6 text-gray-700 dark:text-gray-300">

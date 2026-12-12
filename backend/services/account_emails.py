@@ -246,6 +246,38 @@ def shared_with_you_email(
     )
 
 
+def updates_stopped_email(user: User, survey: SurveyConfig, why: str, path: str) -> Email:
+    """
+    To a survey's owner, once, when Field Compass stops updating it from Kobo
+    by itself (services/kobo_updates.py): why, and where to fix it.
+    """
+    return _email(
+        to=user.email,
+        about=f"user {user.user_id}",
+        message=Message(
+            subject=f"Field Compass stopped updating {survey.survey_name} from Kobo",
+            preview="New submissions won't come in until it's fixed.",
+            heading="Automatic updates stopped",
+            paragraphs=(
+                (
+                    "Field Compass updates ",
+                    Bold(survey.survey_name),
+                    " from KoboToolbox by itself, and has stopped: ",
+                    why,
+                ),
+                (
+                    "New submissions won't come in until it's fixed. Once it is, updates "
+                    "start again by themselves.",
+                ),
+            ),
+            action="Open Field Compass",
+            link=app_link(path),
+            paste_link=False,
+            reason="you own this survey on Field Compass",
+        ),
+    )
+
+
 def usd(micros: int) -> str:
     """$150, $120.40: whole dollars without cents."""
     dollars = micros / 1_000_000
@@ -276,8 +308,8 @@ def ai_budget_email(to: str, budget: ai_budget.Budget, share: float) -> Email:
             (
                 "The included AI is ",
                 Bold(f"paused for everyone until {resumes}"),
-                ": reviews, translations and transcriptions wait and run on the first pull "
-                "after, and AI rule requests are refused. Surveys on their own AI keys keep "
+                ": reviews, translations and transcriptions wait and run on the first update "
+                "from Kobo after, and AI rule requests are refused. Surveys on their own AI keys keep "
                 "working.",
             ),
             (raise_it,),

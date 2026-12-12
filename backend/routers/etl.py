@@ -32,7 +32,9 @@ def _already_running(db: Session, error: RunAlreadyActive) -> JSONResponse:
     return JSONResponse(
         status_code=409,
         content={
-            "detail": f"A pull is already running, started by {who} at {when}.",
+            "detail": f"An automatic update from Kobo is already running, started at {when}."
+            if error.run.automatic
+            else f"A pull is already running, started by {who} at {when}.",
             "run": summary,
         },
     )

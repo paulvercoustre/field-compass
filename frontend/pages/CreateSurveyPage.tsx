@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSurvey } from '../contexts/SurveyContext';
 import { useNavigation } from '../contexts/NavigationContext';
+import { useActivity } from '../contexts/ActivityContext';
 import { createSurvey, Survey, SurveyCreate } from '../services/progressApi';
 import { KoboToolData } from '../types';
 import { Spinner } from '../components/Spinner';
@@ -23,6 +24,7 @@ import { koboToolPayload, projectFormToKoboTool } from '../utils/koboForm';
 const CreateSurveyPage: React.FC = () => {
   const { refreshSurveys, setSelectedSurvey } = useSurvey();
   const { navigate } = useNavigation();
+  const { trackRun } = useActivity();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -233,6 +235,8 @@ const CreateSurveyPage: React.FC = () => {
       });
 
       setSuccess('Survey created successfully!');
+      // Its submissions are on their way from Kobo already: show it.
+      if (newSurvey.first_pull) trackRun(newSurvey.first_pull);
 
       // Select the new survey, then ask whether to set up its checks now.
       const surveys = await refreshSurveys();
@@ -483,7 +487,10 @@ const CreateSurveyPage: React.FC = () => {
         onConfirm={handleConfigureNow}
         onCancel={handleConfigureLater}
       >
-        <p>Survey created. Set up its quality checks now?</p>
+        <p>
+          Survey created. Its submissions are coming in from Kobo now, and new ones will by themselves. Set up its
+          quality checks while they do?
+        </p>
       </ConfirmDialog>
     </div>
   );

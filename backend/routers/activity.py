@@ -117,7 +117,8 @@ def stop_run_endpoint(
 ):
     """
     Stop a run's remaining work. Whoever started it, or the survey's owner.
-    Work already in progress finishes; the rest runs again on the next pull.
+    Work already in progress finishes; the rest runs again when someone refreshes
+    from Kobo (automatic updates leave it).
     """
     run = _run_for(db, run_id, current_user)
     permission = get_user_permission(db, current_user, run.survey_id)

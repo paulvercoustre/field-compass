@@ -7,7 +7,7 @@ import { useReviewPreferences } from '../contexts/AuthContext';
 import { useNavigation } from '../contexts/NavigationContext';
 import { getSurveyConfig, SurveyConfig } from '../services/progressApi';
 import { menuFilterCount, stillMatches } from '../utils/filterUtils';
-import { PullButton, PullStartError, usePull } from './activity/PullButton';
+import { noSubmissionsYet, UpdateNotices, UpdateStatus, useKoboUpdates } from './activity/UpdateStatus';
 import SubmissionList, { TUCK_MS } from './SubmissionList';
 import SubmissionDetail from './SubmissionDetail';
 import QueueHeader from './review/QueueHeader';
@@ -99,7 +99,7 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
   const { runs } = useActivity();
   // Progress and outcome are in the activity indicator in the top bar; the
   // list below is re-read as the run moves on.
-  const pull = usePull();
+  const updates = useKoboUpdates();
 
   const select = useCallback((submission: Submission | null) => {
     setSelected(submission);
@@ -261,7 +261,7 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
   // Re-read submissions as the survey's background work moves on, rather
   // than on a timer: when the pull lands, and as reviews and transcripts
   // finish. At most every few seconds.
-  const { run, pulling: pullBusy } = pull;
+  const { run, pulling: pullBusy } = updates;
   const surveyRunsKey = useMemo(
     () =>
       runs
@@ -610,7 +610,7 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
         {tab === 'needs_review'
           ? 'Every submission with findings has a decision.'
           : tab === 'all'
-            ? 'Refresh from Kobo to pull them in.'
+            ? noSubmissionsYet(updates)
             : null}
       </p>
       {tab === 'needs_review' && offerApprove && (
@@ -638,8 +638,8 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Submissions" actions={<PullButton pull={pull} />}>
-        <PullStartError pull={pull} />
+      <PageHeader title="Submissions" actions={<UpdateStatus updates={updates} />}>
+        <UpdateNotices updates={updates} />
       </PageHeader>
 
       <div className="flex min-h-0 flex-1">
