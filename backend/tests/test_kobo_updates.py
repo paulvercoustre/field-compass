@@ -489,6 +489,23 @@ class TestTheApi:
         schedule = _schedule(db, db.get(SurveyConfig, response.json()["survey_id"]))
         assert schedule.pull_due and schedule.next_at is not None
 
+    def test_off_on_the_server_a_new_survey_waits_for_a_refresh(
+        self, client, db, owner, monkeypatch
+    ):
+        import services.auth
+        from services import pull_worker as worker
+
+        task = _Task()
+        monkeypatch.setenv("AUTO_UPDATES_ENABLED", "false")
+        monkeypatch.setattr(services.auth, "get_user_kobo_token", lambda user: "owner-key")
+        monkeypatch.setattr(worker, "run_pull_task", task)
+        response = client.post(
+            "/api/surveys",
+            json={"survey_name": "Dev survey", "kobo_asset_id": "aDev", "config_data": {}},
+        )
+        assert response.status_code == 201, response.text
+        assert response.json()["first_pull"] is None and task.sent == []
+
     def test_without_a_key_the_schedule_pulls_it_instead(self, client, db, owner):
         response = client.post(
             "/api/surveys",

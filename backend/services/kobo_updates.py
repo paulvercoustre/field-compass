@@ -188,7 +188,9 @@ def start_first_pull(db: Session, survey: SurveyConfig, user: User) -> Run | Non
     """
     A survey was just made: pull it now, as its owner, so its submissions are
     there when they open it. Without a key or a worker, the schedule does it
-    in a couple of minutes instead. Returns the run, or None. Committed.
+    in a couple of minutes instead. Not where automatic updates are off on the
+    server (``AUTO_UPDATES_ENABLED``, and in development): there the survey
+    waits for a refresh, as it always did. Returns the run, or None. Committed.
     """
     from services.auth import get_user_kobo_token
     from services.kobo_servers import on_survey_server
@@ -201,6 +203,8 @@ def start_first_pull(db: Session, survey: SurveyConfig, user: User) -> Run | Non
     schedule.pull_due = True
     schedule.next_at = now + SOON
     db.commit()
+    if not enabled_on_server():
+        return None
     if not survey.kobo_asset_id or not get_user_kobo_token(user):
         return None
     if not on_survey_server(survey, user):
