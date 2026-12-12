@@ -1,0 +1,81 @@
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSetup } from '../../contexts/SetupContext';
+import { useSurvey } from '../../contexts/SurveyContext';
+import SetupSteps from './SetupSteps';
+
+const navigate = vi.fn();
+vi.mock('../../contexts/NavigationContext', () => ({ useNavigation: () => ({ navigate }) }));
+vi.mock('../../contexts/SurveyContext', () => ({ useSurvey: vi.fn() }));
+vi.mock('../../contexts/SetupContext', () => ({ useSetup: vi.fn() }));
+
+const hide = vi.fn();
+const setup = (
+  state: Partial<{ kobo_connected: boolean; has_submissions: boolean; checks_on: boolean; decided: boolean }>,
+  hidden = false
+) =>
+  vi.mocked(useSetup).mockReturnValue({
+    setup: { kobo_connected: true, has_submissions: true, checks_on: false, decided: false, ...state },
+    hidden,
+    hide,
+    show: vi.fn(),
+    refresh: vi.fn(),
+  });
+
+const as = (permission: 'owner' | 'editor' | 'viewer') =>
+  vi.mocked(useSurvey).mockReturnValue({
+    selectedSurvey: { survey_id: 's1', survey_name: 'S', kobo_asset_id: 'a', permission },
+  } as unknown as ReturnType<typeof useSurvey>);
+
+const current = (container: HTMLElement) => container.querySelector('[aria-current="step"]')?.textContent;
+
+describe('SetupSteps', () => {
+  beforeEach(() => as('owner'));
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('marks the next step and offers it', () => {
+    setup({ checks_on: false });
+    const view = render(<SetupSteps />);
+    expect(current(view.container)).toContain('Turn on checks');
+    fireEvent.click(view.getByRole('button', { name: 'Turn on checks' }));
+    expect(navigate).toHaveBeenCalledWith({ view: 'settings', tab: 'quality' });
+  });
+
+  it('sends a person without a Kobo key to connect it first', () => {
+    setup({ kobo_connected: false });
+    const view = render(<SetupSteps />);
+    expect(current(view.container)).toContain('Connect Kobo');
+    fireEvent.click(view.getByRole('button', { name: 'Connect Kobo' }));
+    expect(navigate).toHaveBeenCalledWith({ view: 'userSettings', tab: 'kobo' });
+  });
+
+  it('opens the queue for the first review, or says submissions are on their way', () => {
+    setup({ checks_on: true });
+    const view = render(<SetupSteps />);
+    fireEvent.click(view.getByRole('button', { name: 'Review one' }));
+    expect(navigate).toHaveBeenCalledWith({ view: 'dashboard', filters: { review: 'needs_review' } });
+    cleanup();
+    setup({ checks_on: true, has_submissions: false });
+    expect(render(<SetupSteps />).getByText('Waiting for submissions from Kobo')).toBeTruthy();
+  });
+
+  it('hides when asked, when done, and from viewers', () => {
+    setup({});
+    const view = render(<SetupSteps />);
+    fireEvent.click(view.getByRole('button', { name: 'Hide' }));
+    expect(hide).toHaveBeenCalled();
+    cleanup();
+    setup({}, true);
+    expect(render(<SetupSteps />).container.textContent).toBe('');
+    cleanup();
+    setup({ checks_on: true, decided: true });
+    expect(render(<SetupSteps />).container.textContent).toBe('');
+    cleanup();
+    setup({});
+    as('viewer');
+    expect(render(<SetupSteps />).container.textContent).toBe('');
+  });
+});

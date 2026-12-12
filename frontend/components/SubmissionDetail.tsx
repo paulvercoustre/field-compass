@@ -39,6 +39,8 @@ interface SubmissionDetailProps {
   /** The list is hidden and the submission has the page. */
   focus: boolean;
   onToggleFocus: () => void;
+  /** What to show with no submission open, in place of "No submission selected". */
+  empty?: React.ReactNode;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -147,6 +149,7 @@ const SubmissionDetail: React.FC<SubmissionDetailProps> = ({
   onFilterIssue,
   focus,
   onToggleFocus,
+  empty,
 }) => {
   const { selectedSurvey } = useSurvey();
   const [rules, setRules] = useState<ValidationRule[]>([]);
@@ -230,6 +233,7 @@ const SubmissionDetail: React.FC<SubmissionDetailProps> = ({
     [submission, surveyConfig, rules]
   );
 
+  if (!submission && empty) return <>{empty}</>;
   if (!submission) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">

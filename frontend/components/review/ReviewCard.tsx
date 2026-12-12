@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { Finding, FindingSource } from '../../utils/findings';
 import { SparkleIcon } from '../ui/icons';
+import { decisionsMade, EXPLAIN_FIRST } from '../../utils/decisionHints';
 
 export type Decision = 'Approved' | 'Not Approved' | 'On Hold';
 
-const DECISIONS: Array<{ status: Decision; label: string; key: string }> = [
-  { status: 'Approved', label: 'Approved', key: 'A' },
-  { status: 'Not Approved', label: 'Not approved', key: 'N' },
-  { status: 'On Hold', label: 'On hold', key: 'H' },
+const DECISIONS: Array<{ status: Decision; label: string; key: string; meaning: string }> = [
+  { status: 'Approved', label: 'Approved', key: 'A', meaning: 'The data is fine to use.' },
+  { status: 'Not Approved', label: 'Not approved', key: 'N', meaning: 'Something is wrong with the data.' },
+  { status: 'On Hold', label: 'On hold', key: 'H', meaning: 'You’re waiting for an answer from the field.' },
 ];
 
 // The decision in force is filled in its status colour; the others stay
@@ -194,6 +195,9 @@ const ReviewCard: React.FC<ReviewCardProps> = ({
   onFilterIssue,
 }) => {
   const noteDirty = note.trim() !== savedNote.trim();
+  // What each decision means: spelled out for someone's first decisions, then on request.
+  const [explainAsked, setExplainAsked] = useState<boolean | null>(null);
+  const explain = explainAsked ?? decisionsMade() < EXPLAIN_FIRST;
 
   // A decision made here shows only on its button, so nothing else on the
   // card moves (the toast offers to undo it). The line saying where the
@@ -293,17 +297,29 @@ const ReviewCard: React.FC<ReviewCardProps> = ({
               rows={note.includes('\n') || note.length > 70 ? 3 : 1}
               className="w-full resize-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
             />
-            <div className="flex flex-wrap items-center gap-2">
+            {explain && !decided && (
+              <p className="text-sm font-medium text-gray-900 dark:text-white">
+                What should happen to this submission?
+              </p>
+            )}
+            <div
+              className={
+                explain ? 'grid grid-cols-1 gap-x-2 gap-y-2.5 sm:grid-cols-3' : 'flex flex-wrap items-center gap-2'
+              }
+            >
               {DECISIONS.map((d) => {
                 const current = status === d.status;
-                return (
+                const button = (
                   <button
                     key={d.status}
                     type="button"
                     onClick={() => onDecide(d.status)}
                     disabled={saving !== null}
                     aria-pressed={current}
+                    aria-describedby={explain ? `meaning-${d.key}-${submissionId}` : undefined}
                     className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                      explain ? 'w-full justify-between' : ''
+                    } ${
                       current
                         ? CHOSEN[d.status]
                         : 'border-gray-300 bg-white text-gray-800 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-800'
@@ -335,8 +351,27 @@ const ReviewCard: React.FC<ReviewCardProps> = ({
                     )}
                   </button>
                 );
+                return explain ? (
+                  <div key={d.status} className="flex flex-col gap-1">
+                    {button}
+                    <p id={`meaning-${d.key}-${submissionId}`} className="text-[13px] text-gray-600 dark:text-gray-400">
+                      {d.meaning}
+                    </p>
+                  </div>
+                ) : (
+                  button
+                );
               })}
-              {noteDirty && (
+              {!explain && (
+                <button
+                  type="button"
+                  onClick={() => setExplainAsked(true)}
+                  className="text-xs text-gray-600 hover:text-gray-900 hover:underline dark:text-gray-400 dark:hover:text-white"
+                >
+                  What do these do?
+                </button>
+              )}
+              {!explain && noteDirty && (
                 <button
                   type="button"
                   onClick={onSaveNote}
@@ -347,6 +382,30 @@ const ReviewCard: React.FC<ReviewCardProps> = ({
                 </button>
               )}
             </div>
+            {explain && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-gray-200 pt-2.5 text-[13px] text-gray-600 dark:border-gray-800 dark:text-gray-400">
+                <p>Your decision is saved in Kobo too. You can change it any time.</p>
+                {explainAsked && (
+                  <button
+                    type="button"
+                    onClick={() => setExplainAsked(false)}
+                    className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                  >
+                    Hide
+                  </button>
+                )}
+                {noteDirty && (
+                  <button
+                    type="button"
+                    onClick={onSaveNote}
+                    disabled={saving !== null}
+                    className="ml-auto text-xs font-medium text-indigo-700 hover:underline disabled:opacity-50 dark:text-indigo-300"
+                  >
+                    {saving === 'note' ? 'Saving note…' : 'Save note only'}
+                  </button>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <>

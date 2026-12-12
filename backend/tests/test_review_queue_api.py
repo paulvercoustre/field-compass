@@ -34,6 +34,8 @@ def survey(client):  # noqa: F811 -- the fixture above
             "config_data": {
                 "core_identifiers": {"uuid": "_uuid", "enumerator": "enumerator_id"},
                 "sampling_frame": {"mode": "total", "sampling_cols": ["district"]},
+                # A check on: approving clean submissions needs one.
+                "quality_checks": {"flag_dk_percentage": True},
             },
         },
     )
@@ -242,6 +244,22 @@ def fake_kobo(monkeypatch):
 
 
 class TestApproveClean:
+    def test_refused_while_no_check_is_on(self, client, fake_kobo):  # noqa: F811
+        response = client.post(
+            "/api/surveys",
+            json={
+                "survey_name": "Unchecked",
+                "kobo_asset_id": "asset_unchecked",
+                "config_data": {},
+            },
+        )
+        survey_id = response.json()["survey_id"]
+        _add(survey_id, {})
+        response = client.post("/api/submissions/approve-clean", params={"survey_id": survey_id})
+        assert response.status_code == 409
+        assert "Turn on checks" in response.json()["detail"]
+        assert fake_kobo.calls == []
+
     def test_approves_only_finished_clean_submissions(self, client, queue, fake_kobo):  # noqa: F811
         response = client.post("/api/submissions/approve-clean", params={"survey_id": queue.survey})
         assert response.status_code == 200, response.text

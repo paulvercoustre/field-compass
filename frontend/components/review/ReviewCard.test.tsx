@@ -1,5 +1,5 @@
-import { cleanup, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import ReviewCard from './ReviewCard';
 import { Finding } from '../../utils/findings';
 
@@ -26,7 +26,12 @@ const card = (submissionId: number, status: string | null) => (
 );
 
 describe('ReviewCard after a decision', () => {
-  afterEach(cleanup);
+  // Past the first decisions: the meanings are tucked away.
+  beforeEach(() => localStorage.setItem('fc.decisionsMade', '10'));
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
 
   it('changes only the button when the decision is made here', () => {
     const view = render(card(1, null));
@@ -43,5 +48,32 @@ describe('ReviewCard after a decision', () => {
     expect(view.container.textContent).toContain('Marked on hold in Kobo.');
     view.rerender(card(2, 'Approved'));
     expect(view.container.textContent).toContain('Marked approved in Kobo.');
+  });
+});
+
+describe('What a decision means', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+
+  it('is spelled out for the first decisions, and says the decision goes to Kobo', () => {
+    const view = render(card(1, null));
+    expect(view.getByText('What should happen to this submission?')).toBeTruthy();
+    const approve = view.getByRole('button', { name: /^Approved/ });
+    expect(approve.getAttribute('aria-describedby')).toBeTruthy();
+    expect(view.getByText('The data is fine to use.')).toBeTruthy();
+    expect(view.getByText('You’re waiting for an answer from the field.')).toBeTruthy();
+    expect(view.container.textContent).toContain('Your decision is saved in Kobo too.');
+  });
+
+  it('is tucked away after ten decisions, and comes back on request', () => {
+    localStorage.setItem('fc.decisionsMade', '10');
+    const view = render(card(1, null));
+    expect(view.queryByText('The data is fine to use.')).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'What do these do?' }));
+    expect(view.getByText('The data is fine to use.')).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: 'Hide' }));
+    expect(view.queryByText('The data is fine to use.')).toBeNull();
   });
 });
