@@ -270,7 +270,7 @@ class TestIncrementalValidationIntegration:
             is_edited=False,
             last_validated_at=now,
             validation_rule_hash=current_hash,
-            updated_at=now,
+            kobo_changed_at=now,
         )
         test_db.add(submission)
         test_db.commit()

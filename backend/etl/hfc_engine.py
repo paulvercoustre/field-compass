@@ -632,7 +632,8 @@ class HFCEngine:
         - never_validated: Submission has never been validated
         - rules_changed: Validation rules have been added/modified/deleted
         - submission_edited: Submission was edited in Kobo after last validation
-        - data_updated: Submission data changed after last validation
+        - data_updated: Kobo's copy changed after last validation without an
+          edit (its validation status, answers Kobo changed itself)
         - up_to_date: No revalidation needed
         """
         # Never validated
@@ -643,21 +644,18 @@ class HFCEngine:
         if submission.validation_rule_hash != current_rule_hash:
             return (True, "rules_changed")
 
-        # Submission was edited after last validation
-        # (is_edited flag indicates this was edited in Kobo)
-        updated_at = submission.updated_at
-        if updated_at is None:
+        # Kobo's copy changed after the last validation. Not updated_at: every
+        # write to the row moves that, this validation's own, an AI review's
+        # and a reviewer's note included.
+        changed_at = submission.kobo_changed_at
+        if changed_at is None or changed_at <= submission.last_validated_at:
             return (False, "up_to_date")
-        if submission.is_edited and updated_at > submission.last_validated_at:
+
+        # Edited in Kobo (is_edited), or changed without an edit: answers
+        # Kobo changed itself, its validation status
+        if submission.is_edited:
             return (True, "submission_edited")
-
-        # Submission data updated after validation (catches edge cases)
-        # This handles cases where data changed without is_edited being set
-        if updated_at > submission.last_validated_at:
-            return (True, "data_updated")
-
-        # No revalidation needed
-        return (False, "up_to_date")
+        return (True, "data_updated")
 
     def compute_llm_rules_hash(self, qualitative_model: str) -> str:
         """Compute a dedicated hash for qualitative LLM checks."""
