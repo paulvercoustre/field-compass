@@ -53,7 +53,7 @@ from services.permissions import (
 )
 from services.review_queue import QueueFilters, ReviewQueue
 from services.submission_filters import parse_list, parse_sampling_filters
-from services.survey_config import get_enumerator_field, get_sampling_cols
+from services.survey_config import get_enumerator_field, get_sampling_cols, has_checks_on
 from services.survey_rows import survey_rows, whole
 
 router = APIRouter()
@@ -430,6 +430,12 @@ def approve_clean_submissions(db: DbSession, current_user: CurrentUser, params: 
     access. A plain function, so Kobo's answers don't hold up other requests.
     """
     survey_config = _queue_survey(db, current_user, params, min_level="editor")
+    if not has_checks_on(survey_config):
+        # With nothing checking them, every submission looks clean.
+        raise HTTPException(
+            status_code=409,
+            detail="No checks are on, so these submissions haven't been checked. Turn on checks first.",
+        )
     queue = _review_queue(db, survey_config, params)
     if not survey_config.kobo_asset_id:
         raise HTTPException(

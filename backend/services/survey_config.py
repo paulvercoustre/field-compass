@@ -334,6 +334,11 @@ def custom_checks(survey: "SurveyConfig") -> int:
     return sum(1 for rule in survey.validation_rules if rule.is_active)
 
 
+def has_checks_on(survey: "SurveyConfig") -> bool:
+    """Whether anything checks the survey's submissions: without it, none can be flagged."""
+    return any(on for _, on in built_in_checks(survey.config_data)) or custom_checks(survey) > 0
+
+
 _SAMPLING_ISSUES = frozenset({"sampling_frame_mismatch", "strata_value_not_in_form"})
 _BUILT_IN_KEYS = frozenset(key for key, _ in built_in_checks(None))
 
