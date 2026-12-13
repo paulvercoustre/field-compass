@@ -70,6 +70,19 @@ def repeat_names(schema: FormSchema) -> set[str]:
     return names
 
 
+def choice_labels(schema: FormSchema, language: str | None) -> dict[str, dict[str, str]]:
+    """Each choice question's options, code -> label, for the messages."""
+    by_list = {
+        name: {c.name: " ".join(c.label_for(language).split()) for c in choices}
+        for name, choices in schema.choices_by_list.items()
+    }
+    return {
+        q.name: by_list[q.list_name]
+        for q in reversed(schema.questions)  # the first of two questions with one name wins
+        if q.name and q.type in SELECT_TYPES and q.list_name in by_list
+    }
+
+
 def _choices(schema: FormSchema, question: Question) -> list[str] | None:
     if question.type not in SELECT_TYPES or not question.list_name:
         return None

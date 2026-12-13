@@ -99,6 +99,13 @@ def survey_label_language(config_data: dict[str, Any] | None, languages: list[st
     return languages[0] if languages else None
 
 
+def choice_label_language(config_data: dict[str, Any] | None, languages: list[str]) -> str | None:
+    """The language options are shown in: their own when one was chosen, else the questions'."""
+    kobo_tool = (config_data or {}).get("kobo_tool") or {}
+    chosen = language_from_label_column(kobo_tool.get("label_column_choices"))
+    return chosen if chosen in languages else survey_label_language(config_data, languages)
+
+
 def survey_label_column(config_data: dict[str, Any] | None) -> str:
     """
     The same choice as survey_label_language, as the sheet column a stored

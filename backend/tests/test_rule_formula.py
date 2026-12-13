@@ -250,6 +250,38 @@ class TestMessages:
         run = _run("${a} > 1", {"a": "2", "b": "x"}, message="b is ${b}")
         assert run.hits[0].values == {"a": "2", "b": "x"}
 
+    def test_a_choice_shows_as_its_label(self):
+        context = Context(
+            dk_tokens={"dk"},
+            choice_labels={
+                "region": {"SO14": "Sool", "SO17": "Nugaal", "dk": "Don't know"},
+                "year": {"2026": "2026"},
+                "sex": {"1": "Female", "2": "Male"},
+            },
+        )
+
+        def message(text, **answers):
+            answers = {"a": "2", **answers}
+            return _run("${a} > 1", answers, message=text, context=context).hits[0].message
+
+        assert message("in ${region}", region="SO14") == "in Sool"
+        assert message("in ${region}", region="SO14 SO17") == "in Sool, Nugaal"
+        assert message("in ${region} {${region}}", region="SO14") == "in Sool Sool"
+        # A code that is also a number is a code.
+        assert message("${sex}, ${year}", sex="2", year="2026") == "Male, 2026"
+        # An option the form no longer has, an answer typed instead, a question without options.
+        assert message("in ${region}", region="SO99") == "in SO99"
+        assert message("in ${region}", region="SO14 SO99") == "in Sool, SO99"
+        assert message("in ${region}", region="near the sea") == "in near the sea"
+        assert message("in ${place}", place="SO14") == "in SO14"
+        assert message("in ${region}", region="dk") == "in don't know"
+
+    def test_many_labels_are_cut_short(self):
+        codes = {f"c{n}": f"A rather long option {n}" for n in range(20)}
+        context = Context(choice_labels={"q": codes})
+        shown = _run("${a} > 1", {"a": "2", "q": " ".join(codes)}, message="${q}", context=context)
+        assert len(shown.hits[0].message) == 200 and shown.hits[0].message.endswith("…")
+
     def test_an_empty_message_falls_back_to_the_check_name(self):
         assert _run("${a} > 1", {"a": "2"}).hits[0].message == "Test check"
 
