@@ -155,6 +155,14 @@ class TestPace:
         quiet.pulled_at, quiet.pull_due = NOW, True
         assert kobo_updates._needs_full_pull(quiet, NOW)
 
+    def test_a_dormant_survey_is_read_in_full_at_its_daily_look(self):
+        dormant = UpdateSchedule(
+            last_new_at=NOW - timedelta(days=40), pulled_at=NOW - timedelta(hours=2), kobo_count=3
+        )
+        assert not kobo_updates._needs_full_pull(dormant, NOW)
+        dormant.pulled_at = NOW - timedelta(days=1, minutes=3)  # at its last daily look
+        assert kobo_updates._needs_full_pull(dormant, NOW)
+
 
 # --- One at a time --------------------------------------------------------------------
 

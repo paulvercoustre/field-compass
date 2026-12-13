@@ -335,18 +335,9 @@ class TestEmptyPercentage:
 
         assert engine.compute_empty_metrics(self.answers) == (0, 0, None)
 
-    def test_hash_unchanged_while_the_check_is_off(self, test_db, test_survey_config):
-        """Adding the option must not revalidate every survey's submissions."""
+    def test_turning_the_check_on_changes_the_hash(self, test_db, test_survey_config):
         _with_form(test_db, test_survey_config, FORM)
         before = HFCEngine(test_db, test_survey_config).compute_validation_hash()
-
-        config = deepcopy(test_survey_config.config_data)
-        config.setdefault("quality_checks", {}).update(
-            {"flag_empty_percentage": False, "empty_percentage_threshold": 10}
-        )
-        test_survey_config.config_data = config
-        test_db.commit()
-        assert HFCEngine(test_db, test_survey_config).compute_validation_hash() == before
 
         _enable_empty_check(test_db, test_survey_config, 40)
         assert HFCEngine(test_db, test_survey_config).compute_validation_hash() != before
@@ -360,8 +351,8 @@ def _edit_form(db, survey, name, **changes):
     _with_form(db, survey, tool)
 
 
-class TestValidationHashTracksSkipLogic:
-    """A refreshed form with new skip logic must revalidate blank checks."""
+class TestValidationHashTracksTheForm:
+    """A new version of the form from Kobo re-checks every submission."""
 
     def _hash(self, db, survey):
         return HFCEngine(db, survey).compute_validation_hash()
@@ -382,17 +373,17 @@ class TestValidationHashTracksSkipLogic:
         _edit_form(test_db, test_survey_config, "why_no", relevant="${consent} = 'maybe'")
         assert self._hash(test_db, test_survey_config) != before
 
-    def test_rewording_a_question_does_not_revalidate(self, test_db, test_survey_config):
+    def test_rewording_a_question_revalidates(self, test_db, test_survey_config):
+        """Check messages can show the form's labels."""
         _with_form(test_db, test_survey_config, FORM)
-        _enable_empty_check(test_db, test_survey_config, 40)
         before = self._hash(test_db, test_survey_config)
 
         _edit_form(test_db, test_survey_config, "why_no", **{"label::English (en)": "Why not?"})
-        assert self._hash(test_db, test_survey_config) == before
+        assert self._hash(test_db, test_survey_config) != before
 
-    def test_surveys_without_blank_checks_ignore_the_form(self, test_db, test_survey_config):
+    def test_surveys_without_blank_checks_see_the_form_too(self, test_db, test_survey_config):
         _with_form(test_db, test_survey_config, FORM)
         before = self._hash(test_db, test_survey_config)
 
         _edit_form(test_db, test_survey_config, "why_no", relevant="${consent} = 'maybe'")
-        assert self._hash(test_db, test_survey_config) == before
+        assert self._hash(test_db, test_survey_config) != before

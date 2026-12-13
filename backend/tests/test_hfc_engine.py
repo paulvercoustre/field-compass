@@ -297,7 +297,7 @@ class TestIncrementalValidation:
 
         # Create submission that was edited after validation
         validated_at = datetime.utcnow() - timedelta(hours=1)
-        updated_at = datetime.utcnow()  # More recent than validation
+        changed_at = datetime.utcnow()  # More recent than validation
 
         submission = SubmissionCurrent(
             _id=999997,
@@ -309,7 +309,7 @@ class TestIncrementalValidation:
             is_edited=True,  # Marked as edited
             last_validated_at=validated_at,
             validation_rule_hash=current_hash,
-            updated_at=updated_at,
+            kobo_changed_at=changed_at,
         )
         test_db.add(submission)
         test_db.commit()
@@ -339,7 +339,7 @@ class TestIncrementalValidation:
             is_edited=False,
             last_validated_at=now,
             validation_rule_hash=current_hash,
-            updated_at=now - timedelta(minutes=1),  # Updated before validation
+            kobo_changed_at=now - timedelta(minutes=1),  # Changed before validation
         )
         test_db.add(submission)
         test_db.commit()

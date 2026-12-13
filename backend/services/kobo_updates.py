@@ -12,7 +12,9 @@ How often depends on whether data is still coming in:
   Kobo how many submissions it has and which is the newest; a full pull runs
   when that changed, and once a day anyway, for edits and decisions made in
   Kobo.
-- **Dormant** (nothing new for 30 days): that small request once a day.
+- **Dormant** (nothing new for 30 days): a full pull once a day. A pull of
+  unchanged submissions checks none of them again, so it costs little, and
+  edits and decisions made in Kobo show up within a day.
 
 A survey whose checks or settings change is pulled two minutes after the last
 change (``update_soon``), so new checks apply to the submissions already in.
@@ -56,9 +58,9 @@ DORMANT_AFTER = timedelta(days=30)
 
 HOUR = timedelta(hours=1)
 DAY = timedelta(days=1)
-# A quiet survey is still read in full this often: edits and decisions made in
-# Kobo don't change the count the hourly look reads.
-QUIET_FULL_PULL_EVERY = DAY
+# A quiet or dormant survey is still read in full this often: edits and
+# decisions made in Kobo don't change the count the hourly look reads.
+FULL_PULL_EVERY = DAY
 # An active survey's pulls take at most a twelfth of the time between them.
 PULL_TIME_SHARE = 12
 # Spreads surveys that fell due together.
@@ -484,7 +486,7 @@ def _needs_full_pull(schedule: UpdateSchedule, now: datetime) -> bool:
         or current == ACTIVE
         or pulled is None
         or schedule.kobo_count is None
-        or (current == QUIET and pulled < now - QUIET_FULL_PULL_EVERY)
+        or pulled < now - FULL_PULL_EVERY
     )
 
 
