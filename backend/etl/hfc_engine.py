@@ -94,6 +94,12 @@ _DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y")
 # on this many submissions of a pull (5 s) leaves the rest for the next one.
 _MAX_RULE_TIMEOUTS = 100
 
+# A question's outlier limits are worked out from this many answers at least.
+# From a handful, the quartiles move with every new submission and the first
+# few dozen interviews flag each other; 30 is the usual rule of thumb for a
+# distribution to settle. Below it the question is not checked yet.
+MIN_OUTLIER_ANSWERS = 30
+
 
 def _rule_fingerprint(rule: ValidationRule) -> dict[str, str]:
     """What of a check decides its flags, for the validation hash."""
@@ -366,9 +372,12 @@ class HFCEngine:
 
                     raw_values.append(float(numeric_value))
 
-                if len(raw_values) < 2:
-                    logger.warning(
-                        f"Insufficient data for outlier statistics on variable {variable} (only {len(raw_values)} values)"
+                if len(raw_values) < MIN_OUTLIER_ANSWERS:
+                    logger.info(
+                        "Outliers on %s wait for %s answers (%s so far)",
+                        variable,
+                        MIN_OUTLIER_ANSWERS,
+                        len(raw_values),
                     )
                     continue
 
@@ -1417,6 +1426,10 @@ class HFCEngine:
         which an engine kept across rule changes relies on.
         """
         self._rules = self._query_active_rules()
+
+    def use_rules(self, rules: list[ValidationRule]) -> None:
+        """Check with these rules instead of the survey's own: checks not saved yet."""
+        self._rules = list(rules)
 
     def _query_active_rules(self) -> list[ValidationRule]:
         return (

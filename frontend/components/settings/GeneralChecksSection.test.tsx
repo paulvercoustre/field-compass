@@ -1,12 +1,17 @@
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_QUALITY_CHECKS, QualityChecksForm } from '../../utils/qualityCheckSettings';
+import { SuggestedCheck } from '../../services/suggestedChecksApi';
 import GeneralChecksSection from './GeneralChecksSection';
 
 const controls = { dirty: false, saving: false, save: vi.fn(), cancel: vi.fn() };
 
-const renderSection = (initial: Partial<QualityChecksForm> = {}, hasCollectionDates = true) => {
+const renderSection = (
+  initial: Partial<QualityChecksForm> = {},
+  hasCollectionDates = true,
+  readFromData?: () => Promise<SuggestedCheck[]>
+) => {
   let latest: QualityChecksForm = { ...DEFAULT_QUALITY_CHECKS, ...initial };
   const Harness = () => {
     const [checks, setChecks] = useState(latest);
@@ -18,6 +23,7 @@ const renderSection = (initial: Partial<QualityChecksForm> = {}, hasCollectionDa
         durations={{ min_survey_duration_minutes: null, max_survey_duration_minutes: null }}
         onDurationChange={vi.fn()}
         hasCollectionDates={hasCollectionDates}
+        readFromData={readFromData}
         canEdit
         controls={controls}
       />
@@ -56,5 +62,30 @@ describe('GeneralChecksSection', () => {
     expect(view.queryByText('Start Time')).toBeNull();
     fireEvent.click(view.getByLabelText('Flag submissions outside office hours'));
     expect(view.getByText('Start Time')).toBeTruthy();
+  });
+
+  it('reads the weekend from the data when it is turned on, never assuming Saturday and Sunday', async () => {
+    const weekend: SuggestedCheck = {
+      key: 'interview_on_weekend',
+      title: 'Interview on a weekend',
+      why: 'Few interviews on Fridays: 2 of 300.',
+      setting: 'Friday',
+      settings: { quality_checks: { flag_weekend: true, weekend_days: [4] } },
+      rules: [],
+      flagged: 0,
+      ticked: true,
+    };
+    const { view, checks } = renderSection({}, true, () => Promise.resolve([weekend]));
+    expect(checks().weekend_days).toEqual([]);
+    fireEvent.click(view.getByLabelText('Flag submissions on weekends'));
+    await waitFor(() => expect(checks().weekend_days).toEqual([4]));
+    expect(view.getByText('From your submissions. Few interviews on Fridays: 2 of 300.')).toBeTruthy();
+  });
+
+  it('asks for the days when the data does not show them', async () => {
+    const { view, checks } = renderSection({}, true, () => Promise.resolve([]));
+    fireEvent.click(view.getByLabelText('Flag submissions on weekends'));
+    expect(await view.findByText(/don’t show which days are off yet/)).toBeTruthy();
+    expect(checks().weekend_days).toEqual([]);
   });
 });

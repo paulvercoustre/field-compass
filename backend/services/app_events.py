@@ -79,11 +79,15 @@ def record(
     )
 
 
-def record_checks_on(db: Session, user: User, survey: SurveyConfig) -> None:
+def record_checks_on(
+    db: Session, user: User | None, survey: SurveyConfig, *, automatic: bool = False
+) -> None:
     """
     Record the first time a survey has a check on. Called after any change
     that can turn one on; records nothing while the survey has none, or once
-    it has been recorded. Joins the caller's commit, like record.
+    it has been recorded. ``automatic``: the survey turned suggested checks on
+    by itself (services/suggested_checks.py), with no one to name. Joins the
+    caller's commit, like record.
     """
     db.flush()  # sessions don't autoflush: the query must see the rule just added or turned on
     has_rule = (
@@ -99,7 +103,13 @@ def record_checks_on(db: Session, user: User, survey: SurveyConfig) -> None:
         .first()
     )
     if seen is None:
-        record(db, CHECKS_ON, user=user, survey_id=survey.survey_id)
+        record(
+            db,
+            CHECKS_ON,
+            user=user,
+            survey_id=survey.survey_id,
+            details={"automatic": True} if automatic else None,
+        )
 
 
 def record_review_decision(db: Session, user: User, survey_id: UUID) -> None:

@@ -379,17 +379,19 @@ class TestPrecomputeOutlierStatistics:
 
         now = datetime.utcnow()
 
-        # Approved: age=30
-        sub_approved = SubmissionCurrent(
-            _id=900001,
-            survey_id=survey_id,
-            _uuid="outlier-test-approved",
-            _submission_time=now,
-            end=now,
-            submission_data={"age": 30, "_uuid": "outlier-test-approved"},
-            kobo_validation_status="Approved",
-        )
-        test_db.add(sub_approved)
+        # Approved: age=30, 15 of them (limits need MIN_OUTLIER_ANSWERS answers)
+        for i in range(15):
+            test_db.add(
+                SubmissionCurrent(
+                    _id=900010 + i,
+                    survey_id=survey_id,
+                    _uuid=f"outlier-test-approved-{i}",
+                    _submission_time=now,
+                    end=now,
+                    submission_data={"age": 30, "_uuid": f"outlier-test-approved-{i}"},
+                    kobo_validation_status="Approved",
+                )
+            )
 
         # Not Approved: age=1000 (extreme - would heavily skew mean if included)
         sub_not_approved = SubmissionCurrent(
@@ -403,17 +405,19 @@ class TestPrecomputeOutlierStatistics:
         )
         test_db.add(sub_not_approved)
 
-        # Not Reviewed (NULL): age=32
-        sub_not_reviewed = SubmissionCurrent(
-            _id=900003,
-            survey_id=survey_id,
-            _uuid="outlier-test-not-reviewed",
-            _submission_time=now,
-            end=now,
-            submission_data={"age": 32, "_uuid": "outlier-test-not-reviewed"},
-            kobo_validation_status=None,
-        )
-        test_db.add(sub_not_reviewed)
+        # Not Reviewed (NULL): age=32, 15 of them
+        for i in range(15):
+            test_db.add(
+                SubmissionCurrent(
+                    _id=900030 + i,
+                    survey_id=survey_id,
+                    _uuid=f"outlier-test-not-reviewed-{i}",
+                    _submission_time=now,
+                    end=now,
+                    submission_data={"age": 32, "_uuid": f"outlier-test-not-reviewed-{i}"},
+                    kobo_validation_status=None,
+                )
+            )
 
         test_db.commit()
 
@@ -423,7 +427,7 @@ class TestPrecomputeOutlierStatistics:
         issues = engine.run_checks({"age": 500, "_uuid": "outlier-test-new"}, "outlier-test-new")
         (outlier,) = [i for i in issues if i.check == "outlier_age"]
         # Baseline: Approved (30) and Not Reviewed (32) only, not Not Approved (1000)
-        assert outlier.metadata["statistics"]["count"] == 2
+        assert outlier.metadata["statistics"]["count"] == 30
         assert abs(outlier.metadata["statistics"]["mean"] - 31.0) < 0.01  # (30 + 32) / 2
 
 
@@ -478,8 +482,8 @@ class TestOutlierLogTransform:
         test_db.refresh(survey_config)
 
         now = datetime.utcnow()
-        # Baseline: profit values 10, 20, 30, 40, 50 (raw)
-        for i, val in enumerate([10, 20, 30, 40, 50]):
+        # Baseline: profit values 10, 20, 30, 40, 50 (raw), six times over
+        for i, val in enumerate([10, 20, 30, 40, 50] * 6):
             sub = SubmissionCurrent(
                 _id=900100 + i,
                 survey_id=survey_id,
@@ -543,7 +547,7 @@ class TestOutlierBackwardCompat:
         test_db.refresh(survey_config)
 
         now = datetime.utcnow()
-        for i, val in enumerate([25, 30, 35, 40, 45]):
+        for i, val in enumerate([25, 30, 35, 40, 45] * 6):
             sub = SubmissionCurrent(
                 _id=900200 + i,
                 survey_id=survey_id,
@@ -606,7 +610,7 @@ class TestOutlierMixedConfig:
         test_db.refresh(survey_config)
 
         now = datetime.utcnow()
-        for i in range(5):
+        for i in range(30):
             sub = SubmissionCurrent(
                 _id=900300 + i,
                 survey_id=survey_id,
@@ -614,8 +618,8 @@ class TestOutlierMixedConfig:
                 _submission_time=now,
                 end=now,
                 submission_data={
-                    "age": 25 + i * 5,
-                    "profit": 10 * (i + 1),
+                    "age": 25 + (i % 5) * 5,
+                    "profit": 10 * (i % 5 + 1),
                     "_uuid": f"mixed-{i}",
                 },
                 kobo_validation_status="Approved",

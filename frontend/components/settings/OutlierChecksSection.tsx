@@ -198,8 +198,9 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
                   onChange={(e) => {
                     const newMethod = e.target.value as 'iqr' | 'mad' | 'zscore';
                     // Update threshold based on method
+                    // IQR × 3, "far out": 1.5 flags a few percent of any skewed answer.
                     const defaultThresholds = {
-                      iqr: 1.5,
+                      iqr: 3.0,
                       mad: 3.0,
                       zscore: 2.0,
                     };
@@ -226,7 +227,7 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
               )}
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                 {checks.outlier_method === 'iqr'
-                  ? 'Uses quartiles and IQR. Standard threshold: 1.5'
+                  ? 'Uses quartiles and IQR. 3 flags numbers far out; 1.5 flags more.'
                   : checks.outlier_method === 'mad'
                     ? 'Robust method using median and MAD. Standard threshold: 3.0'
                     : 'Uses mean and standard deviation. Standard threshold: 2.0 (moderate) or 3.0 (strict)'}
@@ -251,7 +252,7 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
                   onChange={(e) =>
                     setChecks({
                       ...checks,
-                      outlier_threshold: parseFloat(e.target.value) || 1.5,
+                      outlier_threshold: parseFloat(e.target.value) || 3,
                     })
                   }
                   className="w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-white"

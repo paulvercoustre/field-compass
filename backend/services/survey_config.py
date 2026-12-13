@@ -275,6 +275,7 @@ DEFAULT_LLM_CHECK_TYPES = ["content_quality", "relevance", "completeness"]
 class QualityChecks(_Section):
     flag_out_of_period: bool | None = False
     flag_weekend: bool | None = False
+    # Surveys made before suggested checks; new ones: NEW_SURVEY_DEFAULTS.
     weekend_days: list[int] | None = [5, 6]  # Saturday, Sunday
     flag_office_hours: bool | None = False
     office_hours_start: str | None = "08:00"
@@ -284,7 +285,7 @@ class QualityChecks(_Section):
     outlier_variables: list[str] | None = []
     outlier_log_transform_variables: list[str] | None = []
     outlier_method: str | None = "iqr"  # 'iqr', 'mad' or 'zscore'
-    outlier_threshold: Number | None = 1.5  # IQR/MAD multiplier, or z-score
+    outlier_threshold: Number | None = 1.5  # IQR/MAD multiplier, or z-score; see above
     flag_dk_percentage: bool | None = False
     dk_percentage_threshold: Number | None = 50.0
     flag_empty_percentage: bool | None = False
@@ -301,8 +302,32 @@ def get_global_parameters(config_data: dict[str, Any] | None) -> GlobalParameter
     return GlobalParameters.of(config_data, "global_parameters")
 
 
+# Surveys made since suggested checks (services/suggested_checks.py) start
+# from these instead. No weekend until the data says which days are off: it is
+# Friday in Afghanistan, Friday and Saturday in much of the Middle East. And
+# IQR × 3, which flags far-out numbers rather than a few percent of any skewed
+# answer. Surveys made before keep reading what they always did, so none of
+# them changes, nor the hash their submissions were checked under: the
+# settings page saves a check's values along with its switch, so one that is
+# on has them stored anyway.
+NEW_SURVEY_DEFAULTS: dict[str, Any] = {"weekend_days": [], "outlier_threshold": 3}
+
+
+def is_new_survey(config_data: dict[str, Any] | None) -> bool:
+    """Made since suggested checks: it may turn them on by itself, and starts from new defaults."""
+    state = (config_data or {}).get("suggested_checks")
+    return isinstance(state, dict) and bool(state.get("auto"))
+
+
 def get_quality_checks(config_data: dict[str, Any] | None) -> QualityChecks:
-    return QualityChecks.of(config_data, "quality_checks")
+    checks = QualityChecks.of(config_data, "quality_checks")
+    if not is_new_survey(config_data):
+        return checks
+    stored = (config_data or {}).get("quality_checks")
+    stored = stored if isinstance(stored, dict) else {}
+    return checks.model_copy(
+        update={key: value for key, value in NEW_SURVEY_DEFAULTS.items() if key not in stored}
+    )
 
 
 def built_in_checks(config_data: dict[str, Any] | None) -> list[tuple[str, bool]]:
