@@ -7,7 +7,7 @@ import { request } from './apiBase';
 
 export type RunStatus = 'queued' | 'running' | 'background' | 'finished' | 'failed' | 'stopped';
 export type RunKind =
-  'pull' | 'ai_rerun' | 'transcription_rerun' | 'translation_rerun' | 'kobo_resend' | 'kobo_history';
+  'pull' | 'ai_rerun' | 'transcription_rerun' | 'translation_rerun' | 'kobo_resend' | 'kobo_history' | 'recheck';
 
 /** Counts for one kind of background work in a run. */
 export interface WorkBucket {
@@ -62,6 +62,16 @@ export interface RunSummary {
   translations: WorkBucket | null;
   /** Transcripts and translations sent to Kobo, together. */
   kobo: (WorkBucket & { edited_in_kobo: number }) | null;
+  /**
+   * The checks again on the submissions already in, without Kobo, after the
+   * checks or settings changed (kind "recheck"): how many, how far.
+   */
+  recheck?: {
+    total: number;
+    processed: number;
+    validated: number;
+    needs_review: number;
+  } | null;
   /** Reading Kobo's version history (kind "kobo_history"): submissions read, versions added. */
   history?: {
     total: number;

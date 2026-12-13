@@ -76,6 +76,21 @@ describe('UpdateStatus', () => {
     expect((view.getByRole('button', { name: 'Updating from Kobo' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('says when the submissions are checked again after a change to the checks', async () => {
+    as('editor');
+    activity.run = {
+      kind: 'recheck',
+      status: 'running',
+      stage: 'checking',
+      recheck: { total: 512, processed: 100, validated: 100, needs_review: 3 },
+    };
+    updates({ checked_at: hoursAgo(1) });
+    const view = render(<Harness />);
+    expect(view.getByText('Re-checking 512 submissions…')).toBeTruthy();
+    const refresh = view.getByRole('button', { name: /Re-checking the submissions/ }) as HTMLButtonElement;
+    expect(refresh.disabled).toBe(true);
+  });
+
   it('says why automatic updates stopped, and where to fix it', async () => {
     as('owner');
     updates({

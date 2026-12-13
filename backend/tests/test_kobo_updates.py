@@ -523,8 +523,10 @@ class TestTheApi:
         assert response.json()["first_pull"] is None
         assert db.query(UpdateSchedule).count() == 1
 
-    def test_a_saved_check_applies_within_minutes(self, client, db, owner):
-        survey = _survey(db, next_at=datetime.utcnow() + timedelta(hours=1))
+    def test_a_saved_check_is_rechecked_not_pulled(self, client, db, owner, rechecks_sent):
+        """The submissions in are checked again without Kobo (services/rechecks.py)."""
+        next_at = datetime.utcnow() + timedelta(hours=1)
+        survey = _survey(db, next_at=next_at)
         response = client.post(
             f"/api/surveys/{survey.survey_id}/rules",
             json={
@@ -534,7 +536,18 @@ class TestTheApi:
         )
         assert response.status_code == 201, response.text
         schedule = _schedule(db, survey)
-        assert schedule.pull_due
+        assert not schedule.pull_due and schedule.next_at == next_at
+        assert schedule.recheck_at <= datetime.utcnow() + timedelta(seconds=3)
+        assert rechecks_sent.surveys == [str(survey.survey_id)]
+
+    def test_another_project_is_pulled_soon(self, client, db, owner):
+        survey = _survey(db, next_at=datetime.utcnow() + timedelta(hours=1))
+        response = client.put(
+            f"/api/surveys/{survey.survey_id}", json={"kobo_asset_id": "aAnotherProject"}
+        )
+        assert response.status_code == 200, response.text
+        schedule = _schedule(db, survey)
+        assert schedule.pull_due and schedule.kobo_count is None
         assert schedule.next_at <= datetime.utcnow() + timedelta(minutes=3)
 
     def test_review_again_starts_a_pull_now(self, client, db, owner, monkeypatch):

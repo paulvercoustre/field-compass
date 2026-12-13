@@ -7,6 +7,9 @@ import { Spinner } from '../Spinner';
 import RunProgress, { runStatusLabel, runTitle } from './RunProgress';
 import { needReview } from '../../utils/glossary';
 
+const submissions = (count: number | undefined) =>
+  count ? `${count.toLocaleString()} ${count === 1 ? 'submission' : 'submissions'}` : 'submissions';
+
 /**
  * One line for the header: what is running, briefly. Automatic updates from
  * Kobo stay out of it: they run every hour, and the survey's own pages say
@@ -20,6 +23,7 @@ const headline = (runs: RunSummary[]): string | null => {
   const name = run.survey_name || 'Survey';
   if (run.status === 'queued') return `${name}: starting`;
   if (run.status === 'running') {
+    if (run.kind === 'recheck') return `${name}: re-checking ${submissions(run.recheck?.total)}`;
     return run.stage === 'fetching' ? `${name}: updating from Kobo` : `${name}: checking`;
   }
   const parts: string[] = [];

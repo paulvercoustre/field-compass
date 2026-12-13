@@ -6,21 +6,18 @@ Main orchestrator for fetching, merging, and validating submissions.
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from database.models import Run, SubmissionCurrent, SurveyConfig
-from etl.audio import is_transcription_issue
 from etl.audit_processor import download_and_process_audit
+from etl.checking import SubmissionChecks
 from etl.data_merger import merge_submission, parse_kobo_submission
-from etl.hfc_engine import HFCEngine
 from etl.kobo_fetcher import KoboFetcher
 from services.ai_review_queue import AIReviewQueuer
 from services.kobo_form import refresh_stored_form
-from services.review_queue import NEEDS_REVIEW, review_state
 from services.transcription_queue import TranscriptionQueuer
 from services.translation_queue import TranslationQueuer
 
@@ -72,19 +69,6 @@ def _keep_question_seconds(
     seconds = (audit_metrics or {}).get("question_seconds") or None
     if seconds and submission.question_seconds != seconds:
         submission.question_seconds = seconds
-
-
-def _is_llm_qual_issue(issue: dict[str, Any]) -> bool:
-    """Identify stored qualitative LLM issues in mixed issue lists."""
-    metadata = issue.get("metadata", {}) or {}
-    return bool(
-        issue.get("check", "").startswith("qual_") or metadata.get("source") == "llm_qualitative_v1"
-    )
-
-
-def _is_background_issue(issue: dict[str, Any]) -> bool:
-    """Findings added after the pull (AI review, transcripts): kept when re-validating."""
-    return _is_llm_qual_issue(issue) or is_transcription_issue(issue)
 
 
 @dataclass(frozen=True)
@@ -241,19 +225,16 @@ class ETLPipeline:
                 logger.info("The form changed in Kobo; stored the new version")
                 self.db.commit()
 
-            # Step 2: Initialize HFC engine
-            hfc_engine = HFCEngine(
-                self.db, survey_config, fetch_live_form=self.kobo_fetcher.get_asset_info
+            # Step 2: The checks, set up once for the whole pull, the way a
+            # re-check without Kobo runs them too (etl/checking.py).
+            checks = SubmissionChecks(
+                self.db,
+                survey_config,
+                fetch_live_form=self.kobo_fetcher.get_asset_info,
+                stats=stats,
             )
-
-            # Pre-compute outlier statistics for consistency across all submissions
-            hfc_engine.precompute_outlier_statistics()
-            # The custom checks, read once for the whole pull.
-            hfc_engine.preload_rules()
-
-            # Compute current validation hash (do once at start of ETL run)
-            current_rule_hash = hfc_engine.compute_validation_hash()
-            logger.info(f"Current validation rule hash: {current_rule_hash}")
+            hfc_engine = checks.engine
+            logger.info(f"Current validation rule hash: {checks.rule_hash}")
             # AI reviews and transcriptions: decided per submission, sent
             # after each commit so a worker never sees a row before it is pending.
             ai_reviews = AIReviewQueuer(
@@ -317,107 +298,8 @@ class ETLPipeline:
                     else:
                         stats["updated"] += 1
 
-                    # Check if validation is needed (incremental validation)
-                    needs_check, reason = hfc_engine.needs_validation(submission, current_rule_hash)
-
-                    # Override with force_validation if requested
-                    if force_validation and not needs_check:
-                        needs_check = True
-                        reason = "forced"
-
-                    if needs_check:
-                        logger.info(
-                            f"Running validation for submission {submission_uuid}: {reason}"
-                        )
-
-                        # Run HFC checks
-                        # Note: Duration check uses audit logs (active_interview_time) or form fields (start/end)
-                        # Metadata timestamps (_submission_time, end) are NOT used for duration
-                        issues = hfc_engine.run_checks(
-                            submission_data=submission.submission_data,
-                            submission_uuid=submission_uuid,
-                        )
-
-                        # Always compute/store DK metrics for validated submissions.
-                        dk_count, dk_eligible_count, dk_percentage = hfc_engine.compute_dk_metrics(
-                            submission.submission_data
-                        )
-                        submission.dk_count = dk_count
-                        submission.dk_eligible_count = dk_eligible_count
-                        submission.dk_percentage = (
-                            Decimal(str(round(dk_percentage, 2)))
-                            if dk_percentage is not None
-                            else None
-                        )
-
-                        # Update deterministic issues while preserving existing LLM qualitative issues.
-                        existing_issues = submission.data_quality_issues or []
-                        preserved_llm_issues = [
-                            issue for issue in existing_issues if _is_background_issue(issue)
-                        ]
-                        deterministic_issues = [
-                            {
-                                "check": issue.check,
-                                "field": issue.field,
-                                "value": issue.value,
-                                "message": issue.message,
-                                "metadata": issue.metadata,
-                            }
-                            for issue in issues
-                        ]
-                        # A check left out because it was too slow hasn't cleared
-                        # what it flagged before: it looks again at the next pull.
-                        skipped_rules = hfc_engine.skipped_rules
-                        waiting_issues = [
-                            issue
-                            for issue in existing_issues
-                            if (issue.get("metadata") or {}).get("rule_id") in skipped_rules
-                        ]
-                        submission.data_quality_issues = (
-                            deterministic_issues + waiting_issues + preserved_llm_issues
-                        )
-
-                        # Determine status from every stored issue, AI findings
-                        # included, and the Kobo validation status.
-                        new_status = hfc_engine.determine_qa_status(
-                            submission.data_quality_issues,
-                            kobo_validation_status=submission.kobo_validation_status,
-                        )
-
-                        # If status is None (On Hold), keep current status, otherwise update
-                        if new_status is not None:
-                            submission.qa_status = new_status
-
-                        # Update validation tracking
-                        submission.last_validated_at = datetime.utcnow()
-                        submission.validation_rule_hash = (
-                            None if skipped_rules else current_rule_hash
-                        )
-
-                        # CRITICAL FIX: Reset is_edited flag after validation
-                        # Once we've validated an edited submission, clear the flag
-                        # so it won't be re-validated unless it's edited again
-                        if submission.is_edited and reason == "submission_edited":
-                            submission.is_edited = False
-                            logger.info(
-                                f"Reset is_edited flag for submission {submission_uuid} after validation"
-                            )
-
-                        stats["validated"] += 1
-                        # Track reason for validation
-                        stats["validation_reasons"][reason] = (
-                            stats["validation_reasons"].get(reason, 0) + 1
-                        )
-
-                        if submission.qa_status == "FLAGGED":
-                            stats["hfc_flagged"] += 1
-                        if review_state(submission) == NEEDS_REVIEW:
-                            stats["needs_review"] += 1
-                    else:
-                        logger.debug(
-                            f"Skipping validation for submission {submission_uuid}: {reason}"
-                        )
-                        stats["skipped"] += 1
+                    # The checks, where they need to run (or everywhere, forced)
+                    checks.check(submission, force=force_validation)
 
                     # Transcribe new recordings first: an AI review that reads a
                     # transcript waits for it.

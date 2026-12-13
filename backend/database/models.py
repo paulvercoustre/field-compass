@@ -791,6 +791,10 @@ class UpdateSchedule(Base):
     # Why automatic updates stopped until someone acts, or NULL while they go on.
     stopped_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When the stored submissions are checked again, without Kobo: a few
+    # seconds after the last change to the checks or settings, so a burst of
+    # saves is one re-check (services/rechecks.py). NULL: none is due.
+    recheck_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (Index("idx_update_schedules_next_at", "next_at"),)
 

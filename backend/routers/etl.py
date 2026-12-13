@@ -17,7 +17,7 @@ from services.auth import CurrentUser, get_user_kobo_token
 from services.database import DbSession
 from services.permissions import EditableSurvey
 from services.pull_worker import execute_pull, run_pull_task
-from services.runs import RunAlreadyActive, fail_run, run_summary, start_pull
+from services.runs import RECHECK, RunAlreadyActive, fail_run, run_summary, start_pull
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,9 @@ def _already_running(db: Session, error: RunAlreadyActive) -> JSONResponse:
     return JSONResponse(
         status_code=409,
         content={
-            "detail": f"An automatic update from Kobo is already running, started at {when}."
+            "detail": str(error)
+            if error.run.kind == RECHECK
+            else f"An automatic update from Kobo is already running, started at {when}."
             if error.run.automatic
             else f"A pull is already running, started by {who} at {when}.",
             "run": summary,

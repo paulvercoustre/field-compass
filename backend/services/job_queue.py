@@ -52,6 +52,7 @@ celery_app = Celery(
         "services.qualitative_worker",
         "services.pull_worker",
         "services.kobo_updates",
+        "services.rechecks",
         "services.transcription_worker",
         "services.translation_worker",
         "services.kobo_sync_worker",
@@ -83,6 +84,10 @@ celery_app.conf.update(
         # minute's dispatch only claims a row, so it goes with the housekeeping.
         "services.kobo_updates.update_survey_task": {"queue": "pulls"},
         "services.kobo_updates.dispatch_updates_task": {"queue": "transcriptions"},
+        # The checks again on what is stored, without Kobo: database work, like
+        # a pull's checking. Beat's minute only looks for overdue ones.
+        "services.rechecks.recheck_task": {"queue": "pulls"},
+        "services.rechecks.dispatch_rechecks_task": {"queue": "transcriptions"},
         # Reads from Kobo, like a pull. tests/test_job_queue.py fails for a
         # task left out here: it would go to "default", which no worker reads.
         "services.kobo_history.import_kobo_history_task": {"queue": "pulls"},
@@ -118,6 +123,13 @@ celery_app.conf.update(
         # beat finds it claimed.
         "dispatch-kobo-updates": {
             "task": "services.kobo_updates.dispatch_updates_task",
+            "schedule": 60.0,
+        },
+        # Re-checks without Kobo (services/rechecks.py) whose task was lost or
+        # found the survey busy. A second beat sends one twice: the second
+        # finds nothing due.
+        "dispatch-rechecks": {
+            "task": "services.rechecks.dispatch_rechecks_task",
             "schedule": 60.0,
         },
         # After the 02:00 backup. A second beat deletes nothing more.

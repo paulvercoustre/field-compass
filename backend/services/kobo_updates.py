@@ -16,8 +16,9 @@ How often depends on whether data is still coming in:
   unchanged submissions checks none of them again, so it costs little, and
   edits and decisions made in Kobo show up within a day.
 
-A survey whose checks or settings change is pulled two minutes after the last
-change (``update_soon``), so new checks apply to the submissions already in.
+A survey whose checks or settings change has the submissions already in
+checked again seconds after the last change, without Kobo (``update_soon``,
+services/rechecks.py): with automatic updates off or stopped too.
 
 One update at a time across the server: Celery beat (``dispatch_updates_task``,
 every minute) hands the most overdue survey to the worker, and each update
@@ -65,7 +66,7 @@ FULL_PULL_EVERY = DAY
 PULL_TIME_SHARE = 12
 # Spreads surveys that fell due together.
 JITTER = timedelta(minutes=5)
-# After the checks or the settings change: soon, but after the last of a burst of edits.
+# After the project changes or updates start again: soon, after the last of a burst of edits.
 SOON = timedelta(minutes=2)
 # A claim whose task never started (or died before a pull) lapses after this.
 CLAIM_LEASE = timedelta(minutes=15)
@@ -167,23 +168,26 @@ def _resume(schedule: UpdateSchedule, now: datetime, delay: timedelta = SOON) ->
 
 def update_soon(db: Session, survey: SurveyConfig, now: datetime | None = None) -> None:
     """
-    The checks or settings changed: read every submission again two minutes
-    after the last change, so the checks apply to them. Not committed.
+    The checks or settings changed: the submissions already in are checked
+    again a few seconds after the last change, without Kobo, whether
+    automatic updates go on or not (services/rechecks.py). Not committed: the
+    re-check starts once the caller commits.
     """
-    now = now or datetime.utcnow()
-    schedule = schedule_of(db, survey)
-    schedule.pull_due = True
-    if going(schedule):
-        schedule.next_at = now + SOON
+    from services import rechecks
+
+    rechecks.request(db, survey, now)
 
 
 def project_changed(db: Session, survey: SurveyConfig) -> None:
     """The survey now reads another Kobo project: read it soon, in full, as new. Not committed."""
+    now = datetime.utcnow()
     schedule = schedule_of(db, survey)
     schedule.kobo_count = None
     schedule.kobo_latest_id = None
-    schedule.last_new_at = datetime.utcnow()
-    update_soon(db, survey)
+    schedule.last_new_at = now
+    schedule.pull_due = True
+    if going(schedule):
+        schedule.next_at = now + SOON
 
 
 def start_first_pull(db: Session, survey: SurveyConfig, user: User) -> Run | None:
@@ -499,7 +503,7 @@ def run_update(
     """
     from services.database import SessionLocal
     from services.pull_worker import execute_pull
-    from services.runs import RunAlreadyActive, start_pull
+    from services.runs import RECHECK, RunAlreadyActive, start_pull
 
     survey_uuid = survey_id if isinstance(survey_id, UUID) else UUID(str(survey_id))
     now = now or datetime.utcnow()
@@ -518,10 +522,11 @@ def run_update(
                     return looked
             try:
                 run = start_pull(db, survey, None, automatic=True)
-            except RunAlreadyActive:
-                # Someone's refresh is under way; it plans the next update when it ends.
+            except RunAlreadyActive as busy:
+                # Someone's refresh is under way; it plans the next update when
+                # it ends. A re-check takes seconds: try again soon after.
                 schedule.failures = max(0, (schedule.failures or 0) - 1)
-                schedule.next_at = now + HOUR
+                schedule.next_at = now + (SOON if busy.run.kind == RECHECK else HOUR)
                 db.commit()
                 return "busy"
             run.task_id = task_id
