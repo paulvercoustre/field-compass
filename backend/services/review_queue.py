@@ -225,8 +225,9 @@ class ReviewQueue:
         """
         Clean submissions under the filters (any tab): the ones every check has
         finished on, which may be approved together; and how many are still
-        waiting for an AI review or a transcript. ``busy`` holds the submissions
-        with recordings still being transcribed, or that could not be.
+        waiting for a check, an AI review or a transcript. ``busy`` holds the
+        submissions with recordings still being transcribed (or that could not
+        be), and those not checked since checks were turned on.
         """
         ready: list[SubmissionCurrent] = []
         waiting = 0

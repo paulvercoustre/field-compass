@@ -40,7 +40,7 @@ from schemas import (
     TabCounts,
     ValidationStatusUpdate,
 )
-from services import app_events
+from services import app_events, suggested_checks
 from services.auth import CurrentUser, get_user_kobo_token
 from services.database import DbSession
 from services.kobo_servers import KoboAccessError, require_survey_server, survey_server
@@ -287,6 +287,17 @@ def _review_queue(db: Session, survey_config: SurveyConfig, params: _QueueParams
     )
 
 
+def _not_ready(db: Session, survey: SurveyConfig) -> set[int]:
+    """
+    Clean submissions that can't be approved as clean yet: a recording still
+    being transcribed (or that could not be), or not checked since suggested
+    checks were turned on.
+    """
+    return _recordings_unfinished(
+        db, survey.survey_id
+    ) | suggested_checks.not_checked_since_turned_on(db, survey)
+
+
 def _recordings_unfinished(db: Session, survey_uuid: UUIDType) -> set[int]:
     """Submissions with a recording still being transcribed, or that could not be."""
     rows = (
@@ -386,7 +397,7 @@ def get_submission_facets(db: DbSession, current_user: CurrentUser, params: Queu
 
     def work_out() -> SubmissionFacets:
         queue = _review_queue(db, survey_config, params)
-        ready, waiting = queue.clean(_recordings_unfinished(db, survey_config.survey_id))
+        ready, waiting = queue.clean(_not_ready(db, survey_config))
         return SubmissionFacets(
             review=queue.tab,
             tabs=TabCounts(**queue.tab_counts),
@@ -442,7 +453,7 @@ def approve_clean_submissions(db: DbSession, current_user: CurrentUser, params: 
             status_code=400,
             detail=f"Survey {survey_config.survey_id} does not have a kobo_asset_id configured",
         )
-    ready, _ = queue.clean(_recordings_unfinished(db, survey_config.survey_id))
+    ready, _ = queue.clean(_not_ready(db, survey_config))
     if not ready:
         return ApproveCleanResult(approved=0, failed=0)
 

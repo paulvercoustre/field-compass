@@ -442,6 +442,11 @@ def test_apply_turns_on_exactly_what_was_picked(client):  # noqa: F811
     weekend = next(s for s in body["suggestions"] if s["key"] == "interview_on_weekend")
     assert weekend["setting"] == "Friday and Saturday"
 
+    with TestingSessionLocal() as db:
+        db.query(SubmissionCurrent).update(
+            {SubmissionCurrent.validation_rule_hash: "checked-before"}
+        )
+        db.commit()
     response = client.post(
         f"/api/surveys/{survey_id}/suggested-checks/apply",
         json={"keys": ["interview_on_weekend", "duration_too_short", "made_up"]},
@@ -458,14 +463,44 @@ def test_apply_turns_on_exactly_what_was_picked(client):  # noqa: F811
             db.query(ValidationRule).filter(ValidationRule.survey_id == survey.survey_id).count()
             == 0
         )
-        # The stored submissions are checked again soon.
+        # The stored submissions are checked again soon, all of them.
         assert db.get(UpdateSchedule, survey.survey_id).pull_due is True
+        hashes = {
+            s.validation_rule_hash
+            for s in db.query(SubmissionCurrent).filter_by(survey_id=survey.survey_id)
+        }
+        assert hashes == {None}
         record = survey.config_data["suggested_checks"]["turned_on"]
         assert record["automatic"] is False and record["by"] == str(TEST_USER_ID)
         assert [c["key"] for c in record["checks"]] == [
             "duration_too_short",
             "interview_on_weekend",
         ]
+
+
+def test_approve_clean_waits_for_the_check_again(client, monkeypatch):  # noqa: F811
+    from routers import submissions as submissions_router
+
+    monkeypatch.setattr(
+        submissions_router, "_kobo_fetcher_for", lambda survey, user: pytest.fail("no Kobo call")
+    )
+    survey_id = _client_survey(client)
+    client.post(
+        f"/api/surveys/{survey_id}/suggested-checks/apply", json={"keys": ["interview_on_weekend"]}
+    )
+    # Stored before the checks went on, and not checked since: not clean yet.
+    response = client.post("/api/submissions/approve-clean", params={"survey_id": survey_id})
+    assert response.json() == {"approved": 0, "failed": 0}
+    facets = client.get("/api/submissions/facets", params={"survey_id": survey_id}).json()
+    assert facets["clean"] == {"ready": 0, "waiting": 72}
+
+    with TestingSessionLocal() as db:
+        db.query(SubmissionCurrent).filter(SubmissionCurrent.survey_id == UUID(survey_id)).update(
+            {SubmissionCurrent.last_validated_at: datetime.utcnow() + timedelta(seconds=5)}
+        )
+        db.commit()
+    facets = client.get("/api/submissions/facets", params={"survey_id": survey_id}).json()
+    assert facets["clean"] == {"ready": 72, "waiting": 0}
 
 
 def test_form_rules_are_adopted_once(client):  # noqa: F811

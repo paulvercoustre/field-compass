@@ -48,7 +48,7 @@ from datetime import time as clock
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from database.models import SubmissionCurrent, SurveyConfig, User, ValidationRule
@@ -609,7 +609,8 @@ def _count(
         config_data=_overlay(survey.config_data or {}, items),
     )
     engine = HFCEngine(db, shadow)
-    engine.precompute_outlier_statistics()
+    # The baseline a pull uses (all but Not Approved), from the rows read already.
+    engine.precompute_outlier_statistics(row.data for row in rows if not row.rejected)
     rules = _transient_rules(survey, items)
     engine.use_rules([rule for rule, _ in rules.values()])
     keys = {item.key for item in items}
@@ -728,7 +729,8 @@ def turn_on(
     Turn these suggestions on: their settings into the survey's config, the
     form's rules adopted, and a record of it for the screens and Undo. Then
     the stored submissions are checked again (``kobo_updates.update_soon``).
-    Not committed. Returns the record.
+    The caller commits; adopting the form's rules commits on its way
+    (linter/adopt.py). Returns the record.
     """
     wanted = set(keys)
     chosen = [item for item in suggestions.items if item.key in wanted]
@@ -778,8 +780,20 @@ def turn_on(
 
     if chosen:
         app_events.record_checks_on(db, user, survey, automatic=automatic)
-        kobo_updates.update_soon(db, survey)
+        _check_again(db, survey)
     return record
+
+
+def _check_again(db: Session, survey: SurveyConfig) -> None:
+    """
+    Every stored submission is checked again at the next update, soon: its
+    record of what it was checked under is cleared, so it is re-checked even
+    where a setting is not part of that record (the collection-dates switch).
+    """
+    db.query(SubmissionCurrent).filter(SubmissionCurrent.survey_id == survey.survey_id).update(
+        {SubmissionCurrent.validation_rule_hash: None}, synchronize_session=False
+    )
+    kobo_updates.update_soon(db, survey)
 
 
 def undo(db: Session, survey: SurveyConfig) -> bool:
@@ -816,8 +830,29 @@ def undo(db: Session, survey: SurveyConfig) -> bool:
     state["undone_at"] = datetime.utcnow().isoformat(timespec="seconds") + "Z"
     _save_state(survey, state)
     survey.updated_at = datetime.utcnow()
-    kobo_updates.update_soon(db, survey)
+    _check_again(db, survey)
     return True
+
+
+def not_checked_since_turned_on(db: Session, survey: SurveyConfig) -> set[int]:
+    """
+    Submissions not checked since suggested checks were turned on: they look
+    clean only because the checks haven't run on them yet, so "Approve N
+    clean" leaves them until they have (routers/submissions.py).
+    """
+    record = public_state(survey)["turned_on"]
+    if not record or not record.get("checks"):
+        return set()
+    # Naive UTC, as the pipeline writes last_validated_at.
+    at = datetime.fromisoformat(str(record["at"]).removesuffix("Z"))
+    rows = db.query(SubmissionCurrent._id).filter(
+        SubmissionCurrent.survey_id == survey.survey_id,
+        or_(
+            SubmissionCurrent.last_validated_at.is_(None),
+            SubmissionCurrent.last_validated_at < at,
+        ),
+    )
+    return {submission_id for (submission_id,) in rows}
 
 
 def skip(survey: SurveyConfig, user: User) -> None:
