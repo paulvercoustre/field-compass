@@ -139,3 +139,18 @@ def test_saved_but_waiting_for_a_confirmed_address(
     assert body["asked"] is False
     assert body["settings"]["enabled"] is True
     assert done == []
+
+
+def test_review_all_again_reaches_the_answers_held_back(client, db, survey):
+    db_survey = db.get(SurveyConfig, survey.survey_id)
+    db_survey.config_data = open_answers.keep_new_only(
+        db_survey.config_data, ["review", "translate"]
+    )
+    db.commit()
+
+    response = client.post(f"/api/surveys/{survey.survey_id}/ai-checks/rerun")
+
+    assert response.status_code == 200
+    db.refresh(db_survey)
+    assert open_answers.new_only_since(db_survey.config_data, "review") is None
+    assert open_answers.new_only_since(db_survey.config_data, "translate") is not None

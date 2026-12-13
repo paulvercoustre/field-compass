@@ -301,3 +301,63 @@ def test_answers_already_in_are_done_in_one_run(test_db, survey, owner, env, mon
     # The review reads the typed answer only, so it needn't wait for a transcript.
     assert len(env["ai_tasks"].sent) == 2
     assert open_answers.backlog(test_db, survey)["transcribe"]["count"] == 0
+
+
+def test_a_recording_is_reviewed_only_with_its_transcript():
+    change = open_answers.Change(
+        enabled=True,
+        language="eng",
+        send_to_kobo=True,
+        multiple_speakers=False,
+        recording_language=None,
+        questions=[
+            {"path": "interview/story", "transcribe": False, "translate": True, "review": True},
+            {"path": "why_no_sale", "translate": True, "review": True},
+        ],
+        acknowledge=True,
+    )
+    config = open_answers.write({"kobo_tool": FORM}, change, USER)
+    # Without a transcript the AI would review a blank answer.
+    assert config["quality_checks"]["llm_qualitative_fields"] == ["why_no_sale"]
+
+
+def test_all_again_reaches_the_answers_held_back(test_db, survey, env):
+    old = _submission(test_db, survey, _id=1)
+    survey.config_data = open_answers.keep_new_only(survey.config_data, ["transcribe", "review"])
+    test_db.commit()
+    assert _queue(test_db, survey, old)[1] == []
+
+    survey.config_data = open_answers.include_step(survey.config_data, "transcribe")
+    test_db.commit()
+
+    assert [row.submission_id for row in _queue(test_db, survey, old)[1]] == [1]
+    # Only that step: the reviews are still held back.
+    assert open_answers.new_only_since(survey.config_data, "review") is not None
+
+
+def test_reviews_due_are_counted_as_the_queue_decides(test_db, survey, env):
+    survey.config_data = {
+        **survey.config_data,
+        "quality_checks": {"flag_llm_qualitative": True, "llm_qualitative_fields": ["village"]},
+    }
+    test_db.commit()
+    for _id in (1, 2, 3):
+        _answered(test_db, survey, _id=_id, village="Kaboul")
+    engine = HFCEngine(test_db, survey)
+    queuer = AIReviewQueuer(test_db, survey, engine)
+    for submission in test_db.query(jobs.SubmissionCurrent).all():
+        data, _ = queuer.review_input(submission)
+        submission.llm_rules_hash = queuer.rules_hash
+        submission.llm_input_hash = engine.compute_llm_input_hash(data)
+        submission.llm_check_status = "success"
+    test_db.commit()
+    assert open_answers._reviews_due(test_db, survey) == 0
+
+    # Same settings, but a failed review and a changed answer: both run again.
+    failed, changed, _ = test_db.query(jobs.SubmissionCurrent).order_by(jobs.SubmissionCurrent._id)
+    failed.llm_check_status = "failed"
+    failed.llm_last_error = "unavailable: try later"
+    changed.submission_data = {**changed.submission_data, "village": "Hérat"}
+    test_db.commit()
+
+    assert open_answers._reviews_due(test_db, survey) == 2

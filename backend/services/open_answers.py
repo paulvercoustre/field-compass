@@ -265,6 +265,10 @@ def write(config_data: dict[str, Any] | None, change: Change, user: User) -> dic
         wanted = {step: bool(row.get(step)) for step in STEPS}
         if question.kind != "audio":
             wanted[TRANSCRIBE] = False
+        elif not wanted[TRANSCRIBE]:
+            # The AI reviews a recording's transcript: without one it would
+            # review a blank answer.
+            wanted[REVIEW] = False
         if any(wanted.values()) and question.in_repeat:
             raise SettingsError(
                 f"“{question.label}” is inside a repeat group; its answers can't be used yet."
@@ -372,6 +376,22 @@ def keep_new_only(config_data: dict[str, Any] | None, steps: list[str]) -> dict[
     return config
 
 
+def include_step(config_data: dict[str, Any] | None, step: str) -> dict[str, Any]:
+    """
+    The new ``config_data``: every answer, whenever it came in, for this step.
+    The owner asked for all of them again ("Transcribe all again"…), which
+    reaches the answers held back by "Only new answers" too.
+    """
+    config = dict(config_data or {})
+    block = _block(config)
+    since = dict(block.get("new_only_since") or {})
+    if since.pop(step, None) is None:
+        return config
+    block["new_only_since"] = since
+    config[SETTINGS_KEY] = block
+    return config
+
+
 def include_all(config_data: dict[str, Any] | None) -> dict[str, Any]:
     """The new ``config_data``: every answer, whenever it came in."""
     config = dict(config_data or {})
@@ -419,27 +439,31 @@ def _recordings_to_transcribe(db: Session, survey: SurveyConfig) -> tuple[int, f
 
 
 def _reviews_due(db: Session, survey: SurveyConfig) -> int:
-    """Submissions whose AI review would run: never reviewed, or reviewed with other settings."""
+    """
+    Submissions whose AI review would be queued now, decided as the queue
+    decides (never reviewed, other settings, changed answers, a failure to
+    retry…), the cut-off aside.
+    """
     checks = get_quality_checks(survey.config_data)
     if not checks.flag_llm_qualitative or not checks.llm_qualitative_fields:
         return 0
     from etl.hfc_engine import HFCEngine
-    from services.ai_providers import survey_connection
-    from services.ai_service import AIService
+    from services.ai_review_queue import AIReviewQueuer
 
-    connection = survey_connection(db, survey)
-    model = connection.check_model if connection else AIService().qual_check_model
-    current = HFCEngine(db, survey).compute_llm_rules_hash(model)
-    return (
-        db.query(func.count(SubmissionCurrent._id))
-        .filter(
-            SubmissionCurrent.survey_id == survey.survey_id,
-            (SubmissionCurrent.llm_rules_hash.is_(None))
-            | (SubmissionCurrent.llm_rules_hash != current),
+    engine = HFCEngine(db, survey)
+    queuer = AIReviewQueuer(db, survey, engine)
+    count = 0
+    for submission in db.query(SubmissionCurrent).filter(
+        SubmissionCurrent.survey_id == survey.survey_id
+    ):
+        data, _ = queuer.review_input(submission)
+        needs, _ = engine.needs_llm_qualitative_check(
+            submission=submission,
+            llm_rules_hash=queuer.rules_hash,
+            llm_input_hash=engine.compute_llm_input_hash(data),
         )
-        .scalar()
-        or 0
-    )
+        count += bool(needs)
+    return count
 
 
 def backlog(db: Session, survey: SurveyConfig) -> dict[str, Any]:

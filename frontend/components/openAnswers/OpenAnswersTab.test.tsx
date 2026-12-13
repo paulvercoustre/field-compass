@@ -220,6 +220,30 @@ describe('OpenAnswersTab', () => {
     });
   });
 
+  it('reviews a recording only with its transcript', async () => {
+    mocked.saveOpenAnswers.mockResolvedValue({
+      settings: settings(),
+      backlog: null,
+      asked: false,
+      run: null,
+      blocked: null,
+    });
+    const view = await renderTab(settings());
+
+    fireEvent.click(view.getByRole('button', { name: 'Adjust per question' }));
+    fireEvent.click(view.getByLabelText('Transcribe: interview/story label'));
+    const review = view.getByLabelText('AI review: interview/story label') as HTMLInputElement;
+    expect(review.checked).toBe(false);
+    expect(review.disabled).toBe(true);
+    fireEvent.click(view.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mocked.saveOpenAnswers).toHaveBeenCalled());
+    expect(mocked.saveOpenAnswers.mock.calls[0][1].questions.find((q) => q.path === 'interview/story')).toMatchObject({
+      transcribe: false,
+      review: false,
+    });
+  });
+
   it('lets the owner choose the keys, under More options', async () => {
     const view = await renderTab(settings());
     fireEvent.click(view.getByRole('button', { name: 'More options' }));

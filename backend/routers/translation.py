@@ -40,7 +40,7 @@ from etl.translation import (
     translation_input_hash,
     translation_settings,
 )
-from services import text_versions
+from services import open_answers, text_versions
 from services.ai_allowance import (
     Account,
     allowance_enabled,
@@ -346,6 +346,9 @@ def translate_now(
         )
 
     replace_kobo = mode == "all" and include_kobo
+    if mode == "all":
+        # Every answer, those held back by "Only new answers" too.
+        survey.config_data = open_answers.include_step(survey.config_data, open_answers.TRANSLATE)
     run = start_background_run(
         db,
         survey,

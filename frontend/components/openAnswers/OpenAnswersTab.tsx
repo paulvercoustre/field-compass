@@ -239,6 +239,10 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
       prev ? { ...prev, questions: prev.questions.map((q) => (q.path === path ? { ...q, ...change } : q)) } : prev
     );
 
+  /** A recording is reviewed through its transcript: no transcript, no review. */
+  const needsTranscript = (question: OpenQuestion, step: OpenAnswerStep) =>
+    step === 'review' && question.kind === 'audio' && !steps(question.path).transcribe;
+
   const toggleQuestion = (question: OpenQuestion, on: boolean) =>
     setQuestion(question.path, on ? fullSteps(question) : { transcribe: false, translate: false, review: false });
 
@@ -563,9 +567,18 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
                         type="checkbox"
                         className={checkbox}
                         aria-label={`${STEP_NAME[step]}: ${question.label}`}
+                        // The AI reviews a recording's transcript.
+                        title={needsTranscript(question, step) ? 'Needs its transcript' : undefined}
                         checked={steps(question.path)[step]}
-                        disabled={!editable}
-                        onChange={(e) => setQuestion(question.path, { [step]: e.target.checked })}
+                        disabled={!editable || needsTranscript(question, step)}
+                        onChange={(e) =>
+                          setQuestion(
+                            question.path,
+                            step === 'transcribe' && !e.target.checked
+                              ? { transcribe: false, review: false }
+                              : { [step]: e.target.checked }
+                          )
+                        }
                       />
                     )}
                   </td>
