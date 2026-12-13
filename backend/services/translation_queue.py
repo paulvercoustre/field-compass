@@ -58,6 +58,7 @@ from services.ai_errors import NOT_CONFIGURED
 from services.ai_providers import translation_connection, translation_paused_error
 from services.automatic_work import may_retry_failure
 from services.email_confirmation import unconfirmed_owner_error
+from services.open_answers import TRANSLATE, held_back
 from services.text_versions import (
     KOBO,
     TRANSLATION,
@@ -317,9 +318,14 @@ class TranslationQueuer:
         transcript: AudioTranscript | None = None,
         force: bool = False,
         replace_kobo: bool = False,
+        older: bool = False,
     ) -> AnswerTranslation | None:
         language = self._target_language()
         input_hash = translation_input_hash(text, language)
+        if older and not force and (row is None or row.language != language):
+            # In before the owner chose "Only new answers": nothing new for it.
+            self.stats["translations_held_back"] += 1
+            return None
         replacing = row is not None and row.origin == ORIGIN_KOBO and row.language == language
         if replacing and not replace_kobo:
             return None  # Kobo's translation stands
@@ -446,6 +452,8 @@ class TranslationQueuer:
             force=force,
             replace_kobo=replace_kobo
             or (replace_out_of_date and row is not None and out_of_date(row, transcript)),
+            older=submission is not None
+            and held_back(self.survey.config_data, TRANSLATE, submission),
         )
 
     def consider_submission(
@@ -494,7 +502,14 @@ class TranslationQueuer:
                     )
                     self.db.delete(row)
                 continue
-            row = self._consider(row, submission._id, question, text, force=force)
+            row = self._consider(
+                row,
+                submission._id,
+                question,
+                text,
+                force=force,
+                older=held_back(self.survey.config_data, TRANSLATE, submission),
+            )
             if row is not None:
                 touched.append(row)
         return touched

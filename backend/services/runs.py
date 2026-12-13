@@ -48,6 +48,9 @@ PULL = "pull"
 TRANSCRIPTION_RERUN = "transcription_rerun"
 TRANSLATION_RERUN = "translation_rerun"
 KOBO_RESEND = "kobo_resend"
+# Open answers: the answers already in, transcribed, translated and reviewed
+# after a change of settings (services/open_answers.py).
+OPEN_ANSWERS = "open_answers"
 # Reading Kobo's version history of a survey's transcripts and translations
 # (services/kobo_history.py): no items of its own, done when its task says so.
 KOBO_HISTORY = "kobo_history"

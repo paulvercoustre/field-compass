@@ -1,0 +1,119 @@
+"""Open answers through the API: one place to set up transcription, translation and AI review."""
+
+import routers.open_answers as open_answers_router
+import tests.test_runs_api as runs_api
+from database.models import SurveyConfig
+from services import open_answers
+
+# The runs API tests' fixtures: a client signed in as the survey's owner.
+client = runs_api.client
+db = runs_api.db
+survey = runs_api.survey
+
+URL = "/api/surveys/{}/open-answers"
+
+STEPS = [
+    {"path": "village", "translate": True, "review": True},
+    {"path": "interview/story", "transcribe": True, "translate": True, "review": True},
+]
+
+
+def _backlog(count, fits):
+    part = {"count": count, "left": 10, "fits": fits}
+    return {
+        "transcribe": {**part, "minutes": count},
+        "translate": dict(part),
+        "review": {**part, "count": 0, "fits": True},
+        "submissions": count,
+        "any": count > 0,
+        "fits": fits,
+    }
+
+
+def test_suggests_the_form_s_open_questions(client, survey):
+    body = client.get(URL.format(survey.survey_id)).json()
+
+    assert body["enabled"] is False
+    assert body["can_edit"] is True
+    assert body["has_audio"] is True
+    assert body["send_to_kobo"] is True
+    story = next(q for q in body["questions"] if q["path"] == "interview/story")
+    assert (story["transcribe"], story["translate"], story["review"]) == (True, True, True)
+    # Answers in repeat groups can't be used yet.
+    voice = next(q for q in body["questions"] if q["name"] == "voice")
+    assert voice["in_repeat"] and not (voice["transcribe"] or voice["translate"])
+    assert {"transcription", "translation", "review"} <= body.keys()
+
+
+def test_turning_it_on_needs_consent(client, survey):
+    response = client.put(URL.format(survey.survey_id), json={"enabled": True, "questions": STEPS})
+    assert response.status_code == 400
+    assert "consent" in response.json()["detail"]
+
+
+def test_saving_writes_all_three_and_does_what_fits(client, db, survey, monkeypatch):
+    done = []
+    monkeypatch.setattr(open_answers, "backlog", lambda db, survey: _backlog(3, True))
+    monkeypatch.setattr(
+        open_answers, "do_backlog", lambda db, survey, user: done.append(survey.survey_id)
+    )
+
+    response = client.put(
+        URL.format(survey.survey_id),
+        json={"enabled": True, "questions": STEPS, "acknowledge": True},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["asked"] is False
+    assert done == [survey.survey_id]
+    assert body["settings"]["enabled"] is True
+    db.refresh(db.get(SurveyConfig, survey.survey_id))
+    config = db.get(SurveyConfig, survey.survey_id).config_data
+    assert config["audio_transcription"]["questions"] == ["interview/story"]
+    assert config["translation"]["questions"] == ["village", "interview/story"]
+    assert config["translation"]["send_to_kobo"] is True
+    assert config["quality_checks"]["llm_qualitative_fields"] == ["village", "story"]
+
+
+def test_too_much_is_asked_first(client, db, survey, monkeypatch):
+    done = []
+    monkeypatch.setattr(open_answers, "backlog", lambda db, survey: _backlog(400, False))
+    monkeypatch.setattr(
+        open_answers, "do_backlog", lambda db, survey, user: done.append(survey.survey_id)
+    )
+
+    body = client.put(
+        URL.format(survey.survey_id),
+        json={"enabled": True, "questions": STEPS, "acknowledge": True},
+    ).json()
+
+    assert body["asked"] is True
+    assert body["backlog"]["transcribe"]["count"] == 400
+    assert done == []
+
+    # Only new answers: what they needed is held back, step by step.
+    body = client.post(
+        URL.format(survey.survey_id) + "/answers-in", json={"choice": "new_only"}
+    ).json()
+    assert set(body["settings"]["new_only_since"]) == {"transcribe", "translate"}
+    assert done == []
+
+    # Later, from the More menu: all of them after all.
+    body = client.post(URL.format(survey.survey_id) + "/answers-in", json={"choice": "all"}).json()
+    assert body["settings"]["new_only_since"] == {}
+    assert done == [survey.survey_id]
+
+
+def test_saving_it_off_starts_nothing(client, survey, monkeypatch):
+    monkeypatch.setattr(
+        open_answers_router.open_answers,
+        "do_backlog",
+        lambda *args: (_ for _ in ()).throw(AssertionError("nothing should start")),
+    )
+    body = client.put(
+        URL.format(survey.survey_id),
+        json={"enabled": False, "questions": STEPS},
+    ).json()
+    assert body["backlog"] is None
+    assert body["run"] is None

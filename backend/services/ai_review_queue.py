@@ -31,6 +31,7 @@ from services.ai_allowance import (
 from services.ai_providers import paused_error, survey_connection
 from services.automatic_work import may_review
 from services.email_confirmation import unconfirmed_owner_error
+from services.open_answers import REVIEW, held_back
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +133,12 @@ class AIReviewQueuer:
         if not needs:
             self.stats["llm_skipped"] += 1
             return reason
+        if reason in ("never_checked", "rules_changed") and held_back(
+            self.survey.config_data, REVIEW, submission
+        ):
+            # In before the owner chose "Only new answers": left as it is.
+            self.stats["llm_held_back"] += 1
+            return "held_back"
         if self.automatic and not may_review(
             reason,
             input_changed=submission.llm_input_hash != input_hash,
