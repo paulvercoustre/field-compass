@@ -285,7 +285,7 @@ class QualityChecks(_Section):
     outlier_variables: list[str] | None = []
     outlier_log_transform_variables: list[str] | None = []
     outlier_method: str | None = "iqr"  # 'iqr', 'mad' or 'zscore'
-    outlier_threshold: Number | None = 1.5  # IQR/MAD multiplier, or z-score; see above
+    outlier_threshold: Number | None = 1.5  # IQR/MAD multiplier, or z-score; new surveys: 3
     flag_dk_percentage: bool | None = False
     dk_percentage_threshold: Number | None = 50.0
     flag_empty_percentage: bool | None = False
