@@ -258,6 +258,21 @@ class TestOfficeHours:
         assert suggested_checks.office_hours([time(h % 24, 0) for h in range(100)], days=10) is None
 
 
+def test_office_hours_with_starts_that_carry_a_zone(test_db):
+    """Kobo's start carries the phone's offset: read as the time on the phone, never compared across zones."""
+    survey = _survey(test_db)
+    days = _working_days()
+    interviews = [_answers(n, days[n % 20], start=time(8 + n % 8, 15)) for n in range(60)]
+    for answers in interviews:
+        answers["start"] += "+04:30"
+    interviews[0]["start"] = interviews[0]["start"].replace("T08:15", "T06:05")
+    _store(test_db, survey, interviews)
+
+    office = suggested_checks.suggest(test_db, survey).by_key()["interview_out_of_office_hours"]
+    assert office.settings["quality_checks"]["office_hours_start"] == "06:00"
+    assert office.flagged == 0
+
+
 class TestOutliers:
     def test_numeric_questions_answered_thirty_times_not_identifiers(self, test_db):
         survey = _survey(test_db)
@@ -476,6 +491,20 @@ def test_apply_turns_on_exactly_what_was_picked(client):  # noqa: F811
             "duration_too_short",
             "interview_on_weekend",
         ]
+
+
+def test_a_check_earlier_in_the_same_second_is_still_before(test_db):
+    survey = _survey(test_db)
+    _store(test_db, survey, _interviews())
+    found = suggested_checks.suggest(test_db, survey)
+    record = suggested_checks.turn_on(test_db, survey, found, ["duration_too_short"], user=None)
+    test_db.commit()
+    at = datetime.fromisoformat(record["at"].removesuffix("Z"))
+    # Checked at the start of the second the checks went on in: before them.
+    earlier = at.replace(microsecond=0) if at.microsecond else at - timedelta(microseconds=1)
+    test_db.query(SubmissionCurrent).update({SubmissionCurrent.last_validated_at: earlier})
+    test_db.commit()
+    assert len(suggested_checks.not_checked_since_turned_on(test_db, survey)) == 72
 
 
 def test_approve_clean_waits_for_the_check_again(client, monkeypatch):  # noqa: F811

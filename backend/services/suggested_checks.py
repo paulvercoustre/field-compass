@@ -760,7 +760,9 @@ def turn_on(
     created = [str(rule.rule_id) for rule in adopted if rule.rule_name not in existing]
 
     record = {
-        "at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
+        # To the microsecond, as last_validated_at: a check made earlier in the
+        # same second must still count as made before (not_checked_since_turned_on).
+        "at": datetime.utcnow().isoformat(timespec="microseconds") + "Z",
         "automatic": automatic,
         "by": str(user.user_id) if user is not None else None,
         "submissions": suggestions.submissions,
