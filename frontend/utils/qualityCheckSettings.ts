@@ -26,7 +26,6 @@ export const OUTLIER_KEYS = [
   'outlier_method',
   'outlier_threshold',
 ] as const;
-export const LLM_KEYS = ['flag_llm_qualitative', 'llm_qualitative_fields', 'llm_check_types'] as const;
 
 /** A new survey's quality checks; also what an unsaved key falls back to. */
 export const DEFAULT_QUALITY_CHECKS = {

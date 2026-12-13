@@ -7,13 +7,6 @@
 import { API_BASE_URL, apiFetch, authHeaders, request } from './apiBase';
 import { RunSummary } from './activityApi';
 
-export interface AudioQuestion {
-  path: string;
-  name: string;
-  label: string;
-  in_repeat: boolean;
-}
-
 export interface TranscriptionLanguage {
   /** ISO 639-3, as Scribe names it. */
   code: string;
@@ -32,74 +25,6 @@ export interface KoboPause {
   reason: 'permission' | 'unsupported' | string;
   message: string;
   at: string;
-}
-
-export interface TranscriptionSettings {
-  enabled: boolean;
-  questions: string[];
-  language: string | null;
-  multiple_speakers: boolean;
-  send_to_kobo: boolean;
-  acknowledged_at: string | null;
-  kobo_pause: KoboPause | null;
-}
-
-export interface TranscriptionOverview {
-  /** False when neither the survey's owner nor the server has an ElevenLabs key. */
-  available: boolean;
-  model: string;
-  key: {
-    /** "own": the survey's own ElevenLabs key; "operator": Field Compass's, within the included usage. */
-    source: 'own' | 'operator' | null;
-    /** Why transcription is paused on this key, when it is. */
-    paused: string | null;
-    /** The name of the survey's own key. */
-    label: string | null;
-    viewer_is_owner: boolean;
-    /** Minutes on the owner's own key this month. */
-    own_minutes: number | null;
-  };
-  settings: TranscriptionSettings;
-  audio_questions: AudioQuestion[];
-  form_languages: FormLanguage[];
-  languages: TranscriptionLanguage[];
-  allowance: {
-    month: string;
-    limit_minutes: number;
-    used_minutes: number;
-    remaining_minutes: number;
-    max_recording_minutes: number;
-  };
-  counts: {
-    total: number;
-    success: number;
-    in_progress: number;
-    failed: number;
-    not_run: number;
-    /** Recordings that cannot be transcribed: the file is missing, or too long. */
-    skipped: number;
-    no_speech: number;
-    /** Transcripts Kobo already had, typed or made there: never transcribed here. */
-    from_kobo: number;
-    kobo: {
-      sent: number;
-      edited_in_kobo: number;
-      failed: number;
-      unsupported: number;
-      pending: number;
-      unsent: number;
-    };
-  };
-  can_edit: boolean;
-}
-
-export interface TranscriptionSettingsInput {
-  enabled: boolean;
-  questions: string[];
-  language: string | null;
-  multiple_speakers: boolean;
-  send_to_kobo: boolean;
-  acknowledge?: boolean;
 }
 
 export interface TranscriptionEstimate {
@@ -175,15 +100,6 @@ export interface SubmissionTranscripts {
   expected_language: string | null;
   answers: AudioAnswer[];
 }
-
-export const getTranscriptionOverview = (surveyId: string) =>
-  request<TranscriptionOverview>(`/api/surveys/${surveyId}/audio-transcription`);
-
-export const saveTranscriptionSettings = (surveyId: string, input: TranscriptionSettingsInput) =>
-  request<TranscriptionOverview>(`/api/surveys/${surveyId}/audio-transcription`, {
-    method: 'PUT',
-    body: JSON.stringify(input),
-  });
 
 export const estimateTranscription = (surveyId: string, mode: 'missing' | 'all') =>
   request<TranscriptionEstimate>(`/api/surveys/${surveyId}/transcripts/estimate?mode=${mode}`);

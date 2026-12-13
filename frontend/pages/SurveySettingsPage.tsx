@@ -19,7 +19,6 @@ import { useCustomChecks } from '../hooks/useCustomChecks';
 import {
   DEFAULT_QUALITY_CHECKS,
   GENERAL_FLAG_KEYS,
-  LLM_KEYS,
   OUTLIER_KEYS,
   pick,
   sameSetting,
@@ -30,11 +29,9 @@ import DkNumericCodes from '../components/ui/DkNumericCodes';
 import { readDkCodes, readDkValues, sameDkCodes, sameDkValues } from '../utils/dkSuggestions';
 import FormLintPanel from '../components/linter/FormLintPanel';
 import { koboToolPayload, projectFormToKoboTool } from '../utils/koboForm';
-import AudioTranscriptionCard from '../components/transcription/AudioTranscriptionCard';
-import TranslationCard from '../components/translation/TranslationCard';
+import OpenAnswersTab from '../components/openAnswers/OpenAnswersTab';
 import SurveyAccessTab from '../components/settings/SurveyAccessTab';
 import OutlierChecksSection from '../components/settings/OutlierChecksSection';
-import AiReviewSection from '../components/settings/AiReviewSection';
 import McpAccessSection from '../components/settings/McpAccessSection';
 import KoboUpdatesSection from '../components/settings/KoboUpdatesSection';
 import GeneralChecksSection from '../components/settings/GeneralChecksSection';
@@ -44,8 +41,15 @@ import { SavedNote, SectionActions } from '../components/settings/SectionControl
 import KoboProjectPicker from '../components/ui/KoboProjectPicker';
 import { RequestedTab } from '../contexts/NavigationContext';
 
-type SurveySettingsTab = 'settings' | 'access' | 'quality' | 'transcription' | 'translation';
-const SURVEY_SETTINGS_TABS: string[] = ['settings', 'access', 'quality', 'transcription', 'translation'];
+type SurveySettingsTab = 'settings' | 'access' | 'quality' | 'answers';
+const SURVEY_SETTINGS_TABS: string[] = ['settings', 'access', 'quality', 'answers'];
+/** Tabs that became Open answers: links to them still land there. */
+const tabOf = (tab: string): SurveySettingsTab | null =>
+  tab === 'transcription' || tab === 'translation'
+    ? 'answers'
+    : SURVEY_SETTINGS_TABS.includes(tab)
+      ? (tab as SurveySettingsTab)
+      : null;
 
 // The label language a form saved without one is shown in.
 const DEFAULT_LABEL_COLUMN = 'label::English (en)';
@@ -62,8 +66,7 @@ interface SurveySettingsPageProps {
  * as it is on the server at that moment, so saving one section never writes
  * another's unsaved edits (or an older copy of what someone else saved).
  */
-type SettingsSection =
-  'basicInfo' | 'coreIdentifiers' | 'koboTool' | 'samplingFrame' | 'generalFlags' | 'outlier' | 'llm';
+type SettingsSection = 'basicInfo' | 'coreIdentifiers' | 'koboTool' | 'samplingFrame' | 'generalFlags' | 'outlier';
 
 const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, onTabChange }) => {
   const { selectedSurvey, refreshSurveys, setSelectedSurvey } = useSurvey();
@@ -84,19 +87,14 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
   // The survey on screen now: a save that finishes after a switch must not
   // touch the new survey's page.
   const currentSurveyId = useRef<string | undefined>(undefined);
-  const [activeTab, setActiveTab] = useState<SurveySettingsTab>(() =>
-    requestedTab && SURVEY_SETTINGS_TABS.includes(requestedTab.tab)
-      ? (requestedTab.tab as SurveySettingsTab)
-      : 'settings'
+  const [activeTab, setActiveTab] = useState<SurveySettingsTab>(
+    () => (requestedTab && tabOf(requestedTab.tab)) || 'settings'
   );
   useEffect(() => {
-    if (requestedTab && SURVEY_SETTINGS_TABS.includes(requestedTab.tab)) {
-      setActiveTab(requestedTab.tab as SurveySettingsTab);
-    }
+    const tab = requestedTab && tabOf(requestedTab.tab);
+    if (tab) setActiveTab(tab);
   }, [requestedTab]);
   useEffect(() => onTabChange?.(activeTab), [activeTab, onTabChange]);
-  // Audio questions being transcribed: their transcripts can be AI-reviewed.
-  const [transcribed, setTranscribed] = useState<{ paths: string[]; enabled: boolean }>({ paths: [], enabled: false });
 
   // Permission-based access control
   const userPermission = selectedSurvey?.permission;
@@ -110,12 +108,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
   // Kobo tool state
   const [koboToolData, setKoboToolData] = useState<KoboToolData | null>(null);
   const targets = useCollectionTargets(koboToolData);
-  // A survey whose form has no audio questions has no transcription tab.
-  useEffect(() => {
-    if (activeTab === 'transcription' && koboToolData && !koboToolData.survey?.some((row) => row.type === 'audio')) {
-      setActiveTab('settings');
-    }
-  }, [activeTab, koboToolData]);
   const [koboToolFileName, setKoboToolFileName] = useState<string>('');
   const [isLoadingTool, setIsLoadingTool] = useState(false);
   const [availableVariables, setAvailableVariables] = useState<string[]>([]);
@@ -124,7 +116,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
   const surveyRows: Array<Record<string, any>> = (koboToolData?.survey as any[]) || [];
   // Outlier detection is the only picker that genuinely needs numbers.
   const [numericVariables, setNumericVariables] = useState<string[]>([]);
-  const [textVariables, setTextVariables] = useState<Array<{ name: string; label: string; type: string }>>([]);
   const [labelColumnSurvey, setLabelColumnSurvey] = useState<string>(DEFAULT_LABEL_COLUMN);
   // The question text in the chosen label language, or null when the form
   // has none beyond the variable name.
@@ -133,21 +124,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
     const label = row ? labelIn(row, labelColumnSurvey, name) : null;
     return label && label !== name ? label : null;
   };
-  // Open-text questions, plus the audio questions being transcribed: the AI
-  // review reads their transcripts.
-  const reviewableVariables = useMemo(() => {
-    const text = textVariables.map((v) => ({ ...v, label: questionLabel(v.name) || v.name }));
-    if (!transcribed.enabled || !koboToolData) return text;
-    const audio = (koboToolData.survey as Array<Record<string, any>>)
-      .filter((row) => row.type === 'audio' && row.name && !row.roster_name)
-      .filter((row) => transcribed.paths.includes(row.group_path ? `${row.group_path}/${row.name}` : row.name))
-      .map((row) => ({
-        name: row.name as string,
-        label: `${questionLabel(row.name) || row.name} (transcript)`,
-        type: 'audio',
-      }));
-    return [...text, ...audio];
-  }, [textVariables, transcribed, koboToolData, labelColumnSurvey]);
   const [labelColumnChoices, setLabelColumnChoices] = useState<string>(DEFAULT_LABEL_COLUMN);
 
   // Sampling frame CSV state
@@ -229,7 +205,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
   const changedSince = (keys: ReadonlyArray<keyof typeof DEFAULT_QUALITY_CHECKS>) =>
     keys.some((key) => !sameSetting(qualityChecks[key], savedQc?.[key] ?? DEFAULT_QUALITY_CHECKS[key]));
   const isOutlierDirty = changedSince(OUTLIER_KEYS);
-  const isLlmDirty = changedSince(LLM_KEYS);
 
   useEffect(() => {
     if (selectedSurvey) {
@@ -270,15 +245,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
         .map(([name, _]) => name);
       setNumericVariables(numericVars);
 
-      const textQuestions = koboToolData.survey
-        .filter((q) => q.name && (q.type === 'text' || q.type.startsWith('text')))
-        .map((q) => ({
-          name: q.name,
-          label: labelIn(q, labelColumnSurvey, q.name),
-          type: q.type,
-        }));
-      setTextVariables(textQuestions);
-
       // Clean up outlier_variables and outlier_log_transform_variables to remove any non-numeric variables
       setQualityChecks((prev) => ({
         ...prev,
@@ -286,7 +252,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
         outlier_log_transform_variables: prev.outlier_log_transform_variables.filter(
           (v) => numericVars.includes(v) && prev.outlier_variables.includes(v)
         ),
-        llm_qualitative_fields: prev.llm_qualitative_fields.filter((v) => textQuestions.some((t) => t.name === v)),
       }));
     }
   }, [koboToolData]);
@@ -339,10 +304,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
     try {
       const data = await getSurveyConfig(selectedSurvey.survey_id);
       setConfig(data);
-      setTranscribed({
-        paths: data.config_data?.audio_transcription?.questions ?? [],
-        enabled: !!data.config_data?.audio_transcription?.enabled,
-      });
       setSurveyName(data.survey_name);
       setKoboAssetId(data.kobo_asset_id || '');
 
@@ -527,9 +488,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
         case 'outlier':
           cd.quality_checks = { ...cd.quality_checks, ...pick(qc, OUTLIER_KEYS) };
           break;
-        case 'llm':
-          cd.quality_checks = { ...cd.quality_checks, ...pick(qc, LLM_KEYS) };
-          break;
       }
       return update;
     };
@@ -609,9 +567,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
       case 'outlier':
         restoreQualityChecks(OUTLIER_KEYS);
         break;
-      case 'llm':
-        restoreQualityChecks(LLM_KEYS);
-        break;
     }
   };
 
@@ -648,15 +603,13 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
     );
   }
 
-  // Transcription is processing, not a check: its own section, and only for
-  // forms that record audio.
-  const hasAudioQuestions = !!koboToolData?.survey?.some((row) => row.type === 'audio');
+  // Transcription, translation and AI review of typed and recorded answers:
+  // one tab (components/openAnswers).
   const navItems: Array<{ id: SurveySettingsTab; label: string }> = [
     { id: 'settings', label: 'General' },
     { id: 'access', label: 'Access' },
     { id: 'quality', label: 'Quality checks' },
-    ...(hasAudioQuestions ? [{ id: 'transcription' as const, label: 'Audio transcription' }] : []),
-    { id: 'translation', label: 'Translation' },
+    { id: 'answers', label: 'Open answers' },
   ];
 
   return (
@@ -975,21 +928,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
             savedAt={savedAt.outlier}
           />
 
-          <AiReviewSection
-            surveyId={selectedSurvey.survey_id}
-            // Not permission === 'owner': an admin's permission reads 'admin'
-            // even on their own surveys, which hid the key choice from them.
-            isOwner={selectedSurvey.is_owner === true}
-            checks={qualityChecks}
-            setChecks={setQualityChecks}
-            reviewableVariables={reviewableVariables}
-            canEdit={canEditSurvey}
-            controls={sections.controls('llm', isLlmDirty)}
-            savedAt={savedAt.llm}
-            onError={setError}
-            onSuccess={setSuccess}
-          />
-
           <McpAccessSection
             surveyId={selectedSurvey.survey_id}
             isOwner={selectedSurvey.is_owner === true}
@@ -1030,17 +968,9 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
             />
           )}
         </div>
-      ) : activeTab === 'transcription' && selectedSurvey ? (
-        <AudioTranscriptionCard
-          key={`transcription-${selectedSurvey.survey_id}`}
-          surveyId={selectedSurvey.survey_id}
-          surveyName={selectedSurvey.survey_name}
-          formKey={config?.updated_at}
-          onSettingsChange={(paths, enabled) => setTranscribed({ paths, enabled })}
-        />
-      ) : activeTab === 'translation' && selectedSurvey ? (
-        <TranslationCard
-          key={`translation-${selectedSurvey.survey_id}`}
+      ) : activeTab === 'answers' && selectedSurvey ? (
+        <OpenAnswersTab
+          key={`answers-${selectedSurvey.survey_id}`}
           surveyId={selectedSurvey.survey_id}
           formKey={config?.updated_at}
         />

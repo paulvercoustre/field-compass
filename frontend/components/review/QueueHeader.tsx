@@ -37,12 +37,12 @@ const contextOf = (filters: FilterState): { text: string; settingsTab: string; s
     in_progress: 'Showing submissions with recordings still being transcribed.',
   } as const;
   if (filters.aiReview)
-    return { text: ai[filters.aiReview], settingsTab: 'quality', settingsLabel: 'AI review settings' };
+    return { text: ai[filters.aiReview], settingsTab: 'answers', settingsLabel: 'Open answers settings' };
   if (filters.transcript)
     return {
       text: transcript[filters.transcript],
-      settingsTab: 'transcription',
-      settingsLabel: 'Transcription settings',
+      settingsTab: 'answers',
+      settingsLabel: 'Open answers settings',
     };
   return null;
 };

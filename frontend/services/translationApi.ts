@@ -7,78 +7,7 @@
 
 import { request } from './apiBase';
 import { RunSummary } from './activityApi';
-import { KoboPause, KoboStatus, TextVersion, TranscriptionLanguage } from './transcriptionApi';
-
-export interface TranslatableQuestion {
-  path: string;
-  name: string;
-  label: string;
-  kind: 'text' | 'audio';
-  in_repeat: boolean;
-  /** Always true for text; for audio, whether the survey transcribes it (its transcript is what is translated). */
-  transcribed: boolean;
-}
-
-export interface TranslationSettings {
-  enabled: boolean;
-  /** ISO 639-3. */
-  language: string | null;
-  questions: string[];
-  /** Translations of transcripts go to Kobo, next to the transcript. */
-  send_to_kobo: boolean;
-}
-
-export type TranslationSettingsInput = TranslationSettings;
-
-export interface TranslationKobo {
-  sent: number;
-  edited_in_kobo: number;
-  failed: number;
-  unsupported: number;
-  pending: number;
-  unsent: number;
-}
-
-export interface TranslationOverview {
-  /** False when the survey has no key for translation and the server includes none. */
-  available: boolean;
-  key: {
-    /** "own": the owner's own AI key for translation; "operator": Field Compass's, within the included translations. */
-    source: 'own' | 'operator' | null;
-    label: string | null;
-    model: string | null;
-    /** Why translation is paused on the survey's own key, when it is. */
-    paused: string | null;
-    viewer_is_owner: boolean;
-  };
-  settings: TranslationSettings;
-  questions: TranslatableQuestion[];
-  languages: TranscriptionLanguage[];
-  /** Translations the included usage gives a survey a month; 0 when this server includes none. */
-  included_per_month: number;
-  /** Included translations this month; null on the survey's own key. */
-  allowance: { month: string; limit: number; used: number; in_flight: number; remaining: number } | null;
-  /** Sending to Kobo is paused (set by transcription). */
-  kobo_pause: KoboPause | null;
-  counts: {
-    success: number;
-    in_progress: number;
-    failed: number;
-    not_run: number;
-    /** Already in the language, or nothing to translate. */
-    skipped: number;
-    /** Translations Kobo already had: kept unless the owner translates them again. */
-    from_kobo: number;
-    /** Answers with no translation in the survey's language yet. */
-    missing: number;
-    /** Translations made from an earlier transcript: ours are made again at the next update from Kobo. */
-    out_of_date?: number;
-    /** Of those, Kobo's: kept until the owner translates them again. */
-    out_of_date_from_kobo?: number;
-    kobo: TranslationKobo;
-  };
-  can_edit: boolean;
-}
+import { KoboStatus, TextVersion } from './transcriptionApi';
 
 export interface Translation {
   source: 'text' | 'transcript';
@@ -112,15 +41,6 @@ export interface SubmissionTranslations {
   answers: Record<string, Translation>;
 }
 
-export const getTranslationOverview = (surveyId: string) =>
-  request<TranslationOverview>(`/api/surveys/${surveyId}/translation`);
-
-export const saveTranslationSettings = (surveyId: string, input: TranslationSettingsInput) =>
-  request<TranslationOverview>(`/api/surveys/${surveyId}/translation`, {
-    method: 'PUT',
-    body: JSON.stringify(input),
-  });
-
 /**
  * Translate answers already pulled, now; returns the run to follow.
  * "out_of_date": only translations made from an earlier transcript, Kobo's too.
@@ -152,56 +72,3 @@ export const getSubmissionTranslations = (koboId: number, surveyId: string) =>
   request<SubmissionTranslations>(
     `/api/submissions/${koboId}/translations?${new URLSearchParams({ survey_id: surveyId })}`
   );
-
-/** Whether a survey translates the transcripts of all the questions it transcribes. */
-export const translatesTranscripts = (settings: TranslationSettings, transcribed: string[]): boolean =>
-  settings.enabled &&
-  !!settings.language &&
-  transcribed.length > 0 &&
-  transcribed.every((path) => settings.questions.includes(path));
-
-/**
- * The translation settings after "Translate the transcripts" is turned on or
- * off from the transcription settings, or null when nothing changes. On: the
- * transcribed questions join the translated ones (and those no longer
- * transcribed leave). Off: the transcribed questions leave; translation stays
- * on for any text questions. Questions picked in Translation are kept.
- */
-export const withTranscriptTranslation = (
-  current: TranslationSettings,
-  change: {
-    on: boolean;
-    /** Used when translation has no language yet. */
-    language: string | null;
-    transcribed: string[];
-    /** What was transcribed before this save. */
-    previouslyTranscribed: string[];
-    /** Whether transcripts go to Kobo: their translations follow, when first turned on. */
-    sendToKobo: boolean;
-  }
-): TranslationSettings | null => {
-  const dropped = change.previouslyTranscribed.filter((path) => !change.transcribed.includes(path));
-  let next: TranslationSettings;
-  if (change.on) {
-    const questions = [...current.questions.filter((path) => !dropped.includes(path))];
-    change.transcribed.forEach((path) => !questions.includes(path) && questions.push(path));
-    next = {
-      enabled: true,
-      language: current.language ?? change.language,
-      questions,
-      send_to_kobo: current.enabled ? current.send_to_kobo : change.sendToKobo,
-    };
-  } else {
-    if (!translatesTranscripts(current, change.previouslyTranscribed)) return null;
-    const leaving = new Set([...change.previouslyTranscribed, ...change.transcribed]);
-    const questions = current.questions.filter((path) => !leaving.has(path));
-    next = { ...current, questions, enabled: current.enabled && questions.length > 0 };
-  }
-  const same =
-    next.enabled === current.enabled &&
-    next.language === current.language &&
-    next.send_to_kobo === current.send_to_kobo &&
-    next.questions.length === current.questions.length &&
-    next.questions.every((path, i) => path === current.questions[i]);
-  return same ? null : next;
-};
