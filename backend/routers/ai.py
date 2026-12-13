@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from database.models import SurveyConfig, User, ValidationRule
-from linter.models import language_from_label_column, survey_label_language
+from linter.models import choice_label_language, survey_label_language
 from rules.service import check_formula, stored_schema
 from rules.validate import repeat_of
 from services import ai_budget
@@ -304,12 +304,8 @@ def _extract_variables_from_config(survey_config: SurveyConfig) -> list[dict[str
     config_data = survey_config.config_data or {}
     schema = stored_schema(survey_config)
     if not schema.is_empty:
-        kobo_tool = config_data.get("kobo_tool") or {}
         survey_lang = survey_label_language(config_data, schema.languages)
-        choice_col = kobo_tool.get("label_column_choices") if isinstance(kobo_tool, dict) else None
-        choice_lang = language_from_label_column(choice_col) if choice_col else None
-        if not choice_lang or choice_lang not in schema.languages:
-            choice_lang = survey_lang
+        choice_lang = choice_label_language(config_data, schema.languages)
 
         variables = []
         for question in schema.questions:

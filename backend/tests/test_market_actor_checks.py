@@ -117,6 +117,56 @@ def test_a_check_on_a_repeat_flags_each_entry(test_db, survey):
     ]
 
 
+@pytest.mark.parametrize(
+    "columns, shown",
+    [
+        ({}, "Processor (distil)"),  # no language chosen: English
+        ({"label_column_survey": "label::French (fr)"}, "Transformateur (distil)"),
+        (
+            {
+                "label_column_survey": "label::English (en)",
+                "label_column_choices": "label::French (fr)",
+            },
+            "Transformateur (distil)",
+        ),
+    ],
+)
+def test_a_flag_names_the_option_in_the_survey_s_language(test_db, survey, columns, shown):
+    from tests.lint_forms import _choice, _q, form
+
+    config = deepcopy(survey.config_data)
+    option = {**_choice("kind", "processor", "Processor"), "label::French (fr)": "Transformateur"}
+    config["kobo_tool"] = {
+        **form(
+            _q("select_one kind", "kind", **{"label::French (fr)": "Type"}),
+            _q("select_multiple work", "work"),
+            choices=[option, _choice("work", "distil")],
+        ),
+        **columns,
+    }
+    survey.config_data = config
+    _, report = create_rule(
+        test_db,
+        survey,
+        None,
+        rule_name="Kind",
+        rule_data={
+            "syntax": "xlsform",
+            "check_expression": "${kind} = 'processor'",
+            "issue": "${kind} (${work})",
+        },
+    )
+    assert report.ok, report.errors
+    test_db.commit()
+
+    answers = {"kind": "processor", "work": "distil", "_uuid": "u"}
+    issue = next(i for i in HFCEngine(test_db, survey).run_checks(answers, "u") if i.metadata)
+
+    assert issue.message == shown
+    # What is stored stays the codes: the app shows those with their labels itself.
+    assert issue.metadata["values"] == {"kind": "processor", "work": "distil"}
+
+
 def test_an_unreadable_saved_check_is_skipped(test_db, survey):
     from database.models import ValidationRule
 

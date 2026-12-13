@@ -61,7 +61,7 @@ Answers are the ticked codes separated by spaces. Use `selected(${q}, 'code')` t
 
 The message is what a reviewer reads. It can show the answers and the numbers the check compared:
 
-- `${q}` shows an answer.
+- `${q}` shows an answer, by its label when it is a choice: "Sool", not `SO14`.
 - `{formula}` shows a computed value.
 
 ```

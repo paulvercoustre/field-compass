@@ -1,5 +1,6 @@
 """HTTP tests for formula checks: save with validation, validate, preview, permissions."""
 
+from copy import deepcopy
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -292,6 +293,38 @@ def test_preview_can_redact_free_text(test_db, test_survey_config):
         "revenue_2026": "4000000",
     }
     assert example["message"] == "Says: (text, 27 characters) (4,000,000 AFN)"
+
+
+@pytest.mark.parametrize("redact_text", [False, True])
+def test_preview_shows_a_choice_as_its_label(test_db, test_survey_config, redact_text):
+    from rules.preview import preview_check
+
+    form = deepcopy(MARKET_ACTORS)
+    for choice in form["choices"]:
+        if choice["list_name"] == "sampling_category":
+            choice["label::English (en)"] = f"A {choice['name']}"
+    test_survey_config.config_data = {**test_survey_config.config_data, **CONFIG, "kobo_tool": form}
+    test_db.add(
+        SubmissionCurrent(
+            _id=1,
+            survey_id=test_survey_config.survey_id,
+            _uuid="u1",
+            _submission_time=datetime(2026, 12, 1),
+            end=datetime(2026, 12, 1),
+            submission_data={**BASE, "sampling_category": "trader"},
+            qa_status="PENDING_APPROVAL",
+        )
+    )
+    test_db.commit()
+    rule = {
+        "check_expression": "${sampling_category} = 'trader'",
+        "issue": "Sampled as: ${sampling_category}",
+    }
+    example = preview_check(test_db, test_survey_config, rule, redact_text=redact_text)["examples"][
+        0
+    ]
+    assert example["message"] == "Sampled as: A trader"
+    assert example["values"] == {"sampling_category": "trader"}
 
 
 def test_preview_redacts_calculated_interpolations_on_unsafe_answers_and_entries_suffix(
