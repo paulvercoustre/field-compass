@@ -115,7 +115,13 @@ describe('OpenAnswersTab', () => {
         question('resp_name', 'text', false, { personal: true }),
       ],
     });
-    mocked.saveOpenAnswers.mockResolvedValue({ settings: settings(), backlog: null, asked: false, run: null });
+    mocked.saveOpenAnswers.mockResolvedValue({
+      settings: settings(),
+      backlog: null,
+      asked: false,
+      run: null,
+      blocked: null,
+    });
     const view = await renderTab(fresh);
 
     expect(view.getByText('This form has 1 recorded and 2 typed open questions')).toBeTruthy();
@@ -144,14 +150,21 @@ describe('OpenAnswersTab', () => {
     const view = await renderTab(settings());
 
     expect(view.getAllByText('English').length).toBeGreaterThan(0);
-    expect(view.getByText('Left out: personal information (PII)')).toBeTruthy();
+    // Twice: beside the question, and under it on a phone.
+    expect(view.getAllByText('Left out: personal information (PII)')).toHaveLength(2);
     expect(view.getByText(/12 recordings transcribed · 30 answers translated/)).toBeTruthy();
     expect(view.getByText('Save transcripts and translations in Kobo too')).toBeTruthy();
     expect(view.queryByText(/Like your decisions/)).toBeNull();
   });
 
   it('asks about the answers already in when they need more than fits', async () => {
-    mocked.saveOpenAnswers.mockResolvedValue({ settings: settings(), backlog: backlog(), asked: true, run: null });
+    mocked.saveOpenAnswers.mockResolvedValue({
+      settings: settings(),
+      backlog: backlog(),
+      asked: true,
+      run: null,
+      blocked: null,
+    });
     mocked.chooseAnswersIn.mockResolvedValue({
       settings: settings({ new_only_since: { transcribe: 'x' } }),
       run: null,
@@ -175,7 +188,7 @@ describe('OpenAnswersTab', () => {
 
   it('just does the answers already in when they fit, and says so', async () => {
     const run = { run_id: 'r1' } as never;
-    mocked.saveOpenAnswers.mockResolvedValue({ settings: settings(), backlog: null, asked: false, run });
+    mocked.saveOpenAnswers.mockResolvedValue({ settings: settings(), backlog: null, asked: false, run, blocked: null });
     const view = await renderTab(settings());
 
     fireEvent.change(view.getByLabelText('Your team reads'), { target: { value: 'fra' } });
@@ -187,7 +200,13 @@ describe('OpenAnswersTab', () => {
   });
 
   it('adjusts one step of one question', async () => {
-    mocked.saveOpenAnswers.mockResolvedValue({ settings: settings(), backlog: null, asked: false, run: null });
+    mocked.saveOpenAnswers.mockResolvedValue({
+      settings: settings(),
+      backlog: null,
+      asked: false,
+      run: null,
+      blocked: null,
+    });
     const view = await renderTab(settings());
 
     fireEvent.click(view.getByRole('button', { name: 'Adjust per question' }));

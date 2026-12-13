@@ -257,7 +257,9 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
       setData(result.settings);
       setDraft(draftOf(result.settings));
       setConsent(false);
-      if (result.run) {
+      if (result.blocked) {
+        setError(`Saved. ${result.blocked}`);
+      } else if (result.run) {
         trackRun(result.run);
         setNotice('Saved. The answers already in are being done too: follow it in Activity.');
       } else if (result.asked && result.backlog) {
@@ -266,6 +268,8 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
         setNotice(result.settings.enabled ? 'Saved. New answers are done as they come in.' : 'Saved.');
       }
     } catch (err) {
+      // Closed, so the reason shows on the page.
+      setConsent(false);
       fail(err, 'Could not save.');
     } finally {
       setSaving(false);
@@ -452,7 +456,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
 
   const questionTable = (readOnly: boolean) => (
     <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700">
-      <table className="w-full min-w-[36rem] text-sm">
+      <table className="w-full text-sm">
         <thead className="bg-gray-50 text-left text-xs font-medium text-gray-500 dark:bg-gray-900 dark:text-gray-400">
           <tr>
             <th scope="col" className="w-10 py-2 pl-4">
@@ -461,7 +465,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
             <th scope="col" className="py-2 pr-4">
               Question
             </th>
-            <th scope="col" className="py-2 pr-4">
+            <th scope="col" className="hidden py-2 pr-4 sm:table-cell">
               What happens to its answers
             </th>
           </tr>
@@ -473,6 +477,15 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
             const partial =
               on && (row.translate !== true || row.review !== true || (question.kind === 'audio' && !row.transcribe));
             const id = `oa-${question.path}`;
+            const what = question.in_repeat ? (
+              <span className="text-xs text-gray-500 dark:text-gray-400">In a repeat group: not yet possible</span>
+            ) : on ? (
+              <Pipeline question={question} steps={row} languageName={languageName} />
+            ) : question.personal ? (
+              <span className="text-xs text-gray-500 dark:text-gray-400">Left out: personal information (PII)</span>
+            ) : (
+              <span className="text-xs text-gray-500 dark:text-gray-400">Left out</span>
+            );
             return (
               <tr key={question.path}>
                 <td className="py-2.5 pl-4 align-top">
@@ -507,22 +520,9 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
                       </span>
                     )}
                   </span>
+                  <div className="ml-6 mt-1.5 sm:hidden">{what}</div>
                 </th>
-                <td className="py-2.5 pr-4 align-top">
-                  {question.in_repeat ? (
-                    <span className="text-xs text-gray-500 dark:text-gray-400">
-                      In a repeat group: not yet possible
-                    </span>
-                  ) : on ? (
-                    <Pipeline question={question} steps={row} languageName={languageName} />
-                  ) : question.personal ? (
-                    <span className="text-xs text-gray-500 dark:text-gray-400">
-                      Left out: personal information (PII)
-                    </span>
-                  ) : (
-                    <span className="text-xs text-gray-500 dark:text-gray-400">Left out</span>
-                  )}
-                </td>
+                <td className="hidden py-2.5 pr-4 align-top sm:table-cell">{what}</td>
               </tr>
             );
           })}
@@ -788,10 +788,21 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
           )}
           {data.viewer_is_owner && (
             <fieldset className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-              <legend className="px-1 text-sm font-semibold text-gray-900 dark:text-gray-100">Runs on</legend>
-              {data.has_audio && <SurveyKeyPicker surveyId={surveyId} use="transcription" onChange={load} />}
-              <SurveyKeyPicker surveyId={surveyId} use="translation" onChange={load} />
-              <SurveyKeyPicker surveyId={surveyId} use="review" onChange={load} />
+              <legend className="px-1 text-sm font-semibold text-gray-900 dark:text-gray-100">Your own keys</legend>
+              {(
+                [
+                  ['transcription', 'Transcription', data.has_audio],
+                  ['translation', 'Translation', true],
+                  ['review', 'AI review', true],
+                ] as const
+              )
+                .filter(([, , shown]) => shown)
+                .map(([use, name]) => (
+                  <div key={use}>
+                    <p className="mb-1 text-xs font-medium text-gray-500 dark:text-gray-400">{name}</p>
+                    <SurveyKeyPicker surveyId={surveyId} use={use} onChange={load} />
+                  </div>
+                ))}
             </fieldset>
           )}
         </div>

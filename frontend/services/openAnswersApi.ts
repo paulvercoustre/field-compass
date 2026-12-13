@@ -116,6 +116,8 @@ export interface SaveResult {
   asked: boolean;
   /** The answers already in, being done now. */
   run: RunSummary | null;
+  /** Saved, but the answers already in can't be done yet, and why. */
+  blocked: string | null;
 }
 
 const url = (surveyId: string) => `/api/surveys/${surveyId}/open-answers`;

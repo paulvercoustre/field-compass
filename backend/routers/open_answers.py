@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from database.models import SurveyConfig, User
 from routers import transcription as transcription_router
 from routers import translation as translation_router
-from services import open_answers
+from services import email_confirmation, open_answers
 from services.ai_allowance import (
     Account,
     allowance_enabled,
@@ -33,7 +33,7 @@ from services.ai_allowance import (
 from services.ai_providers import paused_error, survey_connection
 from services.auth import CurrentUser
 from services.database import DbSession
-from services.email_confirmation import require_confirmed_for_ai
+from services.email_confirmation import AI_NEEDS_CONFIRMED_EMAIL, require_confirmed_for_ai
 from services.permissions import OwnedSurvey, ViewableSurvey, get_user_permission
 from services.runs import run_summary
 
@@ -161,15 +161,23 @@ def update_open_answers(
     db.refresh(survey)
 
     backlog = open_answers.backlog(db, survey) if body.enabled else None
+    waiting = bool(backlog and backlog["any"])
+    fits = bool(backlog and backlog["fits"])
     run = None
-    if backlog and backlog["any"] and backlog["fits"]:
-        require_confirmed_for_ai(current_user)
+    # Saved either way: the answers already in wait for a confirmed address.
+    blocked = (
+        AI_NEEDS_CONFIRMED_EMAIL
+        if waiting and email_confirmation.unconfirmed(current_user)
+        else None
+    )
+    if waiting and fits and not blocked:
         run = _answers_in(db, survey, current_user)
     return {
         "settings": _payload(db, survey, current_user),
         "backlog": backlog,
-        "asked": bool(backlog and backlog["any"] and not backlog["fits"]),
+        "asked": waiting and not fits and not blocked,
         "run": run,
+        "blocked": blocked,
     }
 
 

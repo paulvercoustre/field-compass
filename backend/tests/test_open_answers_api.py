@@ -117,3 +117,25 @@ def test_saving_it_off_starts_nothing(client, survey, monkeypatch):
     ).json()
     assert body["backlog"] is None
     assert body["run"] is None
+
+
+def test_saved_but_waiting_for_a_confirmed_address(
+    client, db, survey, monkeypatch, email_confirmation_required
+):
+    done = []
+    monkeypatch.setattr(open_answers, "backlog", lambda db, survey: _backlog(3, True))
+    monkeypatch.setattr(
+        open_answers, "do_backlog", lambda db, survey, user: done.append(survey.survey_id)
+    )
+
+    response = client.put(
+        URL.format(survey.survey_id),
+        json={"enabled": True, "questions": STEPS, "acknowledge": True},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["blocked"] == "Confirm your email address to use AI features."
+    assert body["asked"] is False
+    assert body["settings"]["enabled"] is True
+    assert done == []
