@@ -179,7 +179,8 @@ def test_a_check_on_today_is_rerun_each_day(test_db, survey, monkeypatch):
     assert HFCEngine(test_db, survey).compute_validation_hash() != first
 
 
-def test_checks_without_today_keep_their_hash_across_days(test_db, survey, monkeypatch):
+def test_every_check_is_rerun_each_day(test_db, survey, monkeypatch):
+    """Outlier limits follow the data as it comes in: within a day."""
     create_rule(
         test_db,
         survey,
@@ -190,5 +191,6 @@ def test_checks_without_today_keep_their_hash_across_days(test_db, survey, monke
     test_db.commit()
     day = _days(monkeypatch)
     first = HFCEngine(test_db, survey).compute_validation_hash()
-    day.current = day(2026, 12, 10)
     assert HFCEngine(test_db, survey).compute_validation_hash() == first
+    day.current = day(2026, 12, 10)
+    assert HFCEngine(test_db, survey).compute_validation_hash() != first

@@ -1,5 +1,6 @@
 """A pull runs the checks on what changed in Kobo, or on everything once the checks change."""
 
+from copy import deepcopy
 from datetime import datetime, timedelta
 
 import pytest
@@ -132,6 +133,35 @@ def test_a_validation_status_set_in_kobo_is_checked(test_db, pull, kobo):
 
     assert stats["validated"] == 2
     assert {_row(test_db, 1).qa_status, _row(test_db, 2).qa_status} == {"APPROVED"}
+    assert pull()["validated"] == 0
+
+
+def test_a_changed_setting_re_checks_every_submission(test_db, test_survey_config, pull, kobo):
+    """Weekend days, office hours, the sampling frame...: any setting a check reads."""
+    saturday = "2023-10-28"
+    kobo.submissions = [_kobo(number, today=saturday) for number in (1, 2, 3)]
+
+    def weekend_days(days):
+        config = deepcopy(test_survey_config.config_data)
+        config["quality_checks"] = {"flag_weekend": True, "weekend_days": days}
+        test_survey_config.config_data = config
+        test_db.commit()
+
+    def on_weekend():
+        return sum(
+            any(issue["check"] == "interview_on_weekend" for issue in row.data_quality_issues)
+            for row in test_db.query(SubmissionCurrent)
+        )
+
+    weekend_days([4])  # Friday
+    pull()
+    assert on_weekend() == 0
+
+    weekend_days([5, 6])
+    stats = pull()
+
+    assert stats["validated"] == 3
+    assert on_weekend() == 3
     assert pull()["validated"] == 0
 
 

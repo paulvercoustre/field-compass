@@ -1,7 +1,7 @@
 """When a pull last found Kobo's copy of a submission changed
 
-Revision ID: 0028_kobo_changed_at
-Revises: 0027_oauth_clients
+Revision ID: 0029_kobo_changed_at
+Revises: 0028_update_schedules
 Create Date: 2026-12-12
 
 A pull runs the checks again on a submission when Kobo's copy changed since
@@ -20,8 +20,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0028_kobo_changed_at"
-down_revision: str | None = "0027_oauth_clients"
+revision: str = "0029_kobo_changed_at"
+down_revision: str | None = "0028_update_schedules"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

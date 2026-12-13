@@ -19,7 +19,6 @@ from sqlalchemy.orm import Session
 from database.models import SubmissionCurrent, SurveyConfig, ValidationRule
 from etl.dk_utils import (
     build_eligible_dk_question_index,
-    dk_codes_fingerprint,
     dk_numeric_codes,
     dk_string_tokens,
     is_dk_value,
@@ -76,15 +75,52 @@ _NOT_ASKED = _BlankState("not asked")
 
 # `is_empty(comments)` / `is_not_empty(comments)` in a rule expression.
 _BLANK_CALL = re.compile(r"\b(?:is_empty|is_not_empty)\s*\(\s*([A-Za-z_]\w*)\s*\)")
-# `today()` in a formula check.
-_TODAY_CALL = re.compile(r"\btoday\s*\(")
-# `is-blank(${comments})` in a formula check.
-_FORMULA_BLANK_CALL = re.compile(r"\bis-blank\s*\(")
 # Quoted values in a rule expression: `status == "comments"` names no variable.
 _STRING_LITERAL = re.compile(r"\"[^\"]*\"|'[^']*'")
 
-# The survey-sheet columns that decide which questions a submission was shown.
-_FORM_LOGIC_COLUMNS = ("name", "type", "relevant", "group_relevant", "roster_name", "group_path")
+# The parts of a survey's config_data the checks read, each in the validation
+# hash whole: a setting added to one of them re-checks every submission when it
+# changes, without anyone having to list it. ``kobo_tool`` is the stored form: a
+# new version from Kobo can change what any check reads (skip logic, choices,
+# the labels in their messages).
+CHECKED_SECTIONS = (
+    "core_identifiers",
+    "special_values",
+    "global_parameters",
+    "quality_checks",
+    "sampling_frame",
+    "kobo_tool",
+)
+
+_AI_REVIEW = "the AI review's, with a hash of its own (utils/rule_versioning.py)"
+_TARGETS = "a collection target: Progress reads it, no check does"
+
+# Settings in those sections that no check reads, and why: changing one must not
+# re-check every submission. config_data's other keys (MCP access, the AI review
+# and translation settings, audio transcription) are outside the sections.
+UNCHECKED_SETTINGS: dict[tuple[str, str], str] = {
+    ("quality_checks", "flag_llm_qualitative"): _AI_REVIEW,
+    ("quality_checks", "llm_qualitative_fields"): _AI_REVIEW,
+    ("quality_checks", "llm_check_types"): _AI_REVIEW,
+    ("quality_checks", "llm_prompt_template_version"): _AI_REVIEW,
+    ("quality_checks", "llm_response_schema_version"): _AI_REVIEW,
+    ("quality_checks", "llm_dk_policy_version"): _AI_REVIEW,
+    ("sampling_frame", "total_target"): _TARGETS,
+    ("sampling_frame", "targets_by_value"): _TARGETS,
+}
+
+
+def checked_settings(config_data: dict[str, Any] | None) -> dict[str, Any]:
+    """What of a survey's config the checks read, as the validation hash takes it."""
+    checked: dict[str, Any] = {}
+    for section in CHECKED_SECTIONS:
+        value = (config_data or {}).get(section)
+        if isinstance(value, dict):
+            value = {
+                key: item for key, item in value.items() if (section, key) not in UNCHECKED_SETTINGS
+            }
+        checked[section] = value
+    return checked
 
 
 _DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y")
@@ -529,13 +565,17 @@ class HFCEngine:
 
     def compute_validation_hash(self) -> str:
         """
-        Compute hash of current validation configuration.
+        Fingerprint of everything the checks read besides the submission.
 
-        This hash is used to detect when validation rules have changed,
-        triggering revalidation of submissions. The hash includes:
-        - All active validation rule IDs, expressions, and timestamps
-        - Outlier detection configuration
-        - Global parameters that affect validation
+        A submission checked under another fingerprint is checked again at the
+        next pull (needs_validation). It covers:
+        - the active checks, as each was last saved
+        - the config sections the checks read, whole (CHECKED_SECTIONS), the
+          stored form included, less the settings no check reads
+          (UNCHECKED_SETTINGS)
+        - today's date: every submission is checked again once a day, for the
+          checks that read today() and the outlier limits, which follow the
+          data as it comes in
 
         Returns:
             SHA256 hash (first 16 chars for storage efficiency)
@@ -558,55 +598,14 @@ class HFCEngine:
             )
         )
 
-        # Build hashable configuration
         config = {
             "rules": [_rule_fingerprint(rule) for rule in rules],
-            "outlier_config": {
-                "enabled": self.flag_outliers,
-                "variables": sorted(self.outlier_variables) if self.outlier_variables else [],
-                "method": self.outlier_method,
-                "threshold": self.outlier_threshold,
-            },
-            "dk_config": {
-                "enabled": self.flag_dk_percentage,
-                "threshold": self.dk_percentage_threshold,
-                "dk_value": dk_codes_fingerprint(self.dk_codes),
-                "dk_string_value": self.dk_string_value,
-            },
-            "global_parameters": {
-                "date_range": f"{self.data_collection_start_date}_{self.data_collection_end_date}",
-                "duration": f"{self.min_survey_duration_minutes}_{self.max_survey_duration_minutes}",
-                "weekend_check": self.flag_weekend,
-                "office_hours_check": self.flag_office_hours,
-            },
+            "settings": checked_settings(self.config_data),
+            "today": self._today.isoformat(),
         }
 
-        # Only when on: a key every survey gained at once would change every
-        # hash and revalidate every submission on the next sync.
-        if self.flag_empty_percentage:
-            config["empty_config"] = {"threshold": self.empty_percentage_threshold}
-
-        # Blank checks read the form's skip logic, so a refreshed form with
-        # different skip logic has to revalidate what they decided.
-        # A check that reads today() means something else tomorrow: re-run it on
-        # every submission once a day, not only when a submission or rule changes.
-        if any(
-            _TODAY_CALL.search((rule.rule_data or {}).get("check_expression") or "")
-            or _TODAY_CALL.search((rule.rule_data or {}).get("issue") or "")
-            for rule in rules
-        ):
-            config["today"] = self._today.isoformat()
-
-        uses_form = self.flag_empty_percentage or any(
-            _BLANK_CALL.search((rule.rule_data or {}).get("check_expression") or "")
-            or _FORMULA_BLANK_CALL.search((rule.rule_data or {}).get("check_expression") or "")
-            for rule in rules
-        )
-        if uses_form:
-            config["form_logic"] = self._form_logic_fingerprint()
-
         # Convert to JSON string (sorted keys for consistency)
-        config_json = json.dumps(config, sort_keys=True)
+        config_json = json.dumps(config, sort_keys=True, default=str)
 
         # Compute SHA256 hash, truncate to 16 characters for efficiency
         return hashlib.sha256(config_json.encode()).hexdigest()[:16]
@@ -1641,27 +1640,6 @@ class HFCEngine:
             )
 
         return issues
-
-    def _form_logic_fingerprint(self) -> str:
-        """
-        Digest of the stored form's skip logic and answerable questions.
-
-        Labels, choices and notes are left out: rewording a question or adding
-        a note changes no blank check's result, and should not revalidate
-        every submission.
-        """
-        import hashlib
-        import json
-
-        kobo_tool = (self.config_data or {}).get("kobo_tool") or {}
-        nested = kobo_tool.get("content")
-        content = nested if isinstance(nested, dict) else kobo_tool
-        rows = [
-            {column: row.get(column) for column in _FORM_LOGIC_COLUMNS if row.get(column)}
-            for row in (content.get("survey") or [])
-            if isinstance(row, dict) and row.get("type") != "note"
-        ]
-        return hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()[:16]
 
     def _form_for_relevance(self) -> SurveyForm | None:
         """
