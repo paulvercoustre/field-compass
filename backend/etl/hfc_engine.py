@@ -8,7 +8,7 @@ import math
 import re
 import statistics
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import date, datetime, time
 from typing import Any
 
@@ -129,6 +129,12 @@ _DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y")
 # One slow regex() costs 50 ms (rules/formula.py). A check that runs out of time
 # on this many submissions of a pull (5 s) leaves the rest for the next one.
 _MAX_RULE_TIMEOUTS = 100
+
+# A question's outlier limits are worked out from this many answers at least.
+# From a handful, the quartiles move with every new submission and the first
+# few dozen interviews flag each other; 30 is the usual rule of thumb for a
+# distribution to settle. Below it the question is not checked yet.
+MIN_OUTLIER_ANSWERS = 30
 
 
 def _rule_fingerprint(rule: ValidationRule) -> dict[str, str]:
@@ -356,13 +362,22 @@ class HFCEngine:
         self._strata_choice_values: set[str] | None = None
         self.dk_eligible_index = build_eligible_dk_question_index(self.config_data)
 
-    def precompute_outlier_statistics(self) -> None:
+    def precompute_outlier_statistics(
+        self, answers: Iterable[dict[str, Any]] | None = None
+    ) -> None:
         """
         Pre-compute statistics for all configured outlier variables.
         This should be called once at the beginning of an ETL run to ensure
         consistent statistics across all submissions.
+
+        ``answers``: the submissions' answers to compute them from, already
+        read by the caller (suggested checks); by default every stored
+        submission that is not Not Approved, as a pull reads them.
         """
         if not self.flag_outliers or not self.outlier_variables:
+            return
+        if answers is not None:
+            self._outlier_statistics_from(list(answers))
             return
 
         logger.info(f"Pre-computing outlier statistics for variables: {self.outlier_variables}")
@@ -381,13 +396,15 @@ class HFCEngine:
             .all()
         )
         logger.debug(f"Outlier baseline: {len(submissions)} submissions (excluding Not Approved)")
+        self._outlier_statistics_from([submission.submission_data for submission in submissions])
 
-        for variable in self.outlier_variables:
+    def _outlier_statistics_from(self, answers: list[dict[str, Any]]) -> None:
+        for variable in self.outlier_variables or []:
             try:
                 # Extract raw values for this variable from all submissions
                 raw_values: list[float] = []
-                for submission in submissions:
-                    value, _ = find_answer(submission.submission_data, variable)
+                for submission_data in answers:
+                    value, _ = find_answer(submission_data, variable)
                     if value is None:
                         continue
 
@@ -402,9 +419,12 @@ class HFCEngine:
 
                     raw_values.append(float(numeric_value))
 
-                if len(raw_values) < 2:
-                    logger.warning(
-                        f"Insufficient data for outlier statistics on variable {variable} (only {len(raw_values)} values)"
+                if len(raw_values) < MIN_OUTLIER_ANSWERS:
+                    logger.info(
+                        "Outliers on %s wait for %s answers (%s so far)",
+                        variable,
+                        MIN_OUTLIER_ANSWERS,
+                        len(raw_values),
                     )
                     continue
 
@@ -1414,6 +1434,10 @@ class HFCEngine:
         which an engine kept across rule changes relies on.
         """
         self._rules = self._query_active_rules()
+
+    def use_rules(self, rules: list[ValidationRule]) -> None:
+        """Check with these rules instead of the survey's own: checks not saved yet."""
+        self._rules = list(rules)
 
     def _query_active_rules(self) -> list[ValidationRule]:
         return (

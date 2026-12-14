@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { KoboToolData } from '../../types';
 import { GeneratedCheck, generateRuleFromNaturalLanguage } from '../../services/aiApi';
 import { CheckDraft, CheckSource, CustomCheck, SOURCE_LABELS } from '../../utils/customChecks';
@@ -24,9 +24,17 @@ interface CustomChecksProps {
   onSetActive: (checkId: string, isActive: boolean) => Promise<void>;
   onDelete: (checkId: string) => Promise<void>;
   onAddMany: (drafts: CheckDraft[], source: CheckSource) => Promise<void>;
+  /** A panel asked for from elsewhere on the page (the suggested checks): opened, and scrolled to. */
+  panelRequest?: CustomChecksPanelRequest | null;
 }
 
 type Panel = 'none' | 'compose' | 'suggest' | 'assistant';
+
+/** "Describe a check" or "Use Claude or ChatGPT", asked for at a moment (so asking twice opens it twice). */
+export interface CustomChecksPanelRequest {
+  panel: 'compose' | 'assistant';
+  at: number;
+}
 type Filter = 'all' | CheckSource;
 
 const describeAiError = (message: string): string => {
@@ -99,8 +107,10 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
   onSetActive,
   onDelete,
   onAddMany,
+  panelRequest = null,
 }) => {
   const [openedPanel, setPanel] = useState<Panel>('none');
+  const sectionRef = useRef<HTMLElement>(null);
   // Switched off for this survey while open: the invitation goes.
   const panel: Panel = openedPanel === 'assistant' && !assistantAllowed ? 'none' : openedPanel;
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -138,6 +148,14 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
     setAiError(null);
     setPanel(next);
   };
+
+  useEffect(() => {
+    if (!panelRequest || !canEdit) return;
+    openPanel(panelRequest.panel);
+    sectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    // Only a new request opens a panel, not a re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelRequest]);
 
   const handleFillWithAI = async () => {
     if (!prompt.trim()) return;
@@ -179,7 +197,10 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
   };
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-card dark:border-gray-800 dark:bg-gray-900">
+    <section
+      ref={sectionRef}
+      className="scroll-mt-4 rounded-xl border border-gray-200 bg-white p-5 shadow-card dark:border-gray-800 dark:bg-gray-900"
+    >
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-base font-semibold tracking-tight text-gray-900 dark:text-white">Custom checks</h2>

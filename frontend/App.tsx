@@ -17,6 +17,7 @@ import Sidebar from './components/Sidebar';
 import { Spinner } from './components/Spinner';
 import SetupChecklist from './components/onboarding/SetupChecklist';
 import SetupSteps from './components/onboarding/SetupSteps';
+import AutomaticChecksNotice from './components/onboarding/AutomaticChecksNotice';
 import HelpPanel from './components/help/HelpPanel';
 import { SetupProvider } from './contexts/SetupContext';
 import VerifyEmailBanner from './components/onboarding/VerifyEmailBanner';
@@ -219,6 +220,8 @@ const Shell: React.FC = () => {
 
           <VerifyEmailBanner />
           {SURVEY_SCOPED_VIEWS.includes(view) && <SetupSteps />}
+          {/* Where people look first: the checks a new survey turned on by itself. */}
+          {view === 'dashboard' && <AutomaticChecksNotice />}
 
           <div className="flex flex-1 min-h-0">
             <main className="flex-1 min-w-0 min-h-0 overflow-hidden">
