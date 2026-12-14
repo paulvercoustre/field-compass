@@ -28,11 +28,16 @@ export const OUTLIER_KEYS = [
 ] as const;
 export const LLM_KEYS = ['flag_llm_qualitative', 'llm_qualitative_fields', 'llm_check_types'] as const;
 
-/** A new survey's quality checks; also what an unsaved key falls back to. */
+/**
+ * A new survey's quality checks; also what an unsaved key falls back to.
+ * No weekend days: they come from the survey's data when the check is turned
+ * on (Friday in Afghanistan, Friday and Saturday in much of the Middle East).
+ * IQR × 3 flags numbers far out, not a few percent of any skewed answer.
+ */
 export const DEFAULT_QUALITY_CHECKS = {
   flag_out_of_period: false,
   flag_weekend: false,
-  weekend_days: [5, 6], // Default to Sat, Sun
+  weekend_days: [] as number[],
   flag_office_hours: false,
   office_hours_start: '08:00',
   office_hours_end: '17:00',
@@ -41,7 +46,7 @@ export const DEFAULT_QUALITY_CHECKS = {
   outlier_variables: [] as string[],
   outlier_log_transform_variables: [] as string[],
   outlier_method: 'iqr' as 'iqr' | 'mad' | 'zscore',
-  outlier_threshold: 1.5,
+  outlier_threshold: 3,
   flag_dk_percentage: false,
   dk_percentage_threshold: 50,
   flag_empty_percentage: false,
@@ -57,3 +62,46 @@ export const pick = <T extends object, K extends keyof T>(obj: T, keys: readonly
   Object.fromEntries(keys.map((key) => [key, obj[key]])) as Pick<T, K>;
 
 export type QualityChecksForm = typeof DEFAULT_QUALITY_CHECKS;
+
+interface StoredChecks {
+  quality_checks?: Partial<Record<keyof QualityChecksForm, unknown>>;
+  global_parameters?: { min_survey_duration_minutes?: number | null; max_survey_duration_minutes?: number | null };
+}
+
+/** Whether a stored config turns any built-in check on: backend/services/survey_config.built_in_checks. */
+export const builtInCheckOn = (configData: StoredChecks | undefined | null): boolean => {
+  const qc = configData?.quality_checks ?? {};
+  const gp = configData?.global_parameters ?? {};
+  const listed = (value: unknown) => Array.isArray(value) && value.length > 0;
+  return Boolean(
+    qc.flag_out_of_period ||
+    qc.flag_weekend ||
+    qc.flag_office_hours ||
+    gp.min_survey_duration_minutes != null ||
+    gp.max_survey_duration_minutes != null ||
+    qc.flag_dk_percentage ||
+    qc.flag_empty_percentage ||
+    (qc.flag_outliers && listed(qc.outlier_variables)) ||
+    qc.flag_sampling_frame ||
+    (qc.flag_llm_qualitative && listed(qc.llm_qualitative_fields))
+  );
+};
+
+/**
+ * A survey's stored quality checks as the page edits them. What isn't stored
+ * falls back to DEFAULT_QUALITY_CHECKS, except for a check turned on before
+ * its value was stored: that one has always read Saturday and Sunday, or
+ * IQR × 1.5 (services/survey_config.py), so it shows what it does.
+ */
+export const readQualityChecks = (stored: Partial<QualityChecksForm> | undefined | null): QualityChecksForm => {
+  const saved = stored ?? {};
+  const read = Object.fromEntries(
+    (Object.keys(DEFAULT_QUALITY_CHECKS) as Array<keyof QualityChecksForm>).map((key) => [
+      key,
+      saved[key] ?? DEFAULT_QUALITY_CHECKS[key],
+    ])
+  ) as QualityChecksForm;
+  if (saved.weekend_days == null && saved.flag_weekend) read.weekend_days = [5, 6];
+  if (saved.outlier_threshold == null && saved.flag_outliers) read.outlier_threshold = 1.5;
+  return read;
+};

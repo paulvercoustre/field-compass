@@ -3,6 +3,7 @@ import { ProgressData, PerformanceData, SamplingMode } from '../types';
 import { request } from './apiBase';
 import { RunSummary } from './activityApi';
 import { rememberCheckNames } from '../utils/issueNames';
+import type { TurnedOn } from './suggestedChecksApi';
 
 export interface Survey {
   survey_id: string;
@@ -104,6 +105,14 @@ export interface SurveyConfig {
     };
     /** Saved through its own endpoint; see setSurveyMcpAccess. */
     mcp_access_enabled?: boolean;
+    /** Written by the server only (services/suggested_checks.py): a save keeps it. */
+    suggested_checks?: {
+      /** Made since suggested checks: it turns them on by itself once, and starts from new defaults. */
+      auto?: boolean;
+      skipped_at?: string;
+      undone_at?: string;
+      turned_on?: TurnedOn;
+    };
     kobo_tool?: {
       survey: any[];
       choices: any[];

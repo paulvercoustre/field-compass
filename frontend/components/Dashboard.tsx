@@ -750,8 +750,8 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
         <p>They have no findings, and every check on them has finished. Each is marked Approved in Kobo.</p>
         {clean.waiting > 0 && (
           <p>
-            {clean.waiting} more {clean.waiting === 1 ? 'is' : 'are'} still waiting for an AI review or a transcript,
-            and {clean.waiting === 1 ? 'is' : 'are'} left alone.
+            {clean.waiting} more {clean.waiting === 1 ? 'is' : 'are'} still waiting for a check, an AI review or a
+            transcript, and {clean.waiting === 1 ? 'is' : 'are'} left alone.
           </p>
         )}
         {(narrowed || filters.aiReview || filters.transcript) && (

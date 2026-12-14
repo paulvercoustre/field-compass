@@ -15,6 +15,28 @@ vi.mock('../services/progressApi', () => ({
   deleteValidationRule: vi.fn(),
 }));
 vi.mock('../services/api', () => ({ getKoboProjectForm: vi.fn() }));
+vi.mock('../services/suggestedChecksApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/suggestedChecksApi')>()),
+  getSuggestedChecks: vi.fn(async () => ({
+    submissions: 40,
+    truncated: false,
+    checks_on: false,
+    skipped: false,
+    turned_on: null,
+    suggestions: [
+      {
+        key: 'duration_too_short',
+        title: 'Interview too short',
+        why: 'Most take 38 to 55 minutes. One under 10 minutes was probably rushed.',
+        setting: 'Under 10 minutes',
+        settings: { global_parameters: { min_survey_duration_minutes: 10 } },
+        rules: [],
+        flagged: 1,
+        ticked: true,
+      },
+    ],
+  })),
+}));
 const surveyContext = vi.hoisted(() => ({
   selectedSurvey: {
     survey_id: 's1',
@@ -141,10 +163,35 @@ describe('SurveySettingsPage, writing checks with Claude or ChatGPT', () => {
     api.getSurveyConfig.mockResolvedValue({ ...saved, config_data: { ...saved.config_data, mcp_access_enabled } });
     const view = await renderPage();
     fireEvent.click(view.getByRole('button', { name: 'Quality checks' }));
-    return view.queryByRole('button', { name: 'Use Claude or ChatGPT' });
+    await view.findByRole('heading', { name: 'Turn on checks' });
+    return view.queryAllByRole('button', { name: 'Use Claude or ChatGPT' });
   };
 
-  it('is offered by default', async () => expect(await invitation()).toBeTruthy());
+  // In Custom checks, and beside the suggested checks while none is on.
+  it('is offered by default', async () => expect(await invitation()).toHaveLength(2));
 
-  it('is not offered where the owner turned assistants off', async () => expect(await invitation(false)).toBeNull());
+  it('is not offered where the owner turned assistants off', async () =>
+    expect(await invitation(false)).toHaveLength(0));
+});
+
+describe('SurveySettingsPage, while no check is on', () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  it('opens with the suggested checks, and Describe a check opens the composer', async () => {
+    api.getSurveyConfig.mockResolvedValue({
+      ...config('Household 2026'),
+      config_data: {
+        ...config('Household 2026').config_data,
+        kobo_tool: { survey: [{ type: 'integer', name: 'age', label: 'Age' }], choices: [] },
+      },
+    });
+    const view = await renderPage();
+    fireEvent.click(view.getByRole('button', { name: 'Quality checks' }));
+    expect(await view.findByLabelText('Interview too short')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Turn on 1 check' })).toBeTruthy();
+
+    fireEvent.click(view.getByRole('button', { name: 'Describe a check' }));
+    expect(await view.findByRole('textbox', { name: 'Describe the check' })).toBeTruthy();
+  });
 });

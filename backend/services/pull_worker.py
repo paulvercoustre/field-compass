@@ -34,7 +34,7 @@ def execute_pull(
     from database.models import Run, SurveyConfig, User
     from etl.kobo_fetcher import KoboFetcher, KoboFetchError, describe_kobo_error
     from etl.pipeline import ETLPipeline
-    from services import kobo_updates
+    from services import kobo_updates, suggested_checks
     from services.auth import get_user_kobo_token
     from services.database import SessionLocal
     from services.kobo_servers import KoboAccessError, require_survey_server, survey_server
@@ -119,6 +119,13 @@ def execute_pull(
             kobo_updates.note_pull(db, run, stats, options)
         except Exception:
             logger.exception("Could not note pull %s on the survey's schedule", run_uuid)
+            db.rollback()
+        # After note_pull, whose schedule this one moves: a new survey with
+        # enough submissions in turns suggested checks on, and is checked again.
+        try:
+            suggested_checks.turn_on_automatically(db, run.survey_id)
+        except Exception:
+            logger.exception("Could not turn suggested checks on after pull %s", run_uuid)
             db.rollback()
         finish_if_done(db, run.run_id)
         return stats

@@ -1,5 +1,6 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 import { QualityChecksForm } from '../../utils/qualityCheckSettings';
+import { SuggestedCheck } from '../../services/suggestedChecksApi';
 import { SavedNote, SectionActions, SectionControls } from './SectionControls';
 
 type DurationKey = 'min_survey_duration_minutes' | 'max_survey_duration_minutes';
@@ -12,12 +13,19 @@ interface GeneralChecksSectionProps {
   onDurationChange: (key: DurationKey, minutes: number | null) => void;
   /** The out-of-period check compares against the saved collection dates. */
   hasCollectionDates: boolean;
+  /** The settings the survey's data suggests, for a check turned on here. */
+  readFromData?: () => Promise<SuggestedCheck[]>;
   canEdit: boolean;
   controls: SectionControls;
   savedAt?: Date;
 }
 
 const DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DEFAULT_OFFICE_HOURS = ['08:00', '17:00'];
+
+/** Where a check's values came from, under it. */
+const FromData: React.FC<{ note?: string }> = ({ note }) =>
+  note ? <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{note}</p> : null;
 
 const PANEL = 'ml-7 p-3 bg-white dark:bg-gray-800 rounded border border-gray-200 dark:border-gray-700';
 const SMALL_INPUT =
@@ -153,12 +161,54 @@ const GeneralChecksSection: React.FC<GeneralChecksSectionProps> = ({
   durations,
   onDurationChange,
   hasCollectionDates,
+  readFromData,
   canEdit,
   controls,
   savedAt,
 }) => {
   const set = <K extends keyof QualityChecksForm>(key: K, value: QualityChecksForm[K]) =>
     setChecks((prev) => ({ ...prev, [key]: value }));
+  // What the data said, for the weekend and office hours read from it.
+  const [notes, setNotes] = useState<{ weekend?: string; office?: string }>({});
+
+  /**
+   * Turning on the weekend or office-hours check with nothing chosen yet: its
+   * days or hours come from the survey's own data, never assumed.
+   */
+  const turnOnFromData = async (check: 'weekend' | 'office') => {
+    if (!readFromData) return;
+    const key = check === 'weekend' ? 'interview_on_weekend' : 'interview_out_of_office_hours';
+    let found: SuggestedCheck | undefined;
+    try {
+      found = (await readFromData()).find((s) => s.key === key);
+    } catch {
+      return; // Chosen by hand, as before.
+    }
+    const values = found?.settings.quality_checks;
+    if (check === 'weekend') {
+      setChecks((prev) =>
+        prev.flag_weekend && prev.weekend_days.length === 0 && values?.weekend_days
+          ? { ...prev, weekend_days: values.weekend_days }
+          : prev
+      );
+      setNotes((prev) => ({
+        ...prev,
+        weekend: found
+          ? `From your submissions. ${found.why}`
+          : 'Your submissions don’t show which days are off yet: choose them.',
+      }));
+    } else if (values?.office_hours_start && values.office_hours_end && found) {
+      const { office_hours_start: start, office_hours_end: end } = values;
+      setChecks((prev) =>
+        prev.flag_office_hours &&
+        prev.office_hours_start === DEFAULT_OFFICE_HOURS[0] &&
+        prev.office_hours_end === DEFAULT_OFFICE_HOURS[1]
+          ? { ...prev, office_hours_start: start, office_hours_end: end }
+          : prev
+      );
+      setNotes((prev) => ({ ...prev, office: `From your submissions. ${found.why}` }));
+    }
+  };
 
   const toggleWeekendDay = (day: number) =>
     setChecks((prev) => {
@@ -186,7 +236,10 @@ const GeneralChecksSection: React.FC<GeneralChecksSectionProps> = ({
           label="Flag submissions on weekends"
           checked={checks.flag_weekend}
           disabled={!canEdit}
-          onChange={(on) => set('flag_weekend', on)}
+          onChange={(on) => {
+            set('flag_weekend', on);
+            if (on && checks.weekend_days.length === 0) turnOnFromData('weekend');
+          }}
         >
           <div className={PANEL}>
             <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -209,6 +262,7 @@ const GeneralChecksSection: React.FC<GeneralChecksSectionProps> = ({
                 </button>
               ))}
             </div>
+            <FromData note={notes.weekend} />
           </div>
         </CheckRow>
 
@@ -216,21 +270,33 @@ const GeneralChecksSection: React.FC<GeneralChecksSectionProps> = ({
           label="Flag submissions outside office hours"
           checked={checks.flag_office_hours}
           disabled={!canEdit}
-          onChange={(on) => set('flag_office_hours', on)}
+          onChange={(on) => {
+            set('flag_office_hours', on);
+            if (
+              on &&
+              checks.office_hours_start === DEFAULT_OFFICE_HOURS[0] &&
+              checks.office_hours_end === DEFAULT_OFFICE_HOURS[1]
+            ) {
+              turnOnFromData('office');
+            }
+          }}
         >
-          <div className={`${PANEL} grid grid-cols-2 gap-4`}>
-            <TimeField
-              label="Start Time"
-              value={checks.office_hours_start}
-              canEdit={canEdit}
-              onChange={(time) => set('office_hours_start', time)}
-            />
-            <TimeField
-              label="End Time"
-              value={checks.office_hours_end}
-              canEdit={canEdit}
-              onChange={(time) => set('office_hours_end', time)}
-            />
+          <div className={PANEL}>
+            <div className="grid grid-cols-2 gap-4">
+              <TimeField
+                label="Start Time"
+                value={checks.office_hours_start}
+                canEdit={canEdit}
+                onChange={(time) => set('office_hours_start', time)}
+              />
+              <TimeField
+                label="End Time"
+                value={checks.office_hours_end}
+                canEdit={canEdit}
+                onChange={(time) => set('office_hours_end', time)}
+              />
+            </div>
+            <FromData note={notes.office} />
           </div>
         </CheckRow>
 

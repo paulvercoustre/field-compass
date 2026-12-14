@@ -31,6 +31,7 @@ from routers import (
     progress,
     quality,
     submissions,
+    suggested_checks,
     surveys,
     transcription,
     translation,
@@ -182,6 +183,7 @@ app.include_router(ai.router, prefix="/api", tags=["ai"])
 app.include_router(ai_connections.router, prefix="/api", tags=["ai"])
 app.include_router(kobo.router, prefix="/api", tags=["kobo"])
 app.include_router(lint.router, prefix="/api", tags=["lint"])
+app.include_router(suggested_checks.router, prefix="/api", tags=["quality"])
 app.include_router(activity.router, prefix="/api", tags=["activity"])
 app.include_router(transcription.router, prefix="/api", tags=["transcription"])
 app.include_router(translation.router, prefix="/api", tags=["translation"])
