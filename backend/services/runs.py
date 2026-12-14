@@ -1025,12 +1025,21 @@ def sweep_runs(db: Session, now: datetime | None = None) -> dict[str, int]:
     )
     for run in stalled:
         what = "re-check" if run.kind == RECHECK else "pull"
+        note = ""
+        if run.kind == RECHECK and not (run.stats or {}).get("stop_requested"):
+            # Its worker disappeared: tried again later, unless someone stopped it.
+            from services import rechecks
+
+            note = rechecks.retry_later(db, run.survey_id, None, now)
         fail_run(
             db,
             run,
-            f"The {what} stopped without finishing."
-            if run.status == "running"
-            else f"The {what} never started: the background worker is not running.",
+            (
+                f"The {what} stopped without finishing."
+                if run.status == "running"
+                else f"The {what} never started: the background worker is not running."
+            )
+            + note,
         )
         swept["failed"] += 1
 

@@ -795,6 +795,9 @@ class UpdateSchedule(Base):
     # seconds after the last change to the checks or settings, so a burst of
     # saves is one re-check (services/rechecks.py). NULL: none is due.
     recheck_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Re-checks that failed in a row: each is tried again later, until too many
+    # have. A save, or one that succeeds, starts the count again.
+    recheck_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     __table_args__ = (Index("idx_update_schedules_next_at", "next_at"),)
 

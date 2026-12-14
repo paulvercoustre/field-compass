@@ -297,3 +297,151 @@ def test_a_recheck_can_be_stopped(db, survey, monkeypatch):
     assert _recheck(db, survey) == "stopped"
     run = db.query(Run).filter(Run.kind == RECHECK).one()
     assert run.status == "stopped" and run.stats["processed"] == 1
+    # Stopping is not failing: not tried again.
+    assert _due(db, survey) is None
+    assert db.get(UpdateSchedule, survey.survey_id).recheck_failures == 0
+
+
+# --- When one fails ------------------------------------------------------------------
+
+
+def _broken(*_args, **_kwargs):
+    raise RuntimeError("the database went away")
+
+
+def _runs(db):
+    db.expire_all()
+    return db.query(Run).filter(Run.kind == RECHECK).order_by(Run.created_at).all()
+
+
+def _minutes_from(start, due):
+    return round((due - start).total_seconds() / 60)
+
+
+def test_a_failed_recheck_is_tried_again_after_a_wait(db, survey, monkeypatch):
+    _add_child_check(db, survey)
+    rechecks.request(db, survey)
+    db.commit()
+
+    with monkeypatch.context() as patched:
+        patched.setattr(rechecks, "_check", _broken)
+        started = datetime.utcnow()
+        assert _recheck(db, survey) == "failed"
+
+    (failed,) = _runs(db)
+    assert failed.status == "failed"
+    assert failed.error == (
+        "The re-check failed: the database went away It is tried again in 5 minutes."
+    )
+    due = _due(db, survey)
+    assert _minutes_from(started, due) == 5
+    assert rechecks.recheck(db, survey.survey_id, due - timedelta(minutes=1)) == "later"
+
+    assert rechecks.recheck(db, survey.survey_id, due) == "rechecked"
+    assert _flagged_by(db, str(db.query(ValidationRule).one().rule_id)) == [2, 3]
+    assert db.get(UpdateSchedule, survey.survey_id).recheck_failures == 0
+
+
+def test_it_waits_longer_after_each_failure_then_stops(db, survey, monkeypatch):
+    _add_child_check(db, survey)
+    rechecks.request(db, survey)
+    db.commit()
+
+    with monkeypatch.context() as patched:
+        patched.setattr(rechecks, "_check", _broken)
+        waits = []
+        for _ in rechecks.RETRY_AFTER:
+            started = datetime.utcnow()
+            assert _recheck(db, survey) == "failed"
+            waits.append(_minutes_from(started, _due(db, survey)))
+        assert waits == [5, 30, 60, 60]
+
+        # One more: left failed, saying why, and no longer due.
+        assert _recheck(db, survey) == "failed"
+        assert _due(db, survey) is None
+        assert _runs(db)[-1].error.endswith(
+            "Not tried again after 5 failures in a row: the next change to the checks, "
+            "or the next update from Kobo, checks the rest."
+        )
+
+    # The next save starts afresh.
+    rechecks.request(db, survey)
+    db.commit()
+    assert db.get(UpdateSchedule, survey.survey_id).recheck_failures == 0
+    assert _recheck(db, survey) == "rechecked"
+
+
+def test_a_failure_before_checking_shows_and_waits_too(db, survey, monkeypatch, rechecks_sent):
+    import etl.checking
+
+    monkeypatch.setattr(etl.checking.SubmissionChecks, "__init__", _broken)
+    _add_child_check(db, survey)
+    rechecks.request(db, survey, datetime.utcnow() - timedelta(minutes=2))
+    db.commit()
+
+    assert _recheck(db, survey) == "failed"
+
+    (failed,) = _runs(db)
+    assert failed.status == "failed" and "tried again in 5 minutes" in failed.error
+    # Due in five minutes, not overdue: beat does not send it every minute meanwhile.
+    rechecks_sent.sent.clear()
+    assert rechecks.dispatch_due() == 0
+
+
+def test_a_save_meanwhile_goes_first(db, survey, monkeypatch):
+    _add_child_check(db, survey)
+    rechecks.request(db, survey)
+    db.commit()
+
+    def save_then_break(db, run, survey_id, ids, checks):
+        rechecks.request(db, db.get(SurveyConfig, survey_id))
+        db.commit()
+        raise RuntimeError("the database went away")
+
+    monkeypatch.setattr(rechecks, "_check", save_then_break)
+    saved = datetime.utcnow()
+    assert _recheck(db, survey) == "failed"
+
+    assert _runs(db)[0].error.endswith("A change saved meanwhile is checked first.")
+    assert _due(db, survey) <= saved + timedelta(seconds=5)
+    assert db.get(UpdateSchedule, survey.survey_id).recheck_failures == 0
+
+
+def _lost(db, survey, **stats):
+    long_ago = datetime.utcnow() - timedelta(hours=1)
+    db.add(
+        Run(
+            survey_id=survey.survey_id,
+            kind=RECHECK,
+            status="running",
+            stage="checking",
+            started_at=long_ago,
+            stats={"heartbeat": long_ago.isoformat(), **stats},
+        )
+    )
+    db.commit()
+
+
+def test_a_recheck_that_lost_its_worker_is_tried_again(db, survey):
+    from services.runs import sweep_runs
+
+    _lost(db, survey)
+    now = datetime.utcnow()
+
+    assert sweep_runs(db, now)["failed"] == 1
+
+    (failed,) = _runs(db)
+    assert failed.status == "failed"
+    assert failed.error == (
+        "The re-check stopped without finishing. It is tried again in 5 minutes."
+    )
+    assert _due(db, survey) == now + timedelta(minutes=5)
+
+
+def test_a_stopped_recheck_that_lost_its_worker_is_not(db, survey):
+    from services.runs import sweep_runs
+
+    _lost(db, survey, stop_requested=True)
+
+    assert sweep_runs(db)["failed"] == 1
+    assert _due(db, survey) is None

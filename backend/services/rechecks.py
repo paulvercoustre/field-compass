@@ -16,6 +16,10 @@ the runs table holds one queued or running run per survey: one re-check at a
 time, never beside a pull of the same survey. A re-check due meanwhile waits
 for that run to end (``after_run``), or for beat's next minute
 (``dispatch_due``), which also sends one whose task was lost.
+
+A re-check that fails, or whose worker disappears (services/runs.py,
+sweep_runs), is due again after a wait that grows with each failure in a row
+(``RETRY_AFTER``); after too many it stays failed, and its run says why.
 """
 
 from __future__ import annotations
@@ -49,6 +53,16 @@ OVERDUE = timedelta(seconds=30)
 # (services/runs.py, STALLED_PULL_SILENT).
 _PROGRESS_EVERY = 25
 _ALIVE_EVERY_SECONDS = 30
+# A re-check that failed, or lost its worker, is tried again after these
+# waits, one per failure in a row; after one more it stays failed, and its run
+# says why. A save starts the count again (and a pull checks what is out of
+# date itself). One someone stopped is not a failure: it is not tried again.
+RETRY_AFTER = (
+    timedelta(minutes=5),
+    timedelta(minutes=30),
+    timedelta(hours=1),
+    timedelta(hours=1),
+)
 
 # Surveys whose re-check is sent to the worker once the session commits.
 _TO_SEND = "rechecks_to_send"
@@ -73,7 +87,9 @@ def request(db: Session, survey: SurveyConfig, now: datetime | None = None) -> N
     from services.kobo_updates import schedule_of
 
     now = now or datetime.utcnow()
-    schedule_of(db, survey).recheck_at = now + DEBOUNCE
+    schedule = schedule_of(db, survey)
+    schedule.recheck_at = now + DEBOUNCE
+    schedule.recheck_failures = 0
     db.info.setdefault(_TO_SEND, set()).add(str(survey.survey_id))
 
 
@@ -103,6 +119,44 @@ def after_run(db: Session, survey_id: UUID) -> None:
     due = _naive(schedule.recheck_at) if schedule is not None else None
     if due is not None:
         send(survey_id, due - datetime.utcnow())
+
+
+def _wait_text(wait: timedelta) -> str:
+    minutes = round(wait.total_seconds() / 60)
+    return f"{minutes} minutes" if minutes < 60 else "an hour"
+
+
+def retry_later(
+    db: Session, survey_id: UUID, claimed: datetime | None, now: datetime | None = None
+) -> str:
+    """
+    A re-check of the survey failed, or lost its worker: due again after a
+    wait that grows with each failure in a row, or not at all after too many.
+    ``claimed`` is the time it was due when it started; another one there now
+    is a save made meanwhile, which goes first, afresh. Returns what the
+    failed run adds to say so. Not committed.
+    """
+    now = now or datetime.utcnow()
+    schedule = db.get(UpdateSchedule, survey_id)
+    if schedule is None:
+        return ""
+    pending = _naive(schedule.recheck_at)
+    if pending is not None and pending != _naive(claimed):
+        return " A change saved meanwhile is checked first."
+    failures = (schedule.recheck_failures or 0) + 1
+    schedule.recheck_failures = failures
+    if failures > len(RETRY_AFTER):
+        schedule.recheck_at = None
+        logger.warning(
+            "Re-check of %s failed %s times in a row: not tried again", survey_id, failures
+        )
+        return (
+            f" Not tried again after {failures} failures in a row: the next change to the "
+            "checks, or the next update from Kobo, checks the rest."
+        )
+    wait = RETRY_AFTER[failures - 1]
+    schedule.recheck_at = now + wait
+    return f" It is tried again in {_wait_text(wait)}."
 
 
 def dispatch_due(now: datetime | None = None) -> int:
@@ -169,25 +223,28 @@ def recheck(db: Session, survey_id: UUID, now: datetime | None = None) -> str:
     if active_pull(db, survey_id) is not None:
         return "busy"  # after_run sends it again when that run ends
 
+    claimed = schedule.recheck_at
     # The checks as they are now: a save from here on moves recheck_at on, so
     # the claim below leaves it due, for its own pass.
-    checks = SubmissionChecks(db, survey)
-    ids = [
-        kobo_id
-        for (kobo_id,) in db.query(SubmissionCurrent._id)
-        .filter(SubmissionCurrent.survey_id == survey_id, _out_of_date(checks.rule_hash))
-        .order_by(SubmissionCurrent._id)
-    ]
+    try:
+        checks = SubmissionChecks(db, survey)
+        ids = [
+            kobo_id
+            for (kobo_id,) in db.query(SubmissionCurrent._id)
+            .filter(SubmissionCurrent.survey_id == survey_id, _out_of_date(checks.rule_hash))
+            .order_by(SubmissionCurrent._id)
+        ]
+    except Exception as exc:  # noqa: BLE001 -- logged, shown and tried again by _failed
+        return _failed(db, survey_id, None, claimed, exc)
     claim = (
         update(UpdateSchedule)
-        .where(
-            UpdateSchedule.survey_id == survey_id, UpdateSchedule.recheck_at == schedule.recheck_at
-        )
+        .where(UpdateSchedule.survey_id == survey_id, UpdateSchedule.recheck_at == claimed)
         .values(recheck_at=None)
         .execution_options(synchronize_session=False)
     )
     if not ids:
         db.execute(claim)
+        _succeeded(db, survey_id)
         db.commit()
         return "up_to_date"
 
@@ -211,15 +268,36 @@ def recheck(db: Session, survey_id: UUID, now: datetime | None = None) -> str:
 
     try:
         return _check(db, run, survey_id, ids, checks)
-    except Exception as exc:
-        logger.error("Re-check of %s failed: %s", survey_id, exc, exc_info=True)
-        db.rollback()
-        from services.runs import fail_run
+    except Exception as exc:  # noqa: BLE001 -- logged, shown and tried again by _failed
+        return _failed(db, survey_id, run.run_id, claimed, exc)
 
-        failed = db.get(Run, run.run_id)
-        if failed is not None and failed.status == "running":
-            fail_run(db, failed, f"The re-check failed: {exc}"[:500])
+
+def _succeeded(db: Session, survey_id: UUID) -> None:
+    """Failures in a row end with a re-check that ran through. Not committed."""
+    db.query(UpdateSchedule).filter(UpdateSchedule.survey_id == survey_id).update(
+        {UpdateSchedule.recheck_failures: 0}, synchronize_session=False
+    )
+
+
+def _failed(
+    db: Session, survey_id: UUID, run_id: UUID | None, claimed: datetime | None, exc: Exception
+) -> str:
+    """The re-check failed: its run says why, and when it is tried again (retry_later)."""
+    from services.runs import RECHECK, fail_run
+
+    logger.error("Re-check of %s failed: %s", survey_id, exc, exc_info=True)
+    db.rollback()
+    note = retry_later(db, survey_id, claimed)
+    run = db.get(Run, run_id) if run_id else None
+    if run is None:
+        # Failed before it started: a run all the same, to say why.
+        run = Run(survey_id=survey_id, kind=RECHECK, started_at=datetime.utcnow(), stats={})
+        db.add(run)
+    elif run.status != "running":
+        db.commit()
         return "failed"
+    fail_run(db, run, f"The re-check failed: {exc}"[:400] + note)
+    return "failed"
 
 
 def _check(db: Session, run: Run, survey_id: UUID, ids: list[int], checks: SubmissionChecks) -> str:
@@ -260,6 +338,8 @@ def _check(db: Session, run: Run, survey_id: UUID, ids: list[int], checks: Submi
     run.status = "stopped" if stopped else "finished"
     run.stage = "done"
     run.finished_at = datetime.utcnow()
+    if not stopped:
+        _succeeded(db, survey_id)
     db.commit()
     logger.info("Re-check of %s: %s", survey_id, run.stats)
     return "stopped" if stopped else "rechecked"
