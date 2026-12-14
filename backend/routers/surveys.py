@@ -21,7 +21,15 @@ from database.models import (
     ValidationRule,
 )
 from routers.ai_connections import connection_summary
-from services import account_emails, app_events, invitations, kobo_updates, mailer, open_answers
+from services import (
+    account_emails,
+    app_events,
+    invitations,
+    kobo_updates,
+    mailer,
+    open_answers,
+    suggested_checks,
+)
 from services.ai_providers import survey_connection
 from services.auth import CurrentUser, get_user_by_email
 from services.database import DbSession
@@ -49,6 +57,8 @@ router = APIRouter()
 
 # config_data keys saved through their own endpoint (and validated there).
 OWN_ENDPOINT_KEYS = ("audio_transcription", "translation", "mcp_access_enabled")
+# config_data keys only the server writes: a save keeps them as they are.
+SERVER_KEYS = (suggested_checks.CONFIG_KEY,)
 
 
 def mcp_access_enabled(survey: SurveyConfig) -> bool:
@@ -218,7 +228,9 @@ def create_survey(
         # The project is on the server the owner's Kobo account is on; every
         # pull for the survey goes there (services/kobo_servers.py).
         kobo_api_url=user_server(current_user),
-        config_data=survey_data.config_data,
+        # A new survey turns suggested checks on by itself once its data is
+        # in (services/suggested_checks.py); surveys made before never do.
+        config_data=suggested_checks.mark_new(survey_data.config_data),
         user_id=current_user.user_id,  # Set owner
     )
 
@@ -293,6 +305,11 @@ def update_survey(
         for key in OWN_ENDPOINT_KEYS:
             if key not in incoming and key in existing_config:
                 incoming[key] = existing_config[key]
+        for key in SERVER_KEYS:
+            if key in existing_config:
+                incoming[key] = existing_config[key]
+            else:
+                incoming.pop(key, None)
         if survey.user_id != current_user.user_id:
             if "mcp_access_enabled" in existing_config:
                 incoming["mcp_access_enabled"] = existing_config["mcp_access_enabled"]
@@ -322,13 +339,23 @@ def update_survey(
 
 
 @router.get("/surveys/{survey_id}/setup")
-def get_setup(survey: ViewableSurvey, db: DbSession, current_user: CurrentUser) -> dict[str, bool]:
+def get_setup(survey: ViewableSurvey, db: DbSession, current_user: CurrentUser) -> dict[str, Any]:
     """
     How far a survey is through its first run, for the steps the app shows
     until they are done: Kobo connected, submissions in, a check on, and a
     first decision. The milestones the usage figures count (routers/admin.py).
+
+    ``automatic_checks``: the checks the survey turned on by itself, for the
+    notice that says so; None for viewers, who can't change them.
     """
     in_survey = SubmissionCurrent.survey_id == survey.survey_id
+    permission = get_user_permission(db, current_user, survey.survey_id)
+    turned_on = suggested_checks.public_state(survey)["turned_on"]
+    automatic = (
+        turned_on
+        if turned_on and turned_on.get("automatic") and permission not in (None, "viewer")
+        else None
+    )
     return {
         "kobo_connected": bool(current_user.kobo_api_token_encrypted),
         "has_submissions": db.query(SubmissionCurrent._id).filter(in_survey).first() is not None,
@@ -337,6 +364,7 @@ def get_setup(survey: ViewableSurvey, db: DbSession, current_user: CurrentUser) 
         .filter(in_survey, SubmissionCurrent.kobo_validation_status.is_not(None))
         .first()
         is not None,
+        "automatic_checks": automatic,
     }
 
 

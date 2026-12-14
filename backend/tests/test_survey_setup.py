@@ -37,6 +37,7 @@ def test_a_new_survey_has_every_step_ahead(client):  # noqa: F811
         "has_submissions": False,
         "checks_on": False,
         "decided": False,
+        "automatic_checks": None,
     }
 
 
@@ -52,6 +53,7 @@ def test_each_step_counts_once_it_happens(client):  # noqa: F811
         "has_submissions": True,
         "checks_on": False,
         "decided": False,
+        "automatic_checks": None,
     }
 
     with TestingSessionLocal() as db:

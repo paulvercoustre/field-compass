@@ -17,10 +17,12 @@ import { useCollectionTargets } from '../hooks/useCollectionTargets';
 import { useSectionEditor } from '../hooks/useSectionEditor';
 import { useCustomChecks } from '../hooks/useCustomChecks';
 import {
+  builtInCheckOn,
   DEFAULT_QUALITY_CHECKS,
   GENERAL_FLAG_KEYS,
   OUTLIER_KEYS,
   pick,
+  readQualityChecks,
   sameSetting,
 } from '../utils/qualityCheckSettings';
 import VariableDropdown from '../components/ui/VariableDropdown';
@@ -39,7 +41,11 @@ import KoboFormSection from '../components/settings/KoboFormSection';
 import DeleteSurveySection from '../components/settings/DeleteSurveySection';
 import { SavedNote, SectionActions } from '../components/settings/SectionControls';
 import KoboProjectPicker from '../components/ui/KoboProjectPicker';
+import SuggestedChecks from '../components/settings/SuggestedChecks';
 import { RequestedTab } from '../contexts/NavigationContext';
+import { useSetup } from '../contexts/SetupContext';
+import { getSuggestedChecks, suggestedChecksState, SuggestedChecksChange } from '../services/suggestedChecksApi';
+import { CustomChecksPanelRequest } from '../components/rule-builder/CustomChecks';
 
 type SurveySettingsTab = 'settings' | 'access' | 'quality' | 'answers';
 const SURVEY_SETTINGS_TABS: string[] = ['settings', 'access', 'quality', 'answers'];
@@ -104,6 +110,9 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
   const canEditChecks = canEditSurvey || userPermission === 'editor';
 
   const customChecks = useCustomChecks(selectedSurvey?.survey_id, setError);
+  const setup = useSetup();
+  // "Describe a check" and "Use Claude or ChatGPT", asked for from the suggested checks.
+  const [customPanelRequest, setCustomPanelRequest] = useState<CustomChecksPanelRequest | null>(null);
 
   // Kobo tool state
   const [koboToolData, setKoboToolData] = useState<KoboToolData | null>(null);
@@ -195,15 +204,16 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
 
   // Dirty flag for General Quality Checks section only (Save/Cancel when user edits)
   const savedQc = config?.config_data?.quality_checks;
+  const savedChecks = readQualityChecks(savedQc);
   const isGeneralFlagsDirty = savedQc
-    ? GENERAL_FLAG_KEYS.some((key) => !sameSetting(qualityChecks[key], savedQc[key] ?? DEFAULT_QUALITY_CHECKS[key])) ||
+    ? GENERAL_FLAG_KEYS.some((key) => !sameSetting(qualityChecks[key], savedChecks[key])) ||
       globalParameters.min_survey_duration_minutes !==
         (config?.config_data?.global_parameters?.min_survey_duration_minutes ?? null) ||
       globalParameters.max_survey_duration_minutes !==
         (config?.config_data?.global_parameters?.max_survey_duration_minutes ?? null)
     : false;
   const changedSince = (keys: ReadonlyArray<keyof typeof DEFAULT_QUALITY_CHECKS>) =>
-    keys.some((key) => !sameSetting(qualityChecks[key], savedQc?.[key] ?? DEFAULT_QUALITY_CHECKS[key]));
+    keys.some((key) => !sameSetting(qualityChecks[key], savedChecks[key]));
   const isOutlierDirty = changedSince(OUTLIER_KEYS);
 
   useEffect(() => {
@@ -274,13 +284,44 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
     setKoboToolData({ ...reconstructed, has_audit: tool.has_audit ?? null });
   };
 
+  /**
+   * A config's quality checks and duration limits onto the page, for every
+   * section: on loading, and after suggested checks were turned on or undone.
+   * A survey with none stored gets the defaults, not the last survey's.
+   */
+  const applyQualityChecks = (cd: SurveyConfig['config_data']) => {
+    // Filter outlier variables to only include numeric ones
+    const numericTypes = ['integer', 'decimal', 'calculate'];
+    const savedOutlierVars = cd.quality_checks?.outlier_variables ?? [];
+    const validOutlierVars = koboToolData?.variableMap
+      ? savedOutlierVars.filter((varName: string) => {
+          const varInfo = koboToolData.variableMap.get(varName);
+          return varInfo && numericTypes.includes(varInfo.type);
+        })
+      : savedOutlierVars; // If no tool data, keep all (will be filtered later)
+
+    const savedLogTransformVars = cd.quality_checks?.outlier_log_transform_variables ?? [];
+    const validLogTransformVars = savedLogTransformVars.filter((v: string) => validOutlierVars.includes(v));
+
+    setQualityChecks({
+      ...readQualityChecks(cd.quality_checks),
+      outlier_variables: validOutlierVars,
+      outlier_log_transform_variables: validLogTransformVars,
+    });
+    setGlobalParameters((prev) => ({
+      ...prev,
+      min_survey_duration_minutes: cd.global_parameters?.min_survey_duration_minutes ?? null,
+      max_survey_duration_minutes: cd.global_parameters?.max_survey_duration_minutes ?? null,
+    }));
+  };
+
   /** Cancel in a quality-check section: back to what is saved, for its keys only. */
   const restoreQualityChecks = (keys: ReadonlyArray<keyof typeof DEFAULT_QUALITY_CHECKS>) => {
-    const saved = (config?.config_data?.quality_checks ?? {}) as Partial<typeof DEFAULT_QUALITY_CHECKS>;
+    const saved = readQualityChecks(config?.config_data?.quality_checks);
     setQualityChecks((prev) => {
       const next = { ...prev };
       for (const key of keys) {
-        (next as Record<string, unknown>)[key] = saved[key] ?? DEFAULT_QUALITY_CHECKS[key];
+        (next as Record<string, unknown>)[key] = saved[key];
       }
       return next;
     });
@@ -326,42 +367,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
       if (cd.global_parameters) {
         setGlobalParameters({ ...globalParameters, ...cd.global_parameters });
       }
-      if (cd.quality_checks) {
-        // Filter outlier variables to only include numeric ones
-        const numericTypes = ['integer', 'decimal', 'calculate'];
-        const savedOutlierVars = cd.quality_checks.outlier_variables ?? [];
-        const validOutlierVars = koboToolData?.variableMap
-          ? savedOutlierVars.filter((varName: string) => {
-              const varInfo = koboToolData.variableMap.get(varName);
-              return varInfo && numericTypes.includes(varInfo.type);
-            })
-          : savedOutlierVars; // If no tool data, keep all (will be filtered later)
-
-        const savedLogTransformVars = cd.quality_checks.outlier_log_transform_variables ?? [];
-        const validLogTransformVars = savedLogTransformVars.filter((v: string) => validOutlierVars.includes(v));
-
-        setQualityChecks({
-          flag_out_of_period: cd.quality_checks.flag_out_of_period ?? false,
-          flag_weekend: cd.quality_checks.flag_weekend ?? false,
-          weekend_days: cd.quality_checks.weekend_days ?? [5, 6],
-          flag_office_hours: cd.quality_checks.flag_office_hours ?? false,
-          office_hours_start: cd.quality_checks.office_hours_start ?? '08:00',
-          office_hours_end: cd.quality_checks.office_hours_end ?? '17:00',
-          flag_sampling_frame: cd.quality_checks.flag_sampling_frame ?? false,
-          flag_outliers: cd.quality_checks.flag_outliers ?? false,
-          outlier_variables: validOutlierVars,
-          outlier_log_transform_variables: validLogTransformVars,
-          outlier_method: cd.quality_checks.outlier_method ?? 'iqr',
-          outlier_threshold: cd.quality_checks.outlier_threshold ?? 1.5,
-          flag_dk_percentage: cd.quality_checks.flag_dk_percentage ?? false,
-          dk_percentage_threshold: cd.quality_checks.dk_percentage_threshold ?? 50,
-          flag_empty_percentage: cd.quality_checks.flag_empty_percentage ?? false,
-          empty_percentage_threshold: cd.quality_checks.empty_percentage_threshold ?? 50,
-          flag_llm_qualitative: cd.quality_checks.flag_llm_qualitative ?? false,
-          llm_qualitative_fields: cd.quality_checks.llm_qualitative_fields ?? [],
-          llm_check_types: cd.quality_checks.llm_check_types ?? ['content_quality', 'relevance', 'completeness'],
-        });
-      }
+      applyQualityChecks(cd);
 
       applyKoboTool(cd);
 
@@ -385,6 +391,29 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
     config?.config_data?.global_parameters?.data_collection_start_date ||
     config?.config_data?.global_parameters?.data_collection_end_date
   );
+
+  // Any check on, as saved: unknown until this survey's settings and checks are in.
+  const checksOn =
+    !selectedSurvey || config?.survey_id !== selectedSurvey.survey_id || customChecks.isLoading
+      ? undefined
+      : builtInCheckOn(config.config_data) || customChecks.checks.some((check) => check.isActive);
+  // People's own assistants may read this survey: not until its settings are in.
+  const assistantAllowed =
+    !!selectedSurvey &&
+    config?.survey_id === selectedSurvey.survey_id &&
+    config.config_data?.mcp_access_enabled !== false;
+
+  /** Suggested checks turned on, undone or skipped: the page shows the config as the server left it. */
+  const handleSuggestedChange = (change: SuggestedChecksChange) => {
+    setConfig((prev) => (prev ? { ...prev, config_data: change.config_data } : prev));
+    applyQualityChecks(change.config_data);
+    customChecks.reload();
+    setup?.refresh();
+  };
+
+  /** The limits a check would use, read from the survey's data, for one turned on by hand. */
+  const readFromData = async () =>
+    selectedSurvey ? (await getSuggestedChecks(selectedSurvey.survey_id, { count: false })).suggestions : [];
 
   // Bumped by each successful refresh; the form check runs when it changes.
   const [formCheckRunKey, setFormCheckRunKey] = useState(0);
@@ -907,12 +936,26 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
         <SurveyAccessTab surveyId={selectedSurvey.survey_id} onError={setError} onSuccess={setSuccess} />
       ) : activeTab === 'quality' ? (
         <div className="space-y-6">
+          <SuggestedChecks
+            key={`suggested-${selectedSurvey.survey_id}`}
+            surveyId={selectedSurvey.survey_id}
+            canEdit={canEditChecks}
+            checksOn={checksOn}
+            state={suggestedChecksState(config?.config_data)}
+            assistantAllowed={assistantAllowed}
+            onDescribe={() => setCustomPanelRequest({ panel: 'compose', at: Date.now() })}
+            onUseAssistant={() => setCustomPanelRequest({ panel: 'assistant', at: Date.now() })}
+            onChanged={handleSuggestedChange}
+            onError={setError}
+          />
+
           <GeneralChecksSection
             checks={qualityChecks}
             setChecks={setQualityChecks}
             durations={globalParameters}
             onDurationChange={(key, minutes) => setGlobalParameters((prev) => ({ ...prev, [key]: minutes }))}
             hasCollectionDates={hasCollectionDates}
+            readFromData={readFromData}
             canEdit={canEditSurvey}
             controls={sections.controls('generalFlags', isGeneralFlagsDirty)}
             savedAt={savedAt.generalFlags}
@@ -957,9 +1000,8 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
               isLoading={customChecks.isLoading}
               canEdit={canEditChecks}
               // Not until this survey's own settings are in: it could be off.
-              assistantAllowed={
-                config?.survey_id === selectedSurvey.survey_id && config.config_data?.mcp_access_enabled !== false
-              }
+              assistantAllowed={assistantAllowed}
+              panelRequest={customPanelRequest}
               koboToolData={koboToolData}
               onSave={customChecks.save}
               onSetActive={customChecks.setActive}
