@@ -51,6 +51,9 @@ KOBO_RESEND = "kobo_resend"
 # The checks again on the stored submissions, without Kobo, after the checks or
 # settings changed (services/rechecks.py). Started by nobody; no background work.
 RECHECK = "recheck"
+# Open answers: the answers already in, transcribed, translated and reviewed
+# after a change of settings (services/open_answers.py).
+OPEN_ANSWERS = "open_answers"
 # Reading Kobo's version history of a survey's transcripts and translations
 # (services/kobo_history.py): no items of its own, done when its task says so.
 KOBO_HISTORY = "kobo_history"

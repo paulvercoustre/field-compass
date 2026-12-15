@@ -7,7 +7,14 @@ import { request } from './apiBase';
 
 export type RunStatus = 'queued' | 'running' | 'background' | 'finished' | 'failed' | 'stopped';
 export type RunKind =
-  'pull' | 'ai_rerun' | 'transcription_rerun' | 'translation_rerun' | 'kobo_resend' | 'kobo_history' | 'recheck';
+  | 'pull'
+  | 'ai_rerun'
+  | 'transcription_rerun'
+  | 'translation_rerun'
+  | 'kobo_resend'
+  | 'kobo_history'
+  | 'open_answers'
+  | 'recheck';
 
 /** Counts for one kind of background work in a run. */
 export interface WorkBucket {

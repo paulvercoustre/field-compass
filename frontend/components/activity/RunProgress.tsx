@@ -29,6 +29,7 @@ export const runTitle = (run: RunSummary): string => {
     ai_rerun: 'AI review',
     transcription_rerun: 'Transcription',
     translation_rerun: 'Translation',
+    open_answers: 'Open answers',
     kobo_resend: 'Sending to Kobo',
     kobo_history: 'History import from Kobo',
     recheck: 'Re-check',
@@ -70,8 +71,8 @@ const actionTarget = (action: RunAction, surveyId: string): { label: string; tar
       return { label: 'Open Kobo connection', target: { view: 'userSettings', tab: 'kobo' } };
     case 'open_transcription_settings':
       return {
-        label: 'Open transcription settings',
-        target: { view: 'settings', survey_id: surveyId, tab: 'transcription' },
+        label: 'Open the Open answers settings',
+        target: { view: 'settings', survey_id: surveyId, tab: 'answers' },
       };
     default:
       return null;

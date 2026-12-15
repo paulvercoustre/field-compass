@@ -54,8 +54,7 @@ vi.mock('../contexts/SurveyContext', () => ({
   }),
 }));
 // Cards that fetch their own data; not what these tests are about.
-vi.mock('../components/transcription/AudioTranscriptionCard', () => ({ default: () => null }));
-vi.mock('../components/translation/TranslationCard', () => ({ default: () => null }));
+vi.mock('../components/openAnswers/OpenAnswersTab', () => ({ default: () => <p>Open answers tab</p> }));
 vi.mock('../components/settings/KoboUpdatesSection', () => ({ default: () => null }));
 vi.mock('../contexts/ActivityContext', () => ({ useActivity: () => ({ trackRun: vi.fn() }) }));
 vi.mock('../components/ai/SurveyKeyPicker', () => ({
@@ -125,31 +124,24 @@ describe('SurveySettingsPage survey profile', () => {
   });
 });
 
-describe('SurveySettingsPage AI review key', () => {
+describe('SurveySettingsPage, open answers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.getSurveyConfig.mockResolvedValue(config('Household 2026'));
   });
-  afterEach(() => {
-    cleanup();
-    surveyContext.selectedSurvey = { ...surveyContext.selectedSurvey, permission: 'owner', is_owner: true };
+  afterEach(cleanup);
+
+  it('sets up transcription, translation and AI review in one tab', async () => {
+    const view = await renderPage();
+    expect(view.queryByRole('button', { name: 'Audio transcription' })).toBeNull();
+    expect(view.queryByRole('button', { name: 'Translation' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Open answers' }));
+    expect(view.getByText('Open answers tab')).toBeTruthy();
   });
 
-  const openQualityTab = async () => {
+  it('no longer has the AI review under Quality checks', async () => {
     const view = await renderPage();
     fireEvent.click(view.getByRole('button', { name: 'Quality checks' }));
-    return view;
-  };
-
-  it('lets an admin choose the key on a survey they own', async () => {
-    surveyContext.selectedSurvey = { ...surveyContext.selectedSurvey, permission: 'admin', is_owner: true };
-    const view = await openQualityTab();
-    expect(view.getByText('key picker: review')).toBeTruthy();
-  });
-
-  it("does not offer an admin someone else's survey: the key would be spent for its owner", async () => {
-    surveyContext.selectedSurvey = { ...surveyContext.selectedSurvey, permission: 'admin', is_owner: false };
-    const view = await openQualityTab();
     expect(view.queryByText('key picker: review')).toBeNull();
   });
 });

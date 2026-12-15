@@ -164,7 +164,7 @@ def test_the_unchecked_settings_are_in_checked_sections():
 
 
 @pytest.mark.parametrize(
-    "key", ["mcp_access_enabled", "audio_transcription", "translation", "ai_review"]
+    "key", ["mcp_access_enabled", "audio_transcription", "translation", "ai_review", "open_answers"]
 )
 def test_settings_outside_the_checks_keep_the_hash(test_db, key):
     config = CONFIGS["typical"]

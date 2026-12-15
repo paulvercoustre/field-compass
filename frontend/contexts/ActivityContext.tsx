@@ -54,6 +54,7 @@ const finishedTitle = (run: RunSummary): string => {
   if (run.kind === 'kobo_history') return `${name}: history imported from Kobo`;
   if (run.kind === 'translation_rerun') return `${name}: translation finished`;
   if (run.kind === 'transcription_rerun') return `${name}: transcription finished`;
+  if (run.kind === 'open_answers') return `${name}: answers already in, done`;
   if (run.kind === 'kobo_resend') return `${name}: transcripts sent to Kobo`;
   return `${name}: pull finished`;
 };
