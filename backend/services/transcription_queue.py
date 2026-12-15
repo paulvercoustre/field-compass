@@ -40,6 +40,7 @@ from services.ai_errors import AUTH, NOT_CONFIGURED, PROVIDER_QUOTA
 from services.ai_usage import TRANSCRIPTION
 from services.automatic_work import may_retry_failure
 from services.email_confirmation import unconfirmed_owner_error
+from services.open_answers import TRANSCRIBE, held_back
 from services.text_versions import record_removed_transcript, record_transcript
 from services.transcription_allowance import seconds_remaining
 from services.transcription_keys import client_for, resolve_transcription_key
@@ -272,6 +273,10 @@ class TranscriptionQueuer:
                 question.path, attachment.uid if attachment else filename
             )
             if row is None:
+                if held_back(self.survey.config_data, TRANSCRIBE, submission):
+                    # In before the owner chose "Only new answers".
+                    self.stats["transcripts_held_back"] += 1
+                    continue
                 row = AudioTranscript(
                     survey_id=self.survey.survey_id,
                     submission_id=submission._id,

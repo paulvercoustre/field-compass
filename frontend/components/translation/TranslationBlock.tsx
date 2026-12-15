@@ -88,7 +88,7 @@ export const TranslationBlock: React.FC<TranslationBlockProps> = ({ translation,
         <p className={`text-xs ${toneClass.warn}`}>
           Made from an earlier transcript: the transcript was corrected since.{' '}
           {translation.origin === 'kobo'
-            ? 'Kept as Kobo has it until the survey owner translates out-of-date answers again (Survey settings › Translation).'
+            ? 'Kept as Kobo has it until the survey owner translates out-of-date answers again (Survey settings › Open answers › More).'
             : 'It is translated again at the next update from Kobo.'}
         </p>
       )}

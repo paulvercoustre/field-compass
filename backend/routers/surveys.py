@@ -27,6 +27,7 @@ from services import (
     invitations,
     kobo_updates,
     mailer,
+    open_answers,
     suggested_checks,
 )
 from services.ai_providers import survey_connection
@@ -505,6 +506,8 @@ def rerun_ai_checks(
         .filter(SubmissionCurrent.survey_id == survey.survey_id)
         .update({SubmissionCurrent.llm_rules_hash: None}, synchronize_session=False)
     )
+    # Every submission, those held back by "Only new answers" too.
+    survey.config_data = open_answers.include_step(survey.config_data, open_answers.REVIEW)
     db.commit()
     logger.info("AI checks reset for %s submissions of survey %s", count, survey.survey_id)
     run = _start_pull_now(db, survey, current_user)

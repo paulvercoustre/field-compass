@@ -194,3 +194,16 @@ export const CloseIcon: React.FC<IconProps> = (p) => (
     <path d="M6 6l12 12M18 6 6 18" />
   </Icon>
 );
+
+export const MicIcon: React.FC<IconProps> = (p) => (
+  <Icon {...p}>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" />
+  </Icon>
+);
+
+export const TextLinesIcon: React.FC<IconProps> = (p) => (
+  <Icon {...p}>
+    <path d="M4 6h16M4 12h16M4 18h10" />
+  </Icon>
+);

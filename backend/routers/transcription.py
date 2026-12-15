@@ -29,7 +29,7 @@ from etl.audio import (
 )
 from etl.kobo_fetcher import KoboFetcher, KoboFetchError
 from forms.schema import load_form_schema
-from services import text_versions
+from services import open_answers, text_versions
 from services.ai_allowance import Account, month_start
 from services.auth import CurrentUser, get_user_kobo_token
 from services.database import DbSession
@@ -379,6 +379,9 @@ def transcribe_now(
             status_code=400, detail="Turn transcription on and choose questions first."
         )
 
+    if mode == "all":
+        # Every recording, those held back by "Only new answers" too.
+        survey.config_data = open_answers.include_step(survey.config_data, open_answers.TRANSCRIBE)
     run = start_background_run(db, survey, TRANSCRIPTION_RERUN, current_user, stats={"mode": mode})
     if mode == "all":
         db.query(AudioTranscript).filter(

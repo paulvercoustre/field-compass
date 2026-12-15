@@ -44,6 +44,7 @@ export const PAGE_HELP: Partial<Record<View, PageHelp>> = {
     lines: [
       'Turn checks on or off under Quality checks.',
       'Share the survey with your team under Access.',
+      'Transcribe, translate and review typed and recorded answers under Open answers.',
       'Only owners and editors can change settings.',
     ],
   },
