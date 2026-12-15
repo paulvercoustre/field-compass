@@ -159,12 +159,18 @@ CREATE TABLE update_schedules (
     failures INTEGER NOT NULL DEFAULT 0,
     last_error TEXT,
     stopped_reason VARCHAR(32),
-    stopped_at TIMESTAMP WITH TIME ZONE
+    stopped_at TIMESTAMP WITH TIME ZONE,
+    recheck_at TIMESTAMP WITH TIME ZONE,
+    recheck_failures INTEGER NOT NULL DEFAULT 0
 );
 
 COMMENT ON TABLE update_schedules IS 'Automatic updates from Kobo: when each survey is next due, and how the last tries went';
 COMMENT ON COLUMN update_schedules.next_at IS 'When the next look at Kobo is due; NULL: none until someone refreshes';
 COMMENT ON COLUMN update_schedules.stopped_reason IS 'Why automatic updates stopped until someone acts (no_key, kobo_auth, ...); NULL while they go on';
+COMMENT ON COLUMN update_schedules.recheck_at IS
+    'When the stored submissions are checked again, without Kobo: a few seconds after the last change to the checks or settings; NULL when none is due';
+COMMENT ON COLUMN update_schedules.recheck_failures IS
+    'Re-checks that failed in a row, each tried again later until too many have; a save or a re-check that succeeds sets it back to 0';
 
 -- ============================================================================
 -- Table: validation_rules

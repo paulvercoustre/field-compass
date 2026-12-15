@@ -48,6 +48,33 @@ def ai_without_confirmed_email(request, monkeypatch):
         monkeypatch.setattr(email_confirmation, "unconfirmed", lambda user: False)
 
 
+class SentRechecks:
+    """Stands in for services.rechecks.recheck_task: what was sent, and when for."""
+
+    def __init__(self):
+        self.sent: list[tuple[str, float]] = []
+
+    def apply_async(self, args=None, countdown=0, **_):
+        self.sent.append((args[0], countdown))
+
+    @property
+    def surveys(self) -> list[str]:
+        return [survey_id for survey_id, _ in self.sent]
+
+
+@pytest.fixture(autouse=True)
+def rechecks_sent(monkeypatch):
+    """
+    Re-checks a save asks for (services/rechecks.py) are kept here, not sent
+    to a broker the tests don't run. Tests run them with rechecks.recheck().
+    """
+    from services import rechecks
+
+    sent = SentRechecks()
+    monkeypatch.setattr(rechecks, "recheck_task", sent)
+    return sent
+
+
 @pytest.fixture
 def email_confirmation_required():
     """AI waits for a confirmed address, as on a server that sends email."""

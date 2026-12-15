@@ -30,7 +30,29 @@ def execute_pull(
     """
     Run one pull for a queued run, in its own session. Returns the pipeline's
     stats, or None when the run was not runnable or failed (the run says why).
+    Then sends the re-check that came due while it ran (services/rechecks.py).
     """
+    try:
+        return _execute_pull(run_id, options)
+    finally:
+        _recheck_if_due(run_id)
+
+
+def _recheck_if_due(run_id: UUID | str) -> None:
+    from database.models import Run
+    from services import rechecks
+    from services.database import SessionLocal
+
+    try:
+        with SessionLocal() as db:
+            run = db.get(Run, run_id if isinstance(run_id, UUID) else UUID(str(run_id)))
+            if run is not None and run.status not in ("queued", "running"):
+                rechecks.after_run(db, run.survey_id)
+    except Exception:
+        logger.exception("Could not send the re-check due after pull %s", run_id)
+
+
+def _execute_pull(run_id: UUID | str, options: dict[str, Any] | None) -> dict[str, Any] | None:
     from database.models import Run, SurveyConfig, User
     from etl.kobo_fetcher import KoboFetcher, KoboFetchError, describe_kobo_error
     from etl.pipeline import ETLPipeline

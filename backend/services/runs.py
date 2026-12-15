@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -48,6 +48,9 @@ PULL = "pull"
 TRANSCRIPTION_RERUN = "transcription_rerun"
 TRANSLATION_RERUN = "translation_rerun"
 KOBO_RESEND = "kobo_resend"
+# The checks again on the stored submissions, without Kobo, after the checks or
+# settings changed (services/rechecks.py). Started by nobody; no background work.
+RECHECK = "recheck"
 # Open answers: the answers already in, transcribed, translated and reviewed
 # after a change of settings (services/open_answers.py).
 OPEN_ANSWERS = "open_answers"
@@ -68,13 +71,17 @@ _ETA_AFTER = 10
 STALLED_PULL_SILENT = timedelta(minutes=20)
 STALLED_PULL_QUEUED = timedelta(hours=1)
 KEEP_RUNS_FOR = timedelta(days=90)
-# Automatic updates that brought nothing new are history nobody reads.
+# Automatic updates that brought nothing new, and re-checks, are history nobody reads.
 KEEP_EMPTY_AUTOMATIC_RUNS_FOR = timedelta(days=7)
 
 
 class RunAlreadyActive(Exception):
     def __init__(self, run: Run):
-        super().__init__("A pull is already running for this survey.")
+        super().__init__(
+            "The submissions are being checked again: try again in a moment."
+            if run.kind == RECHECK
+            else "A pull is already running for this survey."
+        )
         self.run = run
 
 
@@ -671,8 +678,22 @@ def run_summary(db: Session, run: Run, survey: SurveyConfig | None = None) -> di
         "error": run.error,
         "stop_requested": bool(stats.get("stop_requested")),
         "pull": pull,
+        "recheck": recheck_progress(run),
         **counts,
         "problems": run_problems(db, run, survey, counts),
+    }
+
+
+def recheck_progress(run: Run) -> dict[str, Any] | None:
+    """A re-check's progress: submissions to check, checked so far, and found to need review."""
+    if run.kind != RECHECK:
+        return None
+    stats = run.stats or {}
+    return {
+        "total": stats.get("total") or 0,
+        "processed": stats.get("processed") or 0,
+        "validated": stats.get("validated") or 0,
+        "needs_review": stats.get("needs_review") or 0,
     }
 
 
@@ -725,6 +746,13 @@ def _finished_text(summary: dict[str, Any]) -> tuple[str, str]:
         sentence = ", ".join(work)
         # Not str.capitalize(): it would lower-case "Kobo" and "AI".
         parts.append(sentence[0].upper() + sentence[1:] + ".")
+    recheck = summary.get("recheck")
+    if recheck:
+        need = recheck["needs_review"]
+        parts.append(
+            f"{_plural(recheck['validated'], 'submission')} checked again, "
+            f"{need} {'needs' if need == 1 else 'need'} review."
+        )
     history = summary.get("history")
     if history:
         parts.append(
@@ -750,6 +778,7 @@ def _finished_text(summary: dict[str, Any]) -> tuple[str, str]:
         TRANSLATION_RERUN: f"{name}: translation finished",
         KOBO_RESEND: f"{name}: transcripts sent to Kobo",
         KOBO_HISTORY: f"{name}: history imported from Kobo",
+        RECHECK: f"{name}: submissions checked again",
     }.get(str(summary.get("kind") or ""), f"{name}: finished")
     return title, " ".join(parts) or "Nothing new."
 
@@ -819,6 +848,8 @@ def fail_run(db: Session, run: Run, message: str, cause: str | None = None) -> N
         title=(
             f"Couldn't import {survey.survey_name if survey else 'the survey'}'s history from Kobo"
             if run.kind == KOBO_HISTORY
+            else f"Couldn't check {name}'s submissions again"
+            if run.kind == RECHECK
             else f"Couldn't pull {name} from Kobo"
         ),
         body=message,
@@ -996,12 +1027,22 @@ def sweep_runs(db: Session, now: datetime | None = None) -> dict[str, int]:
         .all()
     )
     for run in stalled:
+        what = "re-check" if run.kind == RECHECK else "pull"
+        note = ""
+        if run.kind == RECHECK and not (run.stats or {}).get("stop_requested"):
+            # Its worker disappeared: tried again later, unless someone stopped it.
+            from services import rechecks
+
+            note = rechecks.retry_later(db, run.survey_id, None, now)
         fail_run(
             db,
             run,
-            "The pull stopped without finishing."
-            if run.status == "running"
-            else "The pull never started: the background worker is not running.",
+            (
+                f"The {what} stopped without finishing."
+                if run.status == "running"
+                else f"The {what} never started: the background worker is not running."
+            )
+            + note,
         )
         swept["failed"] += 1
 
@@ -1032,11 +1073,16 @@ def sweep_runs(db: Session, now: datetime | None = None) -> dict[str, int]:
     empty = [
         run.run_id
         for run in db.query(Run).filter(
-            Run.automatic.is_(True),
-            Run.status == "finished",
+            or_(Run.automatic.is_(True), Run.kind == RECHECK),
+            Run.status.in_(("finished", "stopped")),
             Run.created_at < now - KEEP_EMPTY_AUTOMATIC_RUNS_FOR,
         )
-        if not (run.stats or {}).get("created") and not (run.stats or {}).get("edited")
+        if run.kind == RECHECK
+        or (
+            run.status == "finished"
+            and not (run.stats or {}).get("created")
+            and not (run.stats or {}).get("edited")
+        )
     ]
     if empty:
         swept["deleted"] += (

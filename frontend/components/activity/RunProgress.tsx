@@ -32,6 +32,7 @@ export const runTitle = (run: RunSummary): string => {
     open_answers: 'Open answers',
     kobo_resend: 'Sending to Kobo',
     kobo_history: 'History import from Kobo',
+    recheck: 'Re-check',
   }[run.kind];
   return `${what} started${who}, ${time(run.started_at || run.created_at)}`;
 };
@@ -43,6 +44,7 @@ export const runStatusLabel = (
     case 'queued':
       return { label: 'Starting', tone: 'busy' };
     case 'running':
+      if (run.kind === 'recheck') return { label: 'Re-checking', tone: 'busy' };
       return { label: run.stage === 'fetching' ? 'Updating from Kobo' : 'Checking', tone: 'busy' };
     case 'background':
       return { label: run.stop_requested ? 'Stopping' : 'Working', tone: 'busy' };
@@ -300,6 +302,36 @@ const RunProgress: React.FC<RunProgressProps> = ({ run, compact = false }) => {
               </Step>
             )}
           </>
+        )}
+
+        {run.recheck && run.status !== 'failed' && (
+          <Step
+            state={run.status === 'running' ? 'busy' : 'done'}
+            title={
+              run.status === 'running'
+                ? 'Checking the submissions again…'
+                : 'Checked again, after a change to the checks'
+            }
+            bar={run.status === 'running' ? { done: run.recheck.processed, total: run.recheck.total } : undefined}
+          >
+            {run.status === 'running' ? (
+              `${number(run.recheck.processed)} of ${plural(run.recheck.total, 'submission')}`
+            ) : (
+              <>
+                {plural(run.recheck.validated, 'submission')}
+                {sep}
+                {run.recheck.needs_review === 0 ? (
+                  'nothing needs review'
+                ) : (
+                  <CountLink
+                    count={run.recheck.needs_review}
+                    text={run.recheck.needs_review === 1 ? 'needs review' : 'need review'}
+                    onClick={toSubmissions({ review: 'needs_review' })}
+                  />
+                )}
+              </>
+            )}
+          </Step>
         )}
 
         {run.history && run.status !== 'failed' && (

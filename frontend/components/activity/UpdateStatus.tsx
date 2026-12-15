@@ -112,7 +112,18 @@ const useMinuteTick = () => {
   }, []);
 };
 
+/** "Re-checking 512 submissions…": the checks or settings changed (backend/services/rechecks.py). */
+const recheckLabel = (run: RunSummary | null): string | null => {
+  if (!busy(run) || run?.kind !== 'recheck') return null;
+  const total = run.recheck?.total ?? 0;
+  return total
+    ? `Re-checking ${total.toLocaleString()} ${total === 1 ? 'submission' : 'submissions'}…`
+    : 'Re-checking…';
+};
+
 const label = (updates: KoboUpdatesState): string | null => {
+  const rechecking = recheckLabel(updates.run);
+  if (rechecking) return rechecking;
   if (updates.pulling) return 'Updating from Kobo…';
   const { status } = updates;
   if (!status) return null;
@@ -126,6 +137,11 @@ const explanation = (status: KoboUpdates | undefined): string | undefined => {
   if (status.stopped) return `${when}${status.stopped.text}`;
   if (status.automatic) return `${when}New submissions come in by themselves, about every hour while they arrive.`;
   return `${when}Automatic updates are off for this survey: refresh to read Kobo now.`;
+};
+
+const busyLabel = (updates: KoboUpdatesState): string => {
+  if (recheckLabel(updates.run)) return 'Re-checking the submissions: refresh from Kobo once it ends';
+  return updates.pulling ? 'Updating from Kobo' : 'Refresh from Kobo now';
 };
 
 /**
@@ -167,8 +183,8 @@ export const UpdateStatus: React.FC<{ updates: KoboUpdatesState }> = ({ updates 
           onClick={updates.start}
           disabled={updates.disabled || updates.pulling || updates.starting}
           className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-60 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
-          aria-label={updates.pulling ? 'Updating from Kobo' : 'Refresh from Kobo now'}
-          title={updates.pulling ? 'Updating from Kobo' : 'Refresh from Kobo now'}
+          aria-label={busyLabel(updates)}
+          title={busyLabel(updates)}
         >
           {updates.pulling || updates.starting ? <Spinner size="sm" /> : <RefreshIcon className="h-4 w-4" />}
         </button>
