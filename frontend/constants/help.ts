@@ -52,7 +52,7 @@ export const PAGE_HELP: Partial<Record<View, PageHelp>> = {
     title: 'Account settings',
     lines: [
       'Your Kobo connection, under Kobo connection.',
-      'Connect Claude or ChatGPT under AI integration.',
+      'Connect Claude, ChatGPT or Gemini under AI integration.',
       'Choose what you’re notified about under Notifications.',
     ],
   },

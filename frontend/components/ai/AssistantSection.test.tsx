@@ -44,9 +44,9 @@ describe('AssistantSection', () => {
     vi.clearAllMocks();
   });
 
-  it('leads with Claude and ChatGPT, in plain words', async () => {
+  it('leads with Claude, ChatGPT and Gemini, in plain words', async () => {
     const { container } = render(<AssistantSection />);
-    expect(screen.getByRole('heading', { name: 'Connect Claude or ChatGPT' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Connect Claude, ChatGPT or Gemini' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Connectors in Claude/ }).getAttribute('href')).toBe(
       'https://claude.ai/customize/connectors'
     );
@@ -64,6 +64,13 @@ describe('AssistantSection', () => {
     );
     expect(screen.getByText(/Needs ChatGPT Business, Enterprise or Edu/)).toBeTruthy();
     expect(screen.queryByText('Add custom connector')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gemini' }));
+    expect(screen.getByRole('link', { name: /Connected Apps in Gemini/ }).getAttribute('href')).toBe(
+      'https://gemini.google.com/apps'
+    );
+    expect(screen.getByText('Add a custom app')).toBeTruthy();
+    expect(screen.getByText(/Needs a personal Google account/)).toBeTruthy();
     await waitFor(() => expect(api.listAssistantTokens).toHaveBeenCalled());
   });
 

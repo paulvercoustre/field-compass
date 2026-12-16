@@ -5,7 +5,7 @@ import CopyBlock from '../ui/CopyBlock';
 import { ExternalLinkIcon } from '../ui/icons';
 import { SubTabButton } from '../ui/SubTabButton';
 
-type App = 'claude' | 'chatgpt';
+type App = 'claude' | 'chatgpt' | 'gemini';
 
 /** A word as it is written in the other app. */
 const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -38,11 +38,12 @@ const Steps: React.FC<{ children: React.ReactNode[] }> = ({ children }) => (
 const note = 'mt-3 text-xs text-gray-500 dark:text-gray-400';
 
 /**
- * How to connect Claude or ChatGPT, for someone who has never done it. The
- * words in bold are the ones on the other app's screen, as its help pages had
- * them in December 2026:
+ * How to connect Claude, ChatGPT or Gemini, for someone who has never done it.
+ * The words in bold are the ones on the other app's screen, as its help pages
+ * had them in December 2026:
  * https://support.claude.com/en/articles/11175166
  * https://help.openai.com/en/articles/12584461
+ * https://support.google.com/gemini/answer/17209137
  */
 const ConnectSteps: React.FC = () => {
   const [app, setApp] = useState<App>('claude');
@@ -66,6 +67,9 @@ const ConnectSteps: React.FC = () => {
         </SubTabButton>
         <SubTabButton<App> tabId="chatgpt" activeTab={app} onClick={setApp}>
           ChatGPT
+        </SubTabButton>
+        <SubTabButton<App> tabId="gemini" activeTab={app} onClick={setApp}>
+          Gemini
         </SubTabButton>
       </div>
 
@@ -92,7 +96,7 @@ const ConnectSteps: React.FC = () => {
             Connectors. You then open Connectors in Claude and do step 4.
           </p>
         </>
-      ) : (
+      ) : app === 'chatgpt' ? (
         <>
           <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">
             Needs ChatGPT Business, Enterprise or Edu, in a web browser. On another ChatGPT plan, use Claude instead:
@@ -113,6 +117,32 @@ const ConnectSteps: React.FC = () => {
             </p>
           </Steps>
           <p className={note}>If you can't see these choices, ask the person who manages your ChatGPT workspace.</p>
+        </>
+      ) : (
+        <>
+          <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">
+            Needs a personal Google account in the US, in English, with Gemini History on, in a web browser. On a work
+            account or outside the US, use Claude instead (its free plan is enough), or Gemini CLI under Other apps
+            below.
+          </p>
+          <Steps>
+            {address}
+            <p>
+              Open <OutLink href="https://gemini.google.com/apps">Connected Apps in Gemini</OutLink> (or choose{' '}
+              <Label>Settings</Label>, then <Label>Connected Apps</Label>).
+            </p>
+            <p>
+              Under <Label>Custom apps</Label>, choose <Label>Add a custom app</Label>, paste the address, and choose{' '}
+              <Label>Next</Label>. Leave Advanced features as they are.
+            </p>
+            <p>
+              Sign in to Field Compass if it asks, and choose <Label>Allow</Label>.
+            </p>
+          </Steps>
+          <p className={note}>
+            Once connected on the web, it works in the Gemini mobile app too. On Gemini Enterprise, an administrator
+            adds it under Library › Connectors.
+          </p>
         </>
       )}
 
