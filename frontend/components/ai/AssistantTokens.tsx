@@ -20,7 +20,7 @@ const setup = (client: Client, url: string, token: string): string => {
     return `claude mcp add --transport http field-compass "${url}" --header "Authorization: Bearer ${token}"`;
   }
   if (client === 'gemini-cli') {
-    return `gemini mcp add --transport http field-compass "${url}" --header "Authorization: Bearer ${token}"`;
+    return `gemini mcp add --scope user --transport http field-compass "${url}" --header "Authorization: Bearer ${token}"`;
   }
   if (client === 'cursor') {
     return JSON.stringify(
