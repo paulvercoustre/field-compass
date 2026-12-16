@@ -30,7 +30,11 @@ const time = (over: Partial<NonNullable<QuestionRow['time']>> = {}): NonNullable
   median_seconds: 12,
   rushed: 0,
   rushed_under: 4,
+  rushed_enumerators: 0,
+  timed_enumerators: 8,
+  median_words: null,
   pace: 1,
+  pace_basis: 'form',
   screen_with: 0,
   bin_width: 5,
   bins: [10, 60, 30],
@@ -52,6 +56,17 @@ describe('what stands out', () => {
       { kind: 'Don’t-know', text: '31% don’t know, 7 of 8 enumerators', strong: true },
       { kind: 'Checks', text: '6% flagged, Outlier', strong: false },
       { kind: 'Time', text: 'Slow: 41 s, 2.3× the form’s pace', strong: true },
+    ]);
+  });
+
+  it('shows written pace and word count for slow text questions', () => {
+    const credit = row('credit', {
+      type: 'text',
+      attention: ['slow'],
+      time: time({ median_seconds: 60, median_words: 2, pace: 3.1, pace_basis: 'text' }),
+    });
+    expect(signals(credit, 100, null)).toEqual([
+      { kind: 'Time', text: 'Slow: 60 s (2 words), 3.1× written pace', strong: true },
     ]);
   });
 

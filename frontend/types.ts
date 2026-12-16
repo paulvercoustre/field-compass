@@ -357,11 +357,17 @@ export interface QuestionTime {
   /** Answers with a time. */
   timed: number;
   median_seconds: number;
-  /** Answered in under `rushed_under` seconds: a third of its median, 2 s at least. */
+  /** Answered in under `rushed_under` seconds: a third of its median (2 s at least; capped at 5 s for text). */
   rushed: number;
   rushed_under: number;
-  /** Its seconds per word over the form's usual: 2 is twice as slow. Null on a shared screen or too few answers. */
+  rushed_enumerators: number;
+  timed_enumerators: number;
+  /** Median words written, for text questions. */
+  median_words: number | null;
+  /** Seconds per word over similar questions' usual pace: 2 is twice as slow. Null on a shared screen or too few answers/peers. */
   pace: number | null;
+  /** What `pace` compares against: `form` (reading pace) or `text` (other written questions). */
+  pace_basis: 'form' | 'text' | null;
   /** Other questions on its screen (a field-list group): the times are the screen's. */
   screen_with: number;
   /** Answers by time in bins of `bin_width` seconds from 0, the last one and beyond; of those, rushed. */

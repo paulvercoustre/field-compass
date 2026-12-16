@@ -313,7 +313,13 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
             <div className="grid grid-cols-3 gap-2">
               <Stat
                 value={secondsText(time.median_seconds)}
-                caption={time.screen_with ? 'median, the screen' : 'median'}
+                caption={
+                  time.screen_with
+                    ? 'median, the screen'
+                    : time.median_words !== null
+                      ? `median · ${time.median_words} ${time.median_words === 1 ? 'word' : 'words'}`
+                      : 'median'
+                }
               />
               <Stat
                 value={time.pace !== null ? `${plain(time.pace)}×` : '—'}
@@ -321,17 +327,47 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
                   time.screen_with
                     ? 'pace: shared screen'
                     : time.pace === null
-                      ? 'pace: too little to judge'
-                      : 'the form’s pace'
+                      ? q.type === 'text'
+                        ? 'pace: written answer'
+                        : ['audio', 'image', 'video', 'file', 'geopoint', 'geotrace', 'geoshape', 'barcode'].includes(
+                              q.type
+                            )
+                          ? 'pace: capture time'
+                          : 'pace: too little to judge'
+                      : time.pace_basis === 'text'
+                        ? 'written pace'
+                        : 'the form’s pace'
                 }
                 strong={has('slow')}
               />
               <Stat
                 value={shareText(time.rushed, time.timed)}
-                caption={`rushed, under ${plain(time.rushed_under)} s`}
+                caption={
+                  has('rushed') ? `rushed, under ${plain(time.rushed_under)} s` : `under ${plain(time.rushed_under)} s`
+                }
                 strong={has('rushed')}
               />
             </div>
+            {has('rushed') && (
+              <p className="text-xs text-amber-800 dark:text-amber-300">
+                {shareText(time.rushed, time.timed)} answered in under {plain(time.rushed_under)} s
+                {time.timed_enumerators > 0
+                  ? `, by ${time.rushed_enumerators} of ${time.timed_enumerators} enumerators`
+                  : ''}
+                {' — too quick to have been read out.'}
+              </p>
+            )}
+            {has('slow') && time.pace !== null && (
+              <p className="text-xs text-amber-800 dark:text-amber-300">
+                {time.pace_basis === 'text'
+                  ? `Takes ${plain(time.pace)}× longer per word than other written questions${
+                      time.median_words !== null
+                        ? ` (median ${time.median_words} ${time.median_words === 1 ? 'word' : 'words'} written)`
+                        : ''
+                    }.`
+                  : `Takes ${plain(time.pace)}× longer per word than the rest of the form.`}
+              </p>
+            )}
             {time.screen_with > 0 && (
               <p className="text-xs text-gray-500 dark:text-gray-400">
                 On one screen with {time.screen_with} other question{time.screen_with === 1 ? '' : 's'}: these are the

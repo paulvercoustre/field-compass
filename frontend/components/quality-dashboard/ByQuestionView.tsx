@@ -270,13 +270,21 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
               <Figure on={has('rushed')}>{shareText(time.rushed, time.timed)}</Figure>
               <Sub>
                 {time.screen_with ? 'screens' : 'answers'} in under {plainNumber(time.rushed_under)} s
+                {has('rushed') && time.timed_enumerators > 0
+                  ? ` · ${time.rushed_enumerators} of ${time.timed_enumerators} enumerators`
+                  : ''}
               </Sub>
             </td>
             <td className="px-3 py-2.5 align-top whitespace-nowrap">
               {time.pace !== null ? (
                 <>
                   <Figure on={has('slow')}>{plainNumber(time.pace)}×</Figure>
-                  {(time.pace >= 2 || time.pace <= 0.5) && <Sub>{time.pace >= 2 ? 'slow' : 'fast'} for its length</Sub>}
+                  {(time.pace >= 2 || time.pace <= 0.5) && (
+                    <Sub>
+                      {time.pace >= 2 ? 'slow' : 'fast'} for its length
+                      {time.pace_basis === 'text' ? ' (written)' : ''}
+                    </Sub>
+                  )}
                 </>
               ) : (
                 <span className="text-xs text-gray-400">
@@ -284,16 +292,28 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
                     ? 'not per question'
                     : time.timed < 5
                       ? 'too few answers'
-                      : 'label too short to judge'}
+                      : q.type === 'text'
+                        ? 'written answer'
+                        : ['audio', 'image', 'video', 'file', 'geopoint', 'geotrace', 'geoshape', 'barcode'].includes(
+                              q.type
+                            )
+                          ? 'capture time'
+                          : 'label too short to judge'}
                 </span>
               )}
             </td>
             <td className="px-3 py-2.5 align-top whitespace-nowrap">
               <span className="tabular">{secondsText(time.median_seconds)}</span>
-              {time.screen_with > 0 && (
+              {time.screen_with > 0 ? (
                 <Sub>
                   for the screen, with {time.screen_with} other{time.screen_with === 1 ? '' : 's'}
                 </Sub>
+              ) : (
+                time.median_words !== null && (
+                  <Sub>
+                    median {time.median_words} {time.median_words === 1 ? 'word' : 'words'}
+                  </Sub>
+                )
               )}
             </td>
             <td className="px-3 py-2.5 align-top">

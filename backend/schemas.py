@@ -4,7 +4,7 @@ TypeScript types. The database tables are in database/models.py.
 """
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -557,14 +557,27 @@ class QuestionTime(BaseModel):
     median_seconds: float
     rushed: int = Field(..., description="Answered in under `rushed_under` seconds")
     rushed_under: float = Field(
-        ..., description="A third of its median, 2 s at least: too quick to have been read out"
+        ..., description="A third of its median (2 s at least; capped at 5 s for written answers)"
+    )
+    rushed_enumerators: int = Field(
+        default=0, description="Enumerators with at least one rushed answer on this question"
+    )
+    timed_enumerators: int = Field(
+        default=0, description="Enumerators with at least one timed answer on this question"
+    )
+    median_words: int | None = Field(
+        default=None, description="Median words written, for text questions"
     )
     pace: float | None = Field(
         default=None,
         description=(
-            "Its seconds per word of the question, over the form's usual: 2 is twice as slow. "
-            "None on a screen shared with other questions, or too few answers to say"
+            "Seconds per word over the usual pace of similar questions: 2 is twice as slow. "
+            "None on a shared screen, capture-only questions, or too few answers/peers to say"
         ),
+    )
+    pace_basis: Literal["form", "text"] | None = Field(
+        default=None,
+        description="What `pace` compares against: `form` (reading pace) or `text` (other written questions)",
     )
     screen_with: int = Field(
         default=0,
