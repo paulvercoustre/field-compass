@@ -127,6 +127,18 @@ def get_survey_quality_report(
         start_date,
         end_date,
     ).all()
+    ids = [sub._id for sub in submissions]
+    history = (
+        db.query(SubmissionHistory)
+        .filter(
+            SubmissionHistory.survey_id == survey_config.survey_id,
+            SubmissionHistory.kobo_id.in_(ids),
+        )
+        .order_by(SubmissionHistory.timestamp, SubmissionHistory.history_id)
+        .all()
+        if ids
+        else []
+    )
     rules = (
         db.query(ValidationRule)
         .filter(ValidationRule.survey_id == survey_config.survey_id)
@@ -139,6 +151,7 @@ def get_survey_quality_report(
         submissions=submissions,
         rules=rules,
         rule_hash=rule_hash,
+        history=history,
         start_date=start_date,
         end_date=end_date,
     )

@@ -254,3 +254,59 @@ def test_report_filters_by_date_range_and_enforces_permissions(client):
 
     denied = client.get(f"/api/surveys/{private_id}/report")
     assert denied.status_code in (403, 404)
+
+
+def test_report_includes_data_cleaning_log(client):
+    from database.models import SubmissionHistory
+
+    with TestingSessionLocal() as db:
+        survey = _create_survey(db, name="Cleaned Survey")
+        sub1 = _add_submission(
+            db,
+            survey.survey_id,
+            101,
+            enum_id="enum_a",
+            issues=[{"check": "duration_too_short", "message": "Too short"}],
+            status="Not Approved",
+        )
+        sub1.reviewer_notes = "Confirmed duplicate with enumerator"
+        _add_submission(
+            db,
+            survey.survey_id,
+            102,
+            enum_id="enum_b",
+            issues=[],
+            status="Approved",
+        )
+        db.add(
+            SubmissionHistory(
+                survey_id=survey.survey_id,
+                kobo_id=102,
+                timestamp=datetime(2026, 10, 12, 14, 30, tzinfo=UTC),
+                deprecated_uuid="old-uuid-102",
+                data_delta=[
+                    {
+                        "op": "replace",
+                        "path": "/hh/monthly_income",
+                        "old": "950000",
+                        "value": "95000",
+                    },
+                    {"op": "replace", "path": "/meta/instanceID", "old": "a", "value": "b"},
+                ],
+            )
+        )
+        db.commit()
+        survey_id = survey.survey_id
+
+    response = client.get(f"/api/surveys/{survey_id}/report")
+    assert response.status_code == 200
+    body = response.text
+    assert "Data Cleaning Log" in body
+    assert "hh/monthly_income" in body
+    assert "950000" in body
+    assert "95000" in body
+    # Internal Kobo metadata patches are excluded from the cleaning log.
+    assert "meta/instanceID" not in body
+    # Rejected submission and reviewer note appear in the decisions table.
+    assert "#101" in body
+    assert "Confirmed duplicate with enumerator" in body

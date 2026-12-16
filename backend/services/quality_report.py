@@ -19,13 +19,16 @@ from html import escape
 from statistics import quantiles
 from typing import Any
 
-from database.models import SubmissionCurrent, SurveyConfig, ValidationRule
-from services.metrics import durations
+from database.models import SubmissionCurrent, SubmissionHistory, SurveyConfig, ValidationRule
+from services.metrics import durations, is_approved, is_not_approved
 from services.progress import compute_performance
 from services.quality import quality_overview
+from services.review_queue import ON_HOLD, review_state
+from services.submission_filters import answer_text
 from services.survey_config import (
     built_in_checks,
     get_core_identifier,
+    get_enumerator_field,
     get_global_parameters,
     get_quality_checks,
 )
@@ -388,12 +391,202 @@ def _format_rule_expression(rule: ValidationRule) -> str:
     return "Custom validation rule"
 
 
+_METADATA_FIELDS = frozenset(
+    {
+        "_id",
+        "_uuid",
+        "_version_",
+        "__version__",
+        "_submission_time",
+        "_validation_status",
+        "_notes",
+        "_status",
+        "_submitted_by",
+        "_tags",
+        "_attachments",
+        "_geolocation",
+        "_xform_id_string",
+        "formhub/uuid",
+        "meta/instanceID",
+        "meta/deprecatedID",
+        "meta/rootUuid",
+    }
+)
+_MAX_CLEANING_ROWS = 1000
+
+
+def _clean_field_path(raw_path: str) -> str:
+    return raw_path.lstrip("/").replace("~1", "/").replace("~0", "~")
+
+
+def _is_metadata_field(field_path: str) -> bool:
+    if not field_path or field_path in _METADATA_FIELDS:
+        return True
+    if field_path.startswith("meta/"):
+        return True
+    leaf = field_path.rsplit("/", 1)[-1]
+    return leaf in _METADATA_FIELDS
+
+
+def _fmt_cell(value: Any) -> str:
+    if value is None or value == "":
+        return '<span style="color:var(--subtle)">(blank)</span>'
+    text = str(value)
+    if len(text) > 120:
+        text = text[:117] + "…"
+    return _e(text)
+
+
+def _action_label(op: str) -> str:
+    return {"replace": "Changed", "add": "Added", "remove": "Removed"}.get(
+        op.lower(), op.capitalize() or "Changed"
+    )
+
+
+def _render_cleaning_log(
+    submissions: list[SubmissionCurrent],
+    history: list[SubmissionHistory],
+    config: dict[str, Any],
+) -> str:
+    """Render field-level Kobo edits (SubmissionHistory) and review decisions/notes."""
+    enumerator_field = get_enumerator_field(config)
+    enum_of: dict[int, str] = {}
+    for sub in submissions:
+        enum_id = answer_text(sub.submission_data, enumerator_field) if enumerator_field else None
+        if enum_id:
+            enum_of[sub._id] = enum_id
+
+    # 1. Field-level corrections from SubmissionHistory (chronological, deterministic).
+    entries: list[tuple[str, int, str, str, Any, Any, str]] = []
+    edited_submissions: set[int] = set()
+    ordered_history = sorted(
+        history,
+        key=lambda h: (
+            h.timestamp.isoformat() if h.timestamp else "",
+            h.kobo_id,
+            h.history_id or 0,
+        ),
+    )
+    for item in ordered_history:
+        ts = (
+            item.timestamp.astimezone(UTC).strftime("%Y-%m-%d %H:%M")
+            if item.timestamp and item.timestamp.tzinfo
+            else item.timestamp.strftime("%Y-%m-%d %H:%M")
+            if item.timestamp
+            else "—"
+        )
+        for patch in item.data_delta or []:
+            if not isinstance(patch, dict):
+                continue
+            field_path = _clean_field_path(str(patch.get("path") or ""))
+            if _is_metadata_field(field_path):
+                continue
+            edited_submissions.add(item.kobo_id)
+            entries.append(
+                (
+                    ts,
+                    item.kobo_id,
+                    enum_of.get(item.kobo_id, "—"),
+                    field_path,
+                    patch.get("old"),
+                    patch.get("value"),
+                    _action_label(str(patch.get("op") or "replace")),
+                )
+            )
+
+    if entries:
+        shown = entries[:_MAX_CLEANING_ROWS]
+        edit_rows = "".join(
+            f"<tr>"
+            f"<td class='mono' style='white-space:nowrap'>{_e(ts)}</td>"
+            f"<td class='mono'>#{kobo_id}</td>"
+            f"<td>{_e(enum_id)}</td>"
+            f"<td class='mono'>{_e(field_path)}</td>"
+            f"<td>{_fmt_cell(old_val)}</td>"
+            f"<td>{_fmt_cell(new_val)}</td>"
+            f"<td><span class='badge badge-on'>{_e(action)}</span></td>"
+            f"</tr>"
+            for ts, kobo_id, enum_id, field_path, old_val, new_val, action in shown
+        )
+        cap_note = (
+            f'<p class="note">Showing the first {_MAX_CLEANING_ROWS:,} of {len(entries):,} '
+            f"field edits across {len(edited_submissions):,} submissions.</p>"
+            if len(entries) > _MAX_CLEANING_ROWS
+            else (
+                f'<p style="font-size:12px;color:var(--muted);margin:0 0 0.5rem">'
+                f"{len(entries):,} field edit{'s' if len(entries) != 1 else ''} recorded across "
+                f"{len(edited_submissions):,} submission{'s' if len(edited_submissions) != 1 else ''}.</p>"
+            )
+        )
+        edits_html = (
+            "<h3>Field-level corrections (Kobo edit history)</h3>"
+            f"{cap_note}"
+            "<table><thead><tr>"
+            "<th>Date (UTC)</th><th>Submission</th><th>Enumerator</th>"
+            "<th>Question</th><th>Old value</th><th>New value</th><th>Action</th>"
+            f"</tr></thead><tbody>{edit_rows}</tbody></table>"
+        )
+    else:
+        edits_html = (
+            '<h3>Field-level corrections (Kobo edit history)</h3><p class="note">'
+            "No field-level corrections were recorded in Kobo for this period.</p>"
+        )
+
+    # 2. Review decisions (Not Approved, On Hold, or any submission carrying reviewer notes).
+    decision_rows = []
+    for sub in sorted(submissions, key=lambda s: s._id):
+        state = review_state(sub)
+        note = (sub.reviewer_notes or "").strip()
+        rejected = is_not_approved(sub)
+        on_hold = state == ON_HOLD
+        if not (rejected or on_hold or note):
+            continue
+        decision = (
+            '<span class="badge badge-warn">Not approved</span>'
+            if rejected
+            else '<span class="badge badge-off">On hold</span>'
+            if on_hold
+            else '<span class="badge badge-on">Approved</span>'
+            if is_approved(sub)
+            else '<span class="badge badge-off">Needs review</span>'
+        )
+        checks = sorted({str(i.get("check", "")) for i in (sub.data_quality_issues or []) if i})
+        checks_text = ", ".join(_check_label(c) for c in checks) if checks else "—"
+        note_cell = _e(note) if note else '<span style="color:var(--subtle)">—</span>'
+        decision_rows.append(
+            f"<tr>"
+            f"<td class='mono'>#{sub._id}</td>"
+            f"<td>{_e(enum_of.get(sub._id, '—'))}</td>"
+            f"<td>{decision}</td>"
+            f"<td>{_e(checks_text)}</td>"
+            f"<td>{note_cell}</td>"
+            f"</tr>"
+        )
+
+    if decision_rows:
+        decisions_html = (
+            "<h3>Rejected, on-hold &amp; annotated submissions</h3>"
+            "<table><thead><tr>"
+            "<th>Submission</th><th>Enumerator</th><th>Decision</th>"
+            "<th>Flagged checks</th><th>Reviewer note</th>"
+            f"</tr></thead><tbody>{''.join(decision_rows)}</tbody></table>"
+        )
+    else:
+        decisions_html = (
+            '<h3>Rejected, on-hold &amp; annotated submissions</h3><p class="note">'
+            "No submissions were rejected, placed on hold, or annotated in this period.</p>"
+        )
+
+    return edits_html + decisions_html
+
+
 def build_quality_report_html(
     *,
     survey: SurveyConfig,
     submissions: list[SubmissionCurrent],
     rules: list[ValidationRule],
     rule_hash: str,
+    history: list[SubmissionHistory] | None = None,
     start_date: str | None = None,
     end_date: str | None = None,
     generated_at: datetime | None = None,
@@ -406,6 +599,7 @@ def build_quality_report_html(
     summary = overview.summary
     perf = compute_performance(submissions, config)
     minute_values, from_start_end = durations(submissions, config)
+    cleaning_log_html = _render_cleaning_log(submissions, history or [], config)
 
     total = summary.submissions
     gp = get_global_parameters(config)
@@ -768,13 +962,18 @@ def build_quality_report_html(
   </section>
 
   <section>
-    <h2>5. Configuration &amp; Rules Run</h2>
+    <h2>5. Data Cleaning Log</h2>
+    {cleaning_log_html}
+  </section>
+
+  <section>
+    <h2>6. Configuration &amp; Rules Run</h2>
     {config_table_html}
     {rules_html}
   </section>
 
   <section>
-    <h2>6. Methodology Appendix</h2>
+    <h2>7. Methodology Appendix</h2>
     <p style="font-size:13px;color:var(--muted);margin:0 0 0.5rem">
       <strong>Metric definitions:</strong> <em>Flagged</em> counts submissions with at least one quality issue,
       regardless of review decision. <em>Don't-know rate</em> is pooled across questions that allow a don't-know
