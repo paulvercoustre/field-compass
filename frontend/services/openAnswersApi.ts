@@ -90,6 +90,7 @@ export interface OpenAnswersInput {
   recording_language: string | null;
   questions: Array<Pick<OpenQuestion, 'path' | OpenAnswerStep>>;
   acknowledge?: boolean;
+  answers_in?: 'all' | 'new_only';
 }
 
 interface BacklogPart {

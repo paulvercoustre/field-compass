@@ -43,7 +43,7 @@ import time
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from datetime import time as clock
 from typing import Any
 from uuid import UUID, uuid4
@@ -825,9 +825,28 @@ def undo(db: Session, survey: SurveyConfig) -> bool:
 
     rule_ids = [UUID(rule_id) for rule_id in record.get("rules") or []]
     if rule_ids:
-        db.query(ValidationRule).filter(
-            ValidationRule.survey_id == survey.survey_id, ValidationRule.rule_id.in_(rule_ids)
-        ).delete(synchronize_session=False)
+        at = (
+            datetime.fromisoformat(str(record["at"]).removesuffix("Z"))
+            if record.get("at")
+            else None
+        )
+        rules = (
+            db.query(ValidationRule)
+            .filter(
+                ValidationRule.survey_id == survey.survey_id,
+                ValidationRule.rule_id.in_(rule_ids),
+            )
+            .all()
+        )
+        for rule in rules:
+            updated = (
+                rule.updated_at.astimezone(UTC).replace(tzinfo=None)
+                if rule.updated_at is not None and rule.updated_at.tzinfo is not None
+                else rule.updated_at
+            )
+            if at is not None and updated is not None and updated > at:
+                continue  # edited since: theirs now
+            db.delete(rule)
     state = state_of(survey)
     state["undone_at"] = datetime.utcnow().isoformat(timespec="seconds") + "Z"
     _save_state(survey, state)

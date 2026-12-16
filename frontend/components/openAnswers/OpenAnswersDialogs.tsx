@@ -67,6 +67,8 @@ export const ConsentDialog: React.FC<ConsentDialogProps> = ({ open, busy, hasAud
 interface AnswersInDialogProps {
   backlog: Backlog | null;
   busy: boolean;
+  /** True when answering as part of saving new settings (closing leaves nothing saved). */
+  savingPending?: boolean;
   /** The language answers are translated into, by name. */
   languageName: string;
   onChoose: (choice: 'all' | 'new_only') => void;
@@ -74,7 +76,14 @@ interface AnswersInDialogProps {
 }
 
 /** The answers already in need more than fits this month: all of them now, or only new ones. */
-export const AnswersInDialog: React.FC<AnswersInDialogProps> = ({ backlog, busy, languageName, onChoose, onClose }) => {
+export const AnswersInDialog: React.FC<AnswersInDialogProps> = ({
+  backlog,
+  busy,
+  savingPending = false,
+  languageName,
+  onChoose,
+  onClose,
+}) => {
   if (!backlog) return null;
   const rows: Array<[string, string]> = [];
   if (backlog.transcribe.count) {
@@ -106,6 +115,9 @@ export const AnswersInDialog: React.FC<AnswersInDialogProps> = ({ backlog, busy,
       busy={busy}
       actions={
         <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            {savingPending ? 'Back to questions' : 'Cancel'}
+          </Button>
           <Button variant="secondary" onClick={() => onChoose('new_only')} disabled={busy}>
             Only new answers
           </Button>
@@ -116,7 +128,9 @@ export const AnswersInDialog: React.FC<AnswersInDialogProps> = ({ backlog, busy,
       }
     >
       <p className="text-sm text-gray-700 dark:text-gray-300">
-        New answers are done as they come in. For the ones already here:
+        {savingPending
+          ? 'Nothing is saved yet. Choose what happens to the submissions already here:'
+          : 'New answers are done as they come in. For the ones already here:'}
       </p>
       <table className="mt-3 w-full text-sm tabular-nums">
         <tbody>
@@ -139,7 +153,11 @@ export const AnswersInDialog: React.FC<AnswersInDialogProps> = ({ backlog, busy,
       {ownKey && (
         <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">It runs on your own key, which you pay for.</p>
       )}
-      <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">You can do the rest later, from More.</p>
+      <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+        {savingPending
+          ? '“Only new answers” saves your chosen questions and skips existing submissions; only answers arriving from now on will be processed. You can do the rest later, from More.'
+          : 'You can do the rest later, from More.'}
+      </p>
     </Dialog>
   );
 };

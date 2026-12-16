@@ -90,12 +90,21 @@ def test_too_much_is_asked_first(client, db, survey, monkeypatch):
 
     assert body["asked"] is True
     assert body["backlog"]["transcribe"]["count"] == 400
+    # Nothing is saved yet: closing the dialog leaves open answers off.
+    assert body["settings"]["enabled"] is False
+    db.refresh(db.get(SurveyConfig, survey.survey_id))
+    assert not (db.get(SurveyConfig, survey.survey_id).config_data.get("translation") or {}).get(
+        "enabled"
+    )
     assert done == []
 
-    # Only new answers: what they needed is held back, step by step.
-    body = client.post(
-        URL.format(survey.survey_id) + "/answers-in", json={"choice": "new_only"}
+    # Only new answers: saved with what they needed held back, step by step.
+    body = client.put(
+        URL.format(survey.survey_id),
+        json={"enabled": True, "questions": STEPS, "acknowledge": True, "answers_in": "new_only"},
     ).json()
+    assert body["asked"] is False
+    assert body["settings"]["enabled"] is True
     assert set(body["settings"]["new_only_since"]) == {"transcribe", "translate"}
     assert done == []
 
@@ -103,6 +112,23 @@ def test_too_much_is_asked_first(client, db, survey, monkeypatch):
     body = client.post(URL.format(survey.survey_id) + "/answers-in", json={"choice": "all"}).json()
     assert body["settings"]["new_only_since"] == {}
     assert done == [survey.survey_id]
+
+
+def test_survey_put_preserves_open_answers_state(client, db, survey, monkeypatch):
+    monkeypatch.setattr(open_answers, "backlog", lambda db, survey: _backlog(400, False))
+    client.put(
+        URL.format(survey.survey_id),
+        json={"enabled": True, "questions": STEPS, "acknowledge": True, "answers_in": "new_only"},
+    )
+    config = client.get(f"/api/surveys/{survey.survey_id}").json()["config_data"]
+    assert "open_answers" in config
+    config.pop("open_answers")
+
+    response = client.put(f"/api/surveys/{survey.survey_id}", json={"config_data": config})
+    assert response.status_code == 200
+    saved = response.json()["config_data"]["open_answers"]
+    assert saved["acknowledged_at"]
+    assert set(saved["new_only_since"]) == {"transcribe", "translate"}
 
 
 def test_saving_it_off_starts_nothing(client, survey, monkeypatch):

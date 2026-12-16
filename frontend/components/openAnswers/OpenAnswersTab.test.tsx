@@ -104,7 +104,7 @@ describe('OpenAnswersTab', () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(cleanup);
 
-  it('suggests every open question but personal ones, and asks for consent once', async () => {
+  it('lets the owner pick questions before consent and saving on first setup', async () => {
     const fresh = settings({
       enabled: false,
       set_up: false,
@@ -126,6 +126,13 @@ describe('OpenAnswersTab', () => {
 
     expect(view.getByText('This form has 1 recorded and 2 typed open questions')).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Turn it on…' }));
+    // Opens the editable question list first, without saving or showing consent yet.
+    expect(mocked.saveOpenAnswers).not.toHaveBeenCalled();
+    expect(view.queryByRole('dialog')).toBeNull();
+    // Adjust a question before saving.
+    fireEvent.click(view.getByLabelText('why label'));
+    fireEvent.click(view.getByRole('button', { name: 'Save' }));
+
     const dialog = view.getByRole('dialog');
     expect(within(dialog).getByText(/personal information \(PII\)/)).toBeTruthy();
     const turnOn = within(dialog).getByRole('button', { name: 'Turn on' }) as HTMLButtonElement;
@@ -139,6 +146,7 @@ describe('OpenAnswersTab', () => {
     expect(input.acknowledge).toBe(true);
     expect(input.send_to_kobo).toBe(true);
     expect(input.questions.find((q) => q.path === 'resp_name')).toMatchObject({ translate: false, review: false });
+    expect(input.questions.find((q) => q.path === 'why')).toMatchObject({ translate: false, review: false });
     expect(input.questions.find((q) => q.path === 'interview/story')).toMatchObject({
       transcribe: true,
       translate: true,
@@ -157,18 +165,29 @@ describe('OpenAnswersTab', () => {
     expect(view.queryByText(/Like your decisions/)).toBeNull();
   });
 
-  it('asks about the answers already in when they need more than fits', async () => {
-    mocked.saveOpenAnswers.mockResolvedValue({
-      settings: settings(),
-      backlog: backlog(),
-      asked: true,
-      run: null,
-      blocked: null,
-    });
-    mocked.chooseAnswersIn.mockResolvedValue({
-      settings: settings({ new_only_since: { transcribe: 'x' } }),
-      run: null,
-    });
+  it('asks about the answers already in before saving, and lets the owner go back without saving', async () => {
+    mocked.saveOpenAnswers
+      .mockResolvedValueOnce({
+        settings: settings(),
+        backlog: backlog(),
+        asked: true,
+        run: null,
+        blocked: null,
+      })
+      .mockResolvedValueOnce({
+        settings: settings(),
+        backlog: backlog(),
+        asked: true,
+        run: null,
+        blocked: null,
+      })
+      .mockResolvedValueOnce({
+        settings: settings({ new_only_since: { transcribe: 'x' } }),
+        backlog: backlog(),
+        asked: false,
+        run: null,
+        blocked: null,
+      });
     const view = await renderTab(settings());
 
     fireEvent.click(view.getByLabelText('why label'));
@@ -179,11 +198,43 @@ describe('OpenAnswersTab', () => {
     expect(within(dialog).getByText('Transcribe 340 recordings')).toBeTruthy();
     expect(within(dialog).getByText('Translate 1,380 answers')).toBeTruthy();
     expect(within(dialog).getByText(/more than this month’s included usage/)).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Only new answers' }));
 
-    await waitFor(() => expect(mocked.chooseAnswersIn).toHaveBeenCalledWith('s1', 'new_only'));
-    const [, input] = mocked.saveOpenAnswers.mock.calls[0];
-    expect(input.questions.find((q) => q.path === 'why')).toMatchObject({ translate: false, review: false });
+    // Going back closes the dialog without saving and keeps the draft.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back to questions' }));
+    expect(view.queryByRole('dialog')).toBeNull();
+    expect(mocked.saveOpenAnswers).toHaveBeenCalledTimes(1);
+    expect((view.getByLabelText('why label') as HTMLInputElement).checked).toBe(false);
+
+    // Save again and choose "Only new answers".
+    fireEvent.click(view.getByRole('button', { name: 'Save' }));
+    const dialog2 = await view.findByRole('dialog');
+    fireEvent.click(within(dialog2).getByRole('button', { name: 'Only new answers' }));
+
+    await waitFor(() => expect(mocked.saveOpenAnswers).toHaveBeenCalledTimes(3));
+    const [, finalInput] = mocked.saveOpenAnswers.mock.calls[2];
+    expect(finalInput.answers_in).toBe('new_only');
+    expect(finalInput.questions.find((q) => q.path === 'why')).toMatchObject({ translate: false, review: false });
+    expect(mocked.chooseAnswersIn).not.toHaveBeenCalled();
+  });
+
+  it('toggling on updates the draft so questions can be chosen before saving', async () => {
+    const off = settings({
+      enabled: false,
+      set_up: true,
+      acknowledged: true,
+      questions: [
+        question('interview/story', 'audio', false),
+        question('why', 'text', false),
+        question('resp_name', 'text', false, { personal: true }),
+      ],
+    });
+    const view = await renderTab(off);
+
+    fireEvent.click(view.getByRole('switch', { name: 'Transcribe, translate and review open answers' }));
+    expect(mocked.saveOpenAnswers).not.toHaveBeenCalled();
+    expect((view.getByLabelText('interview/story label') as HTMLInputElement).checked).toBe(true);
+    expect((view.getByLabelText('resp_name label') as HTMLInputElement).checked).toBe(false);
+    expect(view.getByRole('button', { name: 'Save' })).toBeTruthy();
   });
 
   it('just does the answers already in when they fit, and says so', async () => {
