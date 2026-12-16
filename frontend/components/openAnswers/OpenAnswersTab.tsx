@@ -161,8 +161,10 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [configuring, setConfiguring] = useState(false);
   const [consent, setConsent] = useState(false);
   const [backlog, setBacklog] = useState<Backlog | null>(null);
+  const [pendingSave, setPendingSave] = useState<{ draft: Draft; acknowledge: boolean } | null>(null);
   const [adjust, setAdjust] = useState(false);
   const [options, setOptions] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -248,7 +250,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
 
   const fail = (err: unknown, fallback: string) => setError(err instanceof Error ? err.message : fallback);
 
-  const save = async (next: Draft, acknowledge = false) => {
+  const save = async (next: Draft, acknowledge = false, answersIn?: 'all' | 'new_only') => {
     if (next.enabled && !data.acknowledged && !acknowledge) {
       setConsent(true);
       return;
@@ -257,17 +259,29 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
     setError(null);
     setNotice(null);
     try {
-      const result = await saveOpenAnswers(surveyId, { ...next, acknowledge });
+      const result = await saveOpenAnswers(surveyId, {
+        ...next,
+        acknowledge,
+        ...(answersIn ? { answers_in: answersIn } : {}),
+      });
+      setConsent(false);
+      if (result.asked && result.backlog) {
+        setPendingSave({ draft: next, acknowledge });
+        setBacklog(result.backlog);
+        return;
+      }
+      setPendingSave(null);
+      setBacklog(null);
+      setConfiguring(false);
       setData(result.settings);
       setDraft(draftOf(result.settings));
-      setConsent(false);
       if (result.blocked) {
         setError(`Saved. ${result.blocked}`);
       } else if (result.run) {
         trackRun(result.run);
         setNotice('Saved. The answers already in are being done too: follow it in Activity.');
-      } else if (result.asked && result.backlog) {
-        setBacklog(result.backlog);
+      } else if (answersIn === 'new_only') {
+        setNotice('Saved. Only answers that come in from now on will be done. You can do the rest later, from More.');
       } else {
         setNotice(result.settings.enabled ? 'Saved. New answers are done as they come in.' : 'Saved.');
       }
@@ -281,22 +295,28 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
   };
 
   const turn = (on: boolean) => {
-    const next = { ...draft, enabled: on };
-    if (on && !draft.questions.some((q) => q.transcribe || q.translate || q.review)) {
-      // Nothing chosen yet: every open question but those asking for personal information.
-      next.questions = draft.questions.map((q) => {
-        const question = data.questions.find((d) => d.path === q.path)!;
-        return question.in_repeat || question.personal ? q : { path: q.path, ...fullSteps(question) };
-      });
-    }
+    setError(null);
     if (!data.enabled && !on) {
-      setDraft(next);
+      setDraft(draftOf(data));
+      setConfiguring(false);
       return;
     }
-    void save(next);
+    const next = {
+      ...draft,
+      enabled: on,
+      questions: on ? turnedOnQuestions(draft, data) : draft.questions,
+    };
+    setDraft(next);
+    if (on && !data.set_up) {
+      setConfiguring(true);
+    }
   };
 
   const chooseAnswers = async (choice: 'all' | 'new_only') => {
+    if (pendingSave) {
+      await save(pendingSave.draft, pendingSave.acknowledge, choice);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -615,8 +635,8 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
     </div>
   );
 
-  // Never set up: what it would do, and one button.
-  if (!data.enabled && !data.set_up) {
+  // Never set up: what it would do, and one button to pick questions before turning it on.
+  if (!data.enabled && !data.set_up && !configuring) {
     return (
       <div className="max-w-5xl space-y-5">
         <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-5 dark:border-indigo-900 dark:bg-indigo-950/40">
@@ -651,13 +671,6 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
           </div>
         )}
         {error && <Banner tone="error">{error}</Banner>}
-        <ConsentDialog
-          open={consent}
-          busy={saving}
-          hasAudio={data.has_audio}
-          onCancel={() => setConsent(false)}
-          onConfirm={() => void save({ ...draft, enabled: true, questions: turnedOnQuestions(draft, data) }, true)}
-        />
       </div>
     );
   }
@@ -851,9 +864,17 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
       {editable && dirty && (
         <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-gray-200 bg-white/95 py-3 dark:border-gray-800 dark:bg-gray-950/95">
           <Button onClick={() => void save(draft)} disabled={saving}>
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? (draft.enabled ? 'Checking answers…' : 'Saving…') : 'Save'}
           </Button>
-          <Button variant="secondary" onClick={() => setDraft(draftOf(data))} disabled={saving}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setDraft(draftOf(data));
+              setConfiguring(false);
+              setError(null);
+            }}
+            disabled={saving}
+          >
             Cancel
           </Button>
         </div>
@@ -869,9 +890,13 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
       <AnswersInDialog
         backlog={backlog}
         busy={saving}
+        savingPending={pendingSave !== null}
         languageName={languageName}
         onChoose={(choice) => void chooseAnswers(choice)}
-        onClose={() => setBacklog(null)}
+        onClose={() => {
+          setBacklog(null);
+          setPendingSave(null);
+        }}
       />
       <ConfirmDialog
         open={redo !== null}

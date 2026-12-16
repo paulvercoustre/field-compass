@@ -443,14 +443,19 @@ def _failed(
         or (cause in STOP_AT_SECOND and failures >= 2)
         or failures >= STOP_AFTER_FAILURES
     )
+    email_to_send = None
     if stop:
         schedule.stopped_reason = cause
         schedule.stopped_at = datetime.utcnow()
         schedule.next_at = None
-        _tell_owner_stopped(db, survey, cause)
+        email_to_send = _tell_owner_stopped(db, survey, cause)
     elif failures == WARN_AFTER_FAILURES:
         _tell_owner_failing(db, survey, schedule.last_error)
     db.commit()
+    if email_to_send is not None:
+        from services import mailer
+
+        mailer.send(email_to_send)
     logger.info(
         "Automatic update of %s failed (%s, %s in a row)%s",
         survey.survey_id,
@@ -604,12 +609,12 @@ def _stopped_action(cause: str | None) -> tuple[str, dict[str, Any] | None]:
     return "", None
 
 
-def _tell_owner_stopped(db: Session, survey: SurveyConfig, cause: str) -> None:
-    from services import account_emails, mailer
+def _tell_owner_stopped(db: Session, survey: SurveyConfig, cause: str) -> Any:
+    from services import account_emails
 
     owner = db.get(User, survey.user_id) if survey.user_id else None
     if owner is None:
-        return
+        return None
     message = stopped_text(cause, survey, owner=True)
     path, link = _stopped_action(cause)
     if cause == NOT_FOUND:
@@ -628,7 +633,8 @@ def _tell_owner_stopped(db: Session, survey: SurveyConfig, cause: str) -> None:
     )
     if get_settings().email_enabled and owner.email:
         path = path or f"/surveys/{survey.survey_id}/submissions"
-        mailer.send(account_emails.updates_stopped_email(owner, survey, message, path))
+        return account_emails.updates_stopped_email(owner, survey, message, path)
+    return None
 
 
 def _tell_owner_failing(db: Session, survey: SurveyConfig, error: str | None) -> None:

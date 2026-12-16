@@ -448,15 +448,17 @@ def _reviews_due(db: Session, survey: SurveyConfig) -> int:
     if not checks.flag_llm_qualitative or not checks.llm_qualitative_fields:
         return 0
     from etl.hfc_engine import HFCEngine
-    from services.ai_review_queue import AIReviewQueuer
+    from services.ai_review_queue import AIReviewQueuer, all_transcript_views
 
     engine = HFCEngine(db, survey)
     queuer = AIReviewQueuer(db, survey, engine)
+    by_submission = all_transcript_views(db, survey.survey_id) if queuer.audio_fields else None
     count = 0
     for submission in db.query(SubmissionCurrent).filter(
         SubmissionCurrent.survey_id == survey.survey_id
     ):
-        data, _ = queuer.review_input(submission)
+        transcripts = by_submission.get(submission._id, {}) if by_submission is not None else None
+        data, _ = queuer.review_input(submission, transcripts=transcripts)
         needs, _ = engine.needs_llm_qualitative_check(
             submission=submission,
             llm_rules_hash=queuer.rules_hash,

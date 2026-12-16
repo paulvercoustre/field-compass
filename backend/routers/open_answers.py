@@ -120,6 +120,25 @@ class OpenAnswersUpdate(BaseModel):
     # Turning this on needs the owner to confirm, once, that respondents'
     # consent allows sending recordings and answers to AI services.
     acknowledge: bool = False
+    # When answers already in need more than fits: None checks first (and returns
+    # asked=True without saving); "all" saves and does them now; "new_only" saves
+    # and leaves them as they are.
+    answers_in: Literal["all", "new_only"] | None = None
+
+
+def _with_config(survey: SurveyConfig, config_data: dict[str, Any]) -> SurveyConfig:
+    """An unsaved copy of ``survey`` with proposed ``config_data`` for backlog checks."""
+    return SurveyConfig(
+        survey_id=survey.survey_id,
+        survey_name=survey.survey_name,
+        kobo_asset_id=survey.kobo_asset_id,
+        kobo_api_url=survey.kobo_api_url,
+        user_id=survey.user_id,
+        ai_connection_id=survey.ai_connection_id,
+        transcription_connection_id=survey.transcription_connection_id,
+        translation_connection_id=survey.translation_connection_id,
+        config_data=config_data,
+    )
 
 
 def _answers_in(db: Session, survey: SurveyConfig, user: User) -> dict[str, Any] | None:
@@ -140,9 +159,11 @@ def update_open_answers(
     body: OpenAnswersUpdate, survey: OwnedSurvey, db: DbSession, current_user: CurrentUser
 ):
     """
-    Save the settings (owner). Answers already in that the change concerns
-    are done now when it fits the included usage; otherwise ``backlog`` says
-    what they need, for the owner to choose (``answers-in``).
+    Save the settings (owner). When turning on or changing what is sent, the
+    answers already in are checked first: if they fit the included usage, the
+    settings save and they start at once; if they don't fit and ``answers_in``
+    was not chosen yet, nothing is saved and ``asked`` is True so the owner can
+    pick ``all`` or ``new_only`` (or go back and adjust the questions).
     """
     change = open_answers.Change(
         enabled=body.enabled,
@@ -154,28 +175,66 @@ def update_open_answers(
         acknowledge=body.acknowledge,
     )
     try:
-        survey.config_data = open_answers.write(survey.config_data, change, current_user)
+        new_config = open_answers.write(survey.config_data, change, current_user)
     except open_answers.SettingsError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
-    db.commit()
-    db.refresh(survey)
 
-    backlog = open_answers.backlog(db, survey) if body.enabled else None
-    waiting = bool(backlog and backlog["any"])
-    fits = bool(backlog and backlog["fits"])
-    run = None
-    # Saved either way: the answers already in wait for a confirmed address.
+    if not body.enabled:
+        survey.config_data = new_config
+        db.commit()
+        db.refresh(survey)
+        return {
+            "settings": _payload(db, survey, current_user),
+            "backlog": None,
+            "asked": False,
+            "run": None,
+            "blocked": None,
+        }
+
+    backlog = open_answers.backlog(db, _with_config(survey, new_config))
+    waiting = bool(backlog["any"])
+    fits = bool(backlog["fits"])
     blocked = (
         AI_NEEDS_CONFIRMED_EMAIL
         if waiting and email_confirmation.unconfirmed(current_user)
         else None
     )
-    if waiting and fits and not blocked:
+
+    if body.answers_in is None and waiting and not fits and not blocked:
+        return {
+            "settings": _payload(db, survey, current_user),
+            "backlog": backlog,
+            "asked": True,
+            "run": None,
+            "blocked": None,
+        }
+
+    if body.answers_in == "all" and waiting:
+        require_confirmed_for_ai(current_user)
+
+    if body.answers_in == "new_only":
+        steps = [step for step in open_answers.STEPS if backlog[step]["count"]]
+        survey.config_data = open_answers.keep_new_only(new_config, steps)
+        db.commit()
+        db.refresh(survey)
+        return {
+            "settings": _payload(db, survey, current_user),
+            "backlog": backlog,
+            "asked": False,
+            "run": None,
+            "blocked": None,
+        }
+
+    survey.config_data = new_config
+    db.commit()
+    db.refresh(survey)
+    run = None
+    if waiting and (body.answers_in == "all" or (fits and not blocked)):
         run = _answers_in(db, survey, current_user)
     return {
         "settings": _payload(db, survey, current_user),
         "backlog": backlog,
-        "asked": waiting and not fits and not blocked,
+        "asked": False,
         "run": run,
         "blocked": blocked,
     }

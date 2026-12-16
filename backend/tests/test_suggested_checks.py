@@ -571,6 +571,35 @@ def test_undo_puts_back_what_was_there(client):  # noqa: F811
     assert client.post(f"/api/surveys/{survey_id}/suggested-checks/undo").status_code == 409
 
 
+def test_undo_keeps_rules_edited_since_turn_on(client):  # noqa: F811
+    survey_id = _client_survey(client)
+    client.post(
+        f"/api/surveys/{survey_id}/suggested-checks/apply",
+        json={"keys": ["form:missing_required", "form:dk_not_exclusive"]},
+    )
+    with TestingSessionLocal() as db:
+        rules = (
+            db.query(ValidationRule)
+            .filter(ValidationRule.survey_id == UUID(survey_id))
+            .order_by(ValidationRule.rule_name)
+            .all()
+        )
+        assert len(rules) == 2
+        edited_name, untouched_name = rules[0].rule_name, rules[1].rule_name
+        rules[0].updated_at = datetime.utcnow() + timedelta(seconds=5)
+        db.commit()
+
+    response = client.post(f"/api/surveys/{survey_id}/suggested-checks/undo")
+    assert response.status_code == 200, response.text
+    with TestingSessionLocal() as db:
+        remaining = [
+            rule.rule_name
+            for rule in db.query(ValidationRule).filter(ValidationRule.survey_id == UUID(survey_id))
+        ]
+    assert remaining == [edited_name]
+    assert untouched_name not in remaining
+
+
 def test_settings_saves_keep_what_happened(client):  # noqa: F811
     survey_id = _client_survey(client)
     client.post(f"/api/surveys/{survey_id}/suggested-checks/skip")

@@ -58,7 +58,7 @@ router = APIRouter()
 # config_data keys saved through their own endpoint (and validated there).
 OWN_ENDPOINT_KEYS = ("audio_transcription", "translation", "mcp_access_enabled")
 # config_data keys only the server writes: a save keeps them as they are.
-SERVER_KEYS = (suggested_checks.CONFIG_KEY,)
+SERVER_KEYS = (suggested_checks.CONFIG_KEY, open_answers.SETTINGS_KEY)
 
 
 def mcp_access_enabled(survey: SurveyConfig) -> bool:

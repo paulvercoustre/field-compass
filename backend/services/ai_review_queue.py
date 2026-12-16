@@ -38,6 +38,19 @@ logger = logging.getLogger(__name__)
 WAITING = "waiting"
 
 
+def _transcript_view(row: AudioTranscript) -> TranscriptView:
+    return TranscriptView(
+        question_path=row.question_path,
+        status=row.status,
+        text=row.text,
+        language_code=row.language_code,
+        language_probability=float(row.language_probability)
+        if row.language_probability is not None
+        else None,
+        audio_seconds=float(row.audio_seconds) if row.audio_seconds is not None else None,
+    )
+
+
 def transcript_views(db: Session, survey_id: UUID, submission_id: int) -> dict[str, TranscriptView]:
     rows = (
         db.query(AudioTranscript)
@@ -47,19 +60,15 @@ def transcript_views(db: Session, survey_id: UUID, submission_id: int) -> dict[s
         )
         .all()
     )
-    return {
-        row.question_path: TranscriptView(
-            question_path=row.question_path,
-            status=row.status,
-            text=row.text,
-            language_code=row.language_code,
-            language_probability=float(row.language_probability)
-            if row.language_probability is not None
-            else None,
-            audio_seconds=float(row.audio_seconds) if row.audio_seconds is not None else None,
-        )
-        for row in rows
-    }
+    return {row.question_path: _transcript_view(row) for row in rows}
+
+
+def all_transcript_views(db: Session, survey_id: UUID) -> dict[int, dict[str, TranscriptView]]:
+    """Every transcript for a survey, grouped by submission_id, in one query."""
+    grouped: dict[int, dict[str, TranscriptView]] = {}
+    for row in db.query(AudioTranscript).filter(AudioTranscript.survey_id == survey_id):
+        grouped.setdefault(row.submission_id, {})[row.question_path] = _transcript_view(row)
+    return grouped
 
 
 class AIReviewQueuer:
