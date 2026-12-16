@@ -48,9 +48,21 @@ _CHECK_DEFINITIONS: dict[str, tuple[str, str]] = {
         "Weekend interview",
         "Flags interviews recorded on days configured as weekend days.",
     ),
+    "interview_out_of_office_hours": (
+        "Outside office hours",
+        "Flags interviews whose start time falls outside the configured office-hours window.",
+    ),
     "interview_outside_office_hours": (
         "Outside office hours",
         "Flags interviews whose start time falls outside the configured office-hours window.",
+    ),
+    "empty_percentage_high": (
+        "High blank/missing rate",
+        "Flags submissions where the share of unanswered eligible questions exceeds the configured percentage threshold.",
+    ),
+    "sampling": (
+        "Outside collection targets",
+        "Flags submissions whose geographic or demographic group does not match the configured collection targets.",
     ),
     "date_out_of_range": (
         "Date outside collection window",
@@ -71,6 +83,10 @@ _CHECK_DEFINITIONS: dict[str, tuple[str, str]] = {
     "outliers": (
         "Numeric outliers",
         "Flags numeric answers outside the configured statistical fence (IQR or MAD/SD multiplier) on monitored numeric questions.",
+    ),
+    "ai_review": (
+        "AI open-answer review",
+        "Flags typed or transcribed open answers that an AI review found off-topic, incomplete, or inconsistent with the question.",
     ),
     "llm_qualitative": (
         "AI open-answer review",
