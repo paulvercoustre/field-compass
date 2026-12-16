@@ -61,10 +61,15 @@ MIN_ANSWERS = 5  # below this, a share is too noisy to call out
 # And by its flags and its time (decided 2026-10-11).
 OFTEN_FLAGGED = 20  # percent of the submissions it was asked in
 RUSHED = 20  # percent of its timed answers, given in under a third of its median
-SLOW = 2.0  # times the form's usual seconds per word of a question
+SLOW = 2.0  # times the usual seconds per word of similar questions
 MIN_WORDS = 3  # a shorter label's time is the answering, not the asking
+TEXT_RUSHED_CAP = 5.0  # seconds: typing a short answer in 6 s isn't rushed
 TIME_BINS = 8
 
+# Media and GPS capture time depends on recording/hardware, not reading words.
+_CAPTURE_TYPES = frozenset(
+    {"audio", "image", "video", "file", "geopoint", "geotrace", "geoshape", "barcode"}
+)
 _OTHER_NAMES = frozenset({"other", "others", "oth"})
 _SPECIFY_SUFFIXES = ("_other", "_specify", "_oth")
 _REF = re.compile(r"\$\{([^}]+)\}")
@@ -237,32 +242,48 @@ def _time_bins(seconds: list[float], rushed_under: float) -> tuple[float, list[i
 
 
 def _question_time(
-    answers: list[tuple[float, int]], words: int, screen_with: int
+    answers: list[tuple[float, int, str | None]],
+    words: int,
+    screen_with: int,
+    *,
+    q_type: str = "",
+    answer_words: list[int] | None = None,
 ) -> tuple[QuestionTime | None, set[int], float | None]:
     """
     Time on a question: its median; the answers given in under a third of it
-    (2 s at least), too quick to have been read out; and its seconds per word,
-    for the pace against the form's. A screen shared with other questions has
-    no pace of its own, nor a label of a word or two, whose time is the
-    answering; a screen's rushed answers are the screen's.
+    (2 s at least, capped at 5 s for written answers), too quick to have been
+    read out; and its seconds per word, for pace against similar questions.
+    A screen shared with other questions has no pace of its own, nor capture
+    types (audio/photo/GPS), nor a label of a word or two; for written answers,
+    the median words written are counted alongside the prompt's words.
     """
     if not answers:
         return None, set(), None
-    seconds = sorted(value for value, _ in answers)
+    seconds = sorted(value for value, _, _ in answers)
     middle = median(seconds)
     under = max(2.0, middle / 3)
-    rushed = {sub for value, sub in answers if value < under}
+    if q_type == "text":
+        under = min(under, TEXT_RUSHED_CAP)
+    rushed = {sub for value, sub, _ in answers if value < under}
+    rushed_enums = {enum for value, _, enum in answers if value < under and enum is not None}
+    timed_enums = {enum for _, _, enum in answers if enum is not None}
     width, bins, rushed_bins = _time_bins(seconds, under)
-    per_word = (
-        middle / words
-        if words >= MIN_WORDS and not screen_with and len(answers) >= MIN_ANSWERS
-        else None
-    )
+    median_written = round(median(answer_words)) if q_type == "text" and answer_words else None
+    if screen_with or len(answers) < MIN_ANSWERS or q_type in _CAPTURE_TYPES:
+        per_word = None
+    elif q_type == "text":
+        total_words = words + (median_written or 0)
+        per_word = middle / total_words if total_words >= MIN_WORDS else None
+    else:
+        per_word = middle / words if words >= MIN_WORDS else None
     time = QuestionTime(
         timed=len(answers),
         median_seconds=round(middle, 1),
         rushed=len(rushed),
         rushed_under=round(under, 1),
+        rushed_enumerators=len(rushed_enums),
+        timed_enumerators=len(timed_enums),
+        median_words=median_written,
         screen_with=screen_with,
         bin_width=width,
         bins=bins,
@@ -373,7 +394,10 @@ class _Tally:
     flagged_on: dict[str, dict[date, set[int]]] = field(
         default_factory=lambda: defaultdict(lambda: defaultdict(set))
     )
-    seconds: dict[str, list[tuple[float, int]]] = field(default_factory=lambda: defaultdict(list))
+    seconds: dict[str, list[tuple[float, int, str | None]]] = field(
+        default_factory=lambda: defaultdict(list)
+    )
+    answer_words: dict[str, list[int]] = field(default_factory=lambda: defaultdict(list))
     screen_of: dict[str, str] = field(default_factory=dict)
     timed_submissions: int = 0
     _field_question: dict[str, str | None] = field(default_factory=dict)
@@ -415,9 +439,11 @@ class _Tally:
                 if day is not None:
                     self.flagged_on[name][day].add(sub._id)
         if sub.question_seconds:
-            self._time(sub.question_seconds, sub._id, hidden)
+            self._time(sub.question_seconds, sub._id, enum_id, hidden)
 
-    def _time(self, times: dict[str, Any], submission: int, hidden: set[str]) -> None:
+    def _time(
+        self, times: dict[str, Any], submission: int, enum_id: str | None, hidden: set[str]
+    ) -> None:
         """
         Seconds on each question of a submission, from its audit log. A question
         on a field-list screen has the screen's, under its group's key, unless
@@ -436,11 +462,11 @@ class _Tally:
                 screens[key] = value
         for q in self.form.questions:
             if q.name in alone:
-                self.seconds[q.name].append((alone[q.name], submission))
+                self.seconds[q.name].append((alone[q.name], submission, enum_id))
             elif q.name not in hidden and (
                 group := next((g for g in _enclosing(_group_path(q)) if g in screens), None)
             ):
-                self.seconds[q.name].append((screens[group], submission))
+                self.seconds[q.name].append((screens[group], submission, enum_id))
                 self.screen_of[q.name] = group
 
     def _answer(self, q: Question, value: Any, submission: int, enum_id: str | None) -> None:
@@ -469,6 +495,8 @@ class _Tally:
             and (number := _number(value)) is not None
         ):
             self.numbers[name].append((number, submission))
+        elif not is_dk and q.type == "text":
+            self.answer_words[name].append(_words(str(value)))
 
     def _question_of(self, issue_field: str) -> str | None:
         """
@@ -634,7 +662,11 @@ def by_question(
         label = q.label_for(form.language)
         screen = tally.screen_of.get(name)
         time, rushed, per_word = _question_time(
-            tally.seconds[name], _words(label), sharing[screen] - 1 if screen else 0
+            tally.seconds[name],
+            _words(label),
+            sharing[screen] - 1 if screen else 0,
+            q_type=q.type,
+            answer_words=tally.answer_words[name] if q.type == "text" else None,
         )
         row = QuestionRow(
             name=name,
@@ -675,12 +707,24 @@ def by_question(
         )
         rows.append((row, tally.dk[name] | flagged | rushed, per_word))
 
-    # The form's usual seconds per word, for each question's pace against it.
-    paces = [per_word for _, _, per_word in rows if per_word is not None]
-    form_pace = median(paces) if paces else None
+    # Reading pace for choice/numeric/date questions; written pace for text questions
+    # (comparing text against other text questions, never against quick-tap choices).
+    form_paces = [
+        per_word for row, _, per_word in rows if per_word is not None and row.type != "text"
+    ]
+    text_paces = [
+        per_word for row, _, per_word in rows if per_word is not None and row.type == "text"
+    ]
+    form_pace = median(form_paces) if form_paces else None
+    text_pace = median(text_paces) if len(text_paces) >= 2 else None
     for row, _, per_word in rows:
-        if row.time and per_word is not None and form_pace:
-            row.time.pace = round(per_word / form_pace, 1)
+        if row.time and per_word is not None:
+            if row.type == "text" and text_pace:
+                row.time.pace = round(per_word / text_pace, 1)
+                row.time.pace_basis = "text"
+            elif row.type != "text" and form_pace:
+                row.time.pace = round(per_word / form_pace, 1)
+                row.time.pace_basis = "form"
         row.attention = _attention(row, bool(form.conditions[row.name]), total)
 
     def look_first(item: tuple[QuestionRow, set[int], float | None]) -> tuple[Any, ...]:

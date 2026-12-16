@@ -444,12 +444,81 @@ def test_time_on_each_question_from_the_audit_logs():
 def test_pace_against_the_form_s_usual_seconds_per_word():
     response = _timed_survey()
     rows = {row.name: row for row in response.questions}
-    # Seconds per word: consent 9.5/8, income 30/5, note 5/5; the form's is the median.
-    assert response.form_pace == 1.19
-    assert (rows["consent"].time.pace, rows["note"].time.pace) == (1.0, 0.8)
-    assert rows["income"].time.pace == 5.1 and "slow" in rows["income"].attention
+    # Non-text seconds per word: consent 9.5/8 (1.19), income 30/5 (6.0); median is 3.59.
+    assert response.form_pace == 3.59
+    assert (rows["consent"].time.pace, rows["consent"].time.pace_basis) == (0.3, "form")
+    assert (rows["income"].time.pace, rows["income"].time.pace_basis) == (1.7, "form")
+    # Single text question has no text peer to compare against, so no false slow flag.
+    assert rows["note"].time.pace is None
+    assert rows["note"].time.median_words == 1
+    assert "slow" not in rows["note"].attention
     # One word: its time is the answering, so no pace.
     assert rows["rooms"].time.pace is None
+
+
+def test_text_questions_compare_against_written_pace_and_cap_rushed():
+    tool = {
+        "survey": [
+            {"type": "select_one yesno", "name": "consent", "label": "Did you get consent today?"},
+            {"type": "text", "name": "first_name", "label": "Respondent first name"},
+            {"type": "text", "name": "village", "label": "Name of the village"},
+            {"type": "text", "name": "challenge", "label": "What challenge did you face?"},
+            {"type": "text", "name": "credit", "label": "Explain the credit terms"},
+            {"type": "audio", "name": "recording", "label": "Record the interview summary"},
+        ],
+        "choices": KOBO_TOOL["choices"],
+    }
+    subs = []
+    for i in range(10):
+        enum_id = "e1" if i < 3 else "e2"
+        sub = _sub(
+            i + 1,
+            enum_id,
+            {
+                "consent": "yes",
+                "first_name": "Ali",
+                "village": "Bama",
+                "challenge": "We struggled to find buyers for our harvest because the road was flooded for months",
+                "credit": "No idea",
+                "recording": "rec.m4a",
+            },
+        )
+        sub.question_seconds = {
+            "consent": 2,
+            # 18 s for 1 word (4 total words -> 4.5 s/word); 3 rushed under 5 s by e1
+            "first_name": 4 if i < 3 else 18,
+            # 12 s for 1 word (5 total words -> 2.4 s/word)
+            "village": 12,
+            # 45 s for 15 words (20 total words -> 2.25 s/word) — long answer, normal!
+            "challenge": 45,
+            # 60 s for 2 words (6 total words -> 10.0 s/word) — slow for how little is written!
+            "credit": 60,
+            # Capture-heavy type: never flagged as slow against reading pace.
+            "recording": 90,
+        }
+        subs.append(sub)
+    survey = SurveyConfig(survey_id=uuid4(), config_data={**CONFIG, "kobo_tool": tool})
+    rows = {row.name: row for row in by_question(subs, survey, []).questions}
+
+    # Long open-ended answer taking 45 s is NOT flagged as slow.
+    assert rows["challenge"].time.median_words == 15
+    assert rows["challenge"].time.pace_basis == "text"
+    assert "slow" not in rows["challenge"].attention
+
+    # Short written answer taking 60 s IS flagged as slow against written pace.
+    assert rows["credit"].time.median_words == 2
+    assert rows["credit"].time.pace_basis == "text"
+    assert rows["credit"].time.pace >= 2.0
+    assert "slow" in rows["credit"].attention
+
+    # Text rushed threshold is capped at 5 s (not 18/3 = 6 s), and tracks enumerators.
+    assert rows["first_name"].time.rushed_under == 5.0
+    assert (rows["first_name"].time.rushed, rows["first_name"].time.rushed_enumerators) == (3, 1)
+    assert rows["first_name"].time.timed_enumerators == 2
+
+    # Audio capture is never compared to word pace.
+    assert rows["recording"].time.pace is None
+    assert "slow" not in rows["recording"].attention
 
 
 def test_a_field_list_screen_is_timed_as_one():

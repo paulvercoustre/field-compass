@@ -48,7 +48,11 @@ const time = (over: Partial<NonNullable<QuestionRow['time']>> = {}): NonNullable
   median_seconds: 12,
   rushed: 2,
   rushed_under: 4,
+  rushed_enumerators: 1,
+  timed_enumerators: 8,
+  median_words: null,
   pace: 1,
+  pace_basis: 'form',
   screen_with: 0,
   bin_width: 5,
   bins: [10, 50, 30],
@@ -207,7 +211,8 @@ describe('ByQuestionView', () => {
     expect(text).toContain('Median 22,000');
     expect(text).not.toContain('middle half');
     expect(text).toContain('Flagged as outliers');
-    expect(text).toContain('41 smedian2.3×the form’s pace6%rushed, under 13.7 s');
+    expect(text).toContain('41 smedian2.3×the form’s pace6%under 13.7 s');
+    expect(text).toContain('Takes 2.3× longer per word than the rest of the form.');
     expect(view.getByRole('img', { name: /^3 flagged in the 14 days to / })).toBeTruthy();
     fireEvent.click(within(panel()).getByRole('button', { name: 'Outlier' }));
     expect(onOpenCheck).toHaveBeenCalledWith('outlier_income');

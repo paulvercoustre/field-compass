@@ -73,12 +73,18 @@ export const signals = (q: QuestionRow, total: number, config: SurveyConfig | nu
       text: `Rushed: ${shareText(time.rushed, time.timed)} in under ${plainNumber(time.rushed_under)} s`,
       strong: true,
     });
-  if (time && has('slow') && time.pace !== null)
+  if (time && has('slow') && time.pace !== null) {
+    const words =
+      time.pace_basis === 'text' && time.median_words !== null
+        ? ` (${time.median_words} ${time.median_words === 1 ? 'word' : 'words'})`
+        : '';
+    const basis = time.pace_basis === 'text' ? 'written pace' : 'the form’s pace';
     out.push({
       kind: 'Time',
-      text: `Slow: ${plainNumber(time.median_seconds)} s, ${plainNumber(time.pace)}× the form’s pace`,
+      text: `Slow: ${plainNumber(time.median_seconds)} s${words}, ${plainNumber(time.pace)}× ${basis}`,
       strong: true,
     });
+  }
   if (has('never_shown'))
     out.push({ kind: 'Reach', text: 'Can never be shown: Form check found its condition can’t hold', strong: true });
   if (has('rarely_asked'))
