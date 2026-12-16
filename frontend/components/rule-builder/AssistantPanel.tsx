@@ -14,7 +14,7 @@ const AssistantPanel: React.FC<AssistantPanelProps> = ({ surveyName, onClose }) 
   const { navigate } = useNavigation();
   return (
     <>
-      <p className="text-sm font-medium text-gray-900 dark:text-white">Use your own Claude or ChatGPT</p>
+      <p className="text-sm font-medium text-gray-900 dark:text-white">Use your own Claude, ChatGPT or Gemini</p>
       <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
         It sees the form, summaries of the answers and the answers a check reads when it's tested, never whole
         submissions.

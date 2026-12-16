@@ -156,7 +156,7 @@ describe('SurveySettingsPage, writing checks with Claude or ChatGPT', () => {
     const view = await renderPage();
     fireEvent.click(view.getByRole('button', { name: 'Quality checks' }));
     await view.findByRole('heading', { name: 'Turn on checks' });
-    return view.queryAllByRole('button', { name: 'Use Claude or ChatGPT' });
+    return view.queryAllByRole('button', { name: 'Use Claude, ChatGPT or Gemini' });
   };
 
   // In Custom checks, and beside the suggested checks while none is on.

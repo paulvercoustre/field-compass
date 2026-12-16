@@ -92,15 +92,15 @@ const AssistantSection: React.FC = () => {
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-card dark:border-gray-800 dark:bg-gray-900">
       <h2 className="text-base font-semibold tracking-tight text-gray-900 dark:text-white">
-        Connect Claude or ChatGPT
+        Connect Claude, ChatGPT or Gemini
       </h2>
       <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
-        Ask your own Claude or ChatGPT for the checks you need, and it adds them to your survey.
+        Ask your own Claude, ChatGPT or Gemini for the checks you need, and it adds them to your survey.
       </p>
       <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
         It sees the form, summaries of the answers and the answers a check reads when it's tested, never whole
-        submissions. What it sees goes to Anthropic (Claude) or OpenAI (ChatGPT). It works as you, on the surveys you
-        can open, unless a survey's owner has turned this off.
+        submissions. What it sees goes to Anthropic (Claude), OpenAI (ChatGPT) or Google (Gemini). It works as you, on
+        the surveys you can open, unless a survey's owner has turned this off.
       </p>
 
       {error && (

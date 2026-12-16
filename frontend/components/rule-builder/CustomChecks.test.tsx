@@ -25,7 +25,7 @@ const checks = (props: Partial<React.ComponentProps<typeof CustomChecks>> = {}) 
   />
 );
 
-const invitation = () => screen.queryByRole('button', { name: 'Use Claude or ChatGPT' });
+const invitation = () => screen.queryByRole('button', { name: 'Use Claude, ChatGPT or Gemini' });
 
 describe('CustomChecks, with your own assistant', () => {
   afterEach(() => {

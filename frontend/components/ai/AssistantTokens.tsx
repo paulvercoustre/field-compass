@@ -5,10 +5,11 @@ import Button from '../ui/Button';
 import CopyBlock from '../ui/CopyBlock';
 import { PlusIcon } from '../ui/icons';
 
-type Client = 'claude-code' | 'cursor' | 'vscode' | 'claude-desktop';
+type Client = 'claude-code' | 'gemini-cli' | 'cursor' | 'vscode' | 'claude-desktop';
 
 const CLIENTS: Record<Client, string> = {
   'claude-code': 'Claude Code',
+  'gemini-cli': 'Gemini CLI',
   cursor: 'Cursor',
   vscode: 'VS Code',
   'claude-desktop': 'Claude Desktop',
@@ -17,6 +18,9 @@ const CLIENTS: Record<Client, string> = {
 const setup = (client: Client, url: string, token: string): string => {
   if (client === 'claude-code') {
     return `claude mcp add --transport http field-compass "${url}" --header "Authorization: Bearer ${token}"`;
+  }
+  if (client === 'gemini-cli') {
+    return `gemini mcp add --transport http field-compass "${url}" --header "Authorization: Bearer ${token}"`;
   }
   if (client === 'cursor') {
     return JSON.stringify(
@@ -56,6 +60,7 @@ const setup = (client: Client, url: string, token: string): string => {
 
 const WHERE: Record<Client, string> = {
   'claude-code': 'Run this in a terminal:',
+  'gemini-cli': 'Run this in a terminal:',
   cursor: 'Add this to .cursor/mcp.json (Cursor):',
   vscode: 'Add this to .vscode/mcp.json or your VS Code MCP settings:',
   'claude-desktop': 'Add this to claude_desktop_config.json (Settings › Developer › Edit config), then restart:',
@@ -112,7 +117,7 @@ const AssistantTokens: React.FC<AssistantTokensProps> = ({ fresh, onFresh, onMad
     <>
       <div className="flex items-start justify-between gap-4">
         <p className="text-sm text-gray-500 dark:text-gray-400">
-          Tools like Claude Code, Cursor and VS Code connect with a token.
+          Tools like Claude Code, Gemini CLI, Cursor and VS Code connect with a token.
         </p>
         {!creating && (
           <Button variant="secondary" size="sm" icon={<PlusIcon />} onClick={() => setCreating(true)}>

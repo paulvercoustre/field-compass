@@ -225,7 +225,7 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
                 className={`${ghostButton} gap-1.5`}
               >
                 <ChatIcon className="h-3.5 w-3.5" />
-                Use Claude or ChatGPT
+                Use Claude, ChatGPT or Gemini
               </button>
             )}
             <button

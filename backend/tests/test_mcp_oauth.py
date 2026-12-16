@@ -613,3 +613,53 @@ def test_safe_next_and_decode_access_token_hardening():
     assert safe_next("/\\evil.com") == "/"
     sealed = seal({"sub": str(TEST_USER_ID)}, timedelta(minutes=5), "mcp_authorize")
     assert decode_access_token(sealed) is None
+
+
+def test_offline_access_scope_is_accepted(client):
+    gemini_callback = "https://gemini.google.com/oauth/callback"
+    registered = client.post(
+        "/api/oauth/register",
+        json={
+            "redirect_uris": [gemini_callback],
+            "client_name": "Gemini",
+            "token_endpoint_auth_method": "none",
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "scope": "checks offline_access",
+        },
+    )
+    assert registered.status_code == 201, registered.text
+    client_id = registered.json()["client_id"]
+    verifier, challenge = _pkce()
+    auth = client.get(
+        "/api/oauth/authorize",
+        params={
+            "response_type": "code",
+            "client_id": client_id,
+            "redirect_uri": gemini_callback,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": "g1",
+            "scope": "checks offline_access",
+        },
+    )
+    assert auth.status_code in (302, 307), auth.text
+    request_token = parse_qs(urlparse(auth.headers["location"]).query)["request"][0]
+    redirect = client.post("/api/oauth/assistant/approve", json={"request": request_token}).json()[
+        "redirect"
+    ]
+    code = parse_qs(urlparse(redirect).query)["code"][0]
+    tokens = client.post(
+        "/api/oauth/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": gemini_callback,
+            "client_id": client_id,
+            "code_verifier": verifier,
+        },
+    )
+    assert tokens.status_code == 200, tokens.text
+    body = tokens.json()
+    assert "checks" in body["scope"].split()
+    assert _tools(client, body["access_token"]).json()["result"]["tools"]

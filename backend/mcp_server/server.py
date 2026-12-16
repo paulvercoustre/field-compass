@@ -107,7 +107,7 @@ def build_server() -> MCPServer:
                 required_scopes=[api_tokens.SCOPE],
                 client_registration_options=ClientRegistrationOptions(
                     enabled=True,
-                    valid_scopes=[api_tokens.SCOPE],
+                    valid_scopes=[api_tokens.SCOPE, "offline_access"],
                     default_scopes=[api_tokens.SCOPE],
                 ),
                 revocation_options=RevocationOptions(enabled=True),

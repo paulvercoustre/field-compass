@@ -62,7 +62,7 @@ const OtherWays: React.FC<Pick<SuggestedChecksProps, 'assistantAllowed' | 'onDes
     </Button>
     {assistantAllowed && (
       <Button variant="ghost" icon={<ChatIcon className="h-3.5 w-3.5" />} onClick={onUseAssistant}>
-        Use Claude or ChatGPT
+        Use Claude, ChatGPT or Gemini
       </Button>
     )}
   </div>
@@ -237,7 +237,7 @@ const SuggestedChecks: React.FC<SuggestedChecksProps> = ({
         <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
           {submissions === 0 && !checksOn
             ? 'Suggestions appear once submissions are in from Kobo.'
-            : 'Nothing more to suggest from your data yet. Describe a check of your own, or ask Claude or ChatGPT.'}
+            : 'Nothing more to suggest from your data yet. Describe a check of your own, or ask Claude, ChatGPT or Gemini.'}
         </p>
       ) : (
         <>

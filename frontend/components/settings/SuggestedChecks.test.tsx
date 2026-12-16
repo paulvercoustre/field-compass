@@ -118,7 +118,7 @@ describe('SuggestedChecks', () => {
     const view = render(<SuggestedChecks {...p} />);
     fireEvent.click(view.getByRole('button', { name: 'Describe a check' }));
     expect(p.onDescribe).toHaveBeenCalled();
-    expect(view.queryByRole('button', { name: 'Use Claude or ChatGPT' })).toBeNull();
+    expect(view.queryByRole('button', { name: 'Use Claude, ChatGPT or Gemini' })).toBeNull();
     expect(await view.findByText(/Nothing more to suggest/)).toBeTruthy();
   });
 
