@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { FilterState, QualityOverviewResponse, QuestionsResponse } from '../types';
 import { useSurvey } from '../contexts/SurveyContext';
 import { RequestedTab, useNavigation } from '../contexts/NavigationContext';
-import { fetchQualityOverview, fetchQualityQuestions } from '../services/qualityApi';
+import { fetchQualityOverview, fetchQualityQuestions, fetchQualityReportHtml } from '../services/qualityApi';
 import { getSurveyConfig, SurveyConfig } from '../services/progressApi';
 import { QUALITY_TABS, QualityTab } from '../utils/appUrl';
 import { GLOSSARY, Term, percentOf } from '../utils/glossary';
 import { Period, periodDates } from '../utils/period';
 import { Spinner } from '../components/Spinner';
+import Button from '../components/ui/Button';
 import PageHeader from '../components/ui/PageHeader';
 import PeriodSelect from '../components/ui/PeriodSelect';
 import Banner from '../components/ui/Banner';
@@ -57,6 +58,7 @@ const QualityOverviewPage: React.FC<QualityOverviewPageProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [period, setPeriod] = useState<Period>('all');
+  const [reportBusy, setReportBusy] = useState(false);
   const [tab, setTab] = useState<QualityTab>(() => (isQualityTab(requestedTab?.tab) ? requestedTab.tab : 'overview'));
 
   useEffect(() => {
@@ -270,6 +272,28 @@ const QualityOverviewPage: React.FC<QualityOverviewPageProps> = ({
     );
   };
 
+  const openReport = async () => {
+    if (!selectedSurvey || reportBusy) return;
+    setReportBusy(true);
+    try {
+      const html = await fetchQualityReportHtml(selectedSurvey.survey_id, periodDates(period));
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const tabWindow = window.open(url, '_blank', 'noopener,noreferrer');
+      if (!tabWindow) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${selectedSurvey.survey_name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'survey'}-quality-report.html`;
+        link.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not build the report.');
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
   return (
     <div className="flex h-full flex-col">
       <PageHeader
@@ -277,6 +301,9 @@ const QualityOverviewPage: React.FC<QualityOverviewPageProps> = ({
         actions={
           <>
             <PeriodSelect value={period} onChange={setPeriod} />
+            <Button variant="secondary" size="sm" onClick={() => void openReport()} disabled={reportBusy}>
+              {reportBusy ? 'Building report…' : 'Report'}
+            </Button>
             <UpdateStatus updates={updates} />
           </>
         }

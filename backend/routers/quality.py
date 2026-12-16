@@ -3,16 +3,20 @@ Quality Overview API endpoints.
 Provides aggregated quality metrics for the quality dashboard.
 """
 
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Query
+from fastapi.responses import HTMLResponse
 
-from database.models import SubmissionHistory
+from database.models import SubmissionCurrent, SubmissionHistory, ValidationRule
+from etl.hfc_engine import HFCEngine
 from schemas import QualityOverviewResponse, QuestionsResponse
 from services.database import DbSession
 from services.page_cache import cached
 from services.permissions import ViewableSurvey
 from services.quality import quality_overview
+from services.quality_report import build_quality_report_html
 from services.questions import by_question
 from services.submission_filters import (
     filter_by_answers,
@@ -102,3 +106,48 @@ def get_quality_by_question(
         else []
     )
     return by_question(submissions, survey_config, history)
+
+
+@router.get("/surveys/{survey_id}/report", response_class=HTMLResponse)
+def get_survey_quality_report(
+    survey_config: ViewableSurvey,
+    db: DbSession,
+    start_date: Annotated[str | None, Query(description="Start date filter (YYYY-MM-DD)")] = None,
+    end_date: Annotated[str | None, Query(description="End date filter (YYYY-MM-DD)")] = None,
+    download: Annotated[
+        bool, Query(description="Return as downloadable attachment instead of inline")
+    ] = False,
+):
+    """
+    Self-contained, print-friendly HTML data quality report for a survey
+    (Issue #37). Respects survey viewer permissions.
+    """
+    submissions = within_dates(
+        db.query(SubmissionCurrent).filter(SubmissionCurrent.survey_id == survey_config.survey_id),
+        start_date,
+        end_date,
+    ).all()
+    rules = (
+        db.query(ValidationRule)
+        .filter(ValidationRule.survey_id == survey_config.survey_id)
+        .order_by(ValidationRule.rule_id)
+        .all()
+    )
+    rule_hash = HFCEngine(db, survey_config).compute_validation_hash()
+    html = build_quality_report_html(
+        survey=survey_config,
+        submissions=submissions,
+        rules=rules,
+        rule_hash=rule_hash,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", survey_config.survey_name).strip("-").lower() or "survey"
+    disposition = "attachment" if download else "inline"
+    return HTMLResponse(
+        content=html,
+        headers={
+            "Content-Disposition": f'{disposition}; filename="{slug}-quality-report.html"',
+            "Cache-Control": "no-store",
+        },
+    )
