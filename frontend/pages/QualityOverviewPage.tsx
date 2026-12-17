@@ -279,8 +279,10 @@ const QualityOverviewPage: React.FC<QualityOverviewPageProps> = ({
       const html = await fetchQualityReportHtml(selectedSurvey.survey_id, periodDates(period));
       const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
-      const tabWindow = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!tabWindow) {
+      const tabWindow = window.open(url, '_blank');
+      if (tabWindow) {
+        tabWindow.opener = null;
+      } else {
         const link = document.createElement('a');
         link.href = url;
         link.download = `${selectedSurvey.survey_name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'survey'}-quality-report.html`;

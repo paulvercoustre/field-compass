@@ -19,7 +19,13 @@ from html import escape
 from statistics import quantiles
 from typing import Any
 
-from database.models import SubmissionCurrent, SubmissionHistory, SurveyConfig, ValidationRule
+from database.models import (
+    FormChange,
+    SubmissionCurrent,
+    SubmissionHistory,
+    SurveyConfig,
+    ValidationRule,
+)
 from services.metrics import durations, is_approved, is_not_approved
 from services.progress import compute_performance
 from services.quality import quality_overview
@@ -580,6 +586,86 @@ def _render_cleaning_log(
     return edits_html + decisions_html
 
 
+def _render_form_changes_log(form_changes: list[FormChange]) -> str:
+    """Render Kobo form changes detected during collection."""
+    if not form_changes:
+        return (
+            '<h3>Kobo form changes detected</h3><p class="note">'
+            "No changes to the deployed Kobo form were detected in this period.</p>"
+        )
+
+    rows_html: list[str] = []
+    for fc in form_changes:
+        when = fc.detected_at.strftime("%Y-%m-%d %H:%M") if fc.detected_at else "—"
+        phase = (
+            f"Mid-collection (after {fc.submissions_before:,} submissions)"
+            if fc.submissions_before > 0
+            else "Before collection"
+        )
+        version = (
+            f"{fc.previous_version_id[:8]} → {fc.kobo_version_id[:8]}"
+            if fc.previous_version_id and fc.kobo_version_id
+            else (fc.kobo_version_id[:8] if fc.kobo_version_id else "—")
+        )
+        s = fc.summary or {}
+        parts = []
+        if s.get("questions_removed"):
+            parts.append(f"{s['questions_removed']} removed")
+        if s.get("questions_added"):
+            parts.append(f"{s['questions_added']} added")
+        if s.get("questions_modified"):
+            parts.append(f"{s['questions_modified']} edited")
+        if s.get("choices_changed"):
+            parts.append(f"{s['choices_changed']} choice change(s)")
+        if s.get("audit_changed"):
+            parts.append("audit log changed")
+        summary_str = ", ".join(parts) or "Form updated"
+
+        details = []
+        for item in (fc.changes or [])[:8]:
+            name = item.get("name", "")
+            kind = item.get("kind", "")
+            field = item.get("field")
+            if kind == "question_removed":
+                details.append(f"Removed {name}")
+            elif kind == "question_added":
+                details.append(f"Added {name}")
+            elif kind == "question_modified" and field:
+                details.append(f"{name} ({field})")
+            elif kind.startswith("choice_"):
+                details.append(f"Choice {item.get('list_name', '')}/{name}")
+            elif kind == "audit_changed":
+                details.append("Audit log toggled")
+        extra = len(fc.changes or []) - len(details)
+        if extra > 0:
+            details.append(f"+{extra} more")
+
+        affected_list = fc.affected_checks or []
+        affected_str = (
+            f"{len(affected_list)} affected: " + ", ".join(a.get("name", "") for a in affected_list[:3])
+            if affected_list
+            else "None"
+        )
+        rows_html.append(
+            "<tr>"
+            f"<td class='mono'>{_e(when)}</td>"
+            f"<td>{_e(phase)}</td>"
+            f"<td class='mono'>{_e(version)}</td>"
+            f"<td><strong>{_e(summary_str)}</strong><br>"
+            f"<span style='color:var(--muted);font-size:11px'>{_e('; '.join(details))}</span></td>"
+            f"<td>{_e(affected_str)}</td>"
+            "</tr>"
+        )
+
+    return (
+        f"<h3>Kobo form changes detected ({len(form_changes):,})</h3>"
+        "<table><thead><tr>"
+        "<th>Detected (UTC)</th><th>Timing</th><th>Kobo version</th>"
+        "<th>Changes</th><th>Checks affected</th>"
+        f"</tr></thead><tbody>{''.join(rows_html)}</tbody></table>"
+    )
+
+
 def build_quality_report_html(
     *,
     survey: SurveyConfig,
@@ -587,6 +673,7 @@ def build_quality_report_html(
     rules: list[ValidationRule],
     rule_hash: str,
     history: list[SubmissionHistory] | None = None,
+    form_changes: list[FormChange] | None = None,
     start_date: str | None = None,
     end_date: str | None = None,
     generated_at: datetime | None = None,
@@ -600,6 +687,7 @@ def build_quality_report_html(
     perf = compute_performance(submissions, config)
     minute_values, from_start_end = durations(submissions, config)
     cleaning_log_html = _render_cleaning_log(submissions, history or [], config)
+    form_changes_html = _render_form_changes_log(form_changes or [])
 
     total = summary.submissions
     gp = get_global_parameters(config)
@@ -964,6 +1052,7 @@ def build_quality_report_html(
   <section>
     <h2>5. Data Cleaning Log</h2>
     {cleaning_log_html}
+    {form_changes_html}
   </section>
 
   <section>
