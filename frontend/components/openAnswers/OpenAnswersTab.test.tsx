@@ -328,4 +328,22 @@ describe('OpenAnswersTab', () => {
     expect((view.getByLabelText('why label') as HTMLInputElement).checked).toBe(true);
     expect((view.getByLabelText('resp_name label') as HTMLInputElement).checked).toBe(false);
   });
+
+  it('excludes personal audio from Transcribe column All/None state', async () => {
+    const view = await renderTab(
+      settings({
+        questions: [
+          question('interview/story', 'audio', true),
+          question('interview/voice_id', 'audio', false, { personal: true }),
+        ],
+      })
+    );
+
+    fireEvent.click(view.getByRole('button', { name: 'Adjust per question' }));
+    const transcribeHeader = view.getByRole('columnheader', { name: /Transcribe/ });
+    const toggle = within(transcribeHeader).getByRole('button', { name: 'None' });
+    fireEvent.click(toggle);
+    expect((view.getByLabelText('Transcribe: interview/story label') as HTMLInputElement).checked).toBe(false);
+    expect((view.getByLabelText('Transcribe: interview/voice_id label') as HTMLInputElement).checked).toBe(false);
+  });
 });

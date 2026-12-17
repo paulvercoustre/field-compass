@@ -648,22 +648,24 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
             </th>
             {STEPS.map((step) => {
               const eligible = usable.filter((q) => {
+                if (q.personal) return false;
                 if (step === 'transcribe') return q.kind === 'audio';
                 if (step === 'review' && q.kind === 'audio' && !steps(q.path).transcribe) return false;
-                return !q.personal;
+                return true;
               });
               const anyInCol = usable.some((q) => steps(q.path)[step]);
               const allInCol = eligible.length > 0 && eligible.every((q) => steps(q.path)[step]);
+              const clearCol = allInCol || (eligible.length === 0 && anyInCol);
               return (
                 <th key={step} scope="col" className="px-3 py-2 text-center">
                   <div>{STEP_NAME[step]}</div>
                   {editable && (eligible.length > 1 || anyInCol) && (
                     <button
                       type="button"
-                      onClick={() => toggleStepColumn(step, !allInCol)}
+                      onClick={() => toggleStepColumn(step, !clearCol)}
                       className="mt-0.5 text-[11px] font-medium text-indigo-700 hover:underline dark:text-indigo-300"
                     >
-                      {allInCol ? 'None' : 'All'}
+                      {clearCol ? 'None' : 'All'}
                     </button>
                   )}
                 </th>
