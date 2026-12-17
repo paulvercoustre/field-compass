@@ -210,7 +210,7 @@ const QualityOverviewPage: React.FC<QualityOverviewPageProps> = ({
           data={questions.data}
           config={config}
           allTime={period === 'all'}
-          onOpenFormCheck={() => navigate({ view: 'settings' })}
+          onOpenFormCheck={() => navigate({ view: 'form', tab: 'check' })}
           onOpenSubmission={(submissionId) => navigate({ view: 'dashboard', filters: { review: 'all' }, submissionId })}
           onOpenSettings={openSettings}
           onOpenCheck={

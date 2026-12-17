@@ -221,7 +221,9 @@ class ETLPipeline:
             # The stored form follows the one in Kobo, so a submission's answers
             # read as the respondent saw them, and the checks use today's skip
             # logic. A form Kobo can't give stays as it was.
-            if refresh_stored_form(survey_config, self.kobo_fetcher.get_asset_info):
+            if refresh_stored_form(
+                survey_config, self.kobo_fetcher.get_asset_info, db=self.db, source="pull"
+            ):
                 logger.info("The form changed in Kobo; stored the new version")
                 self.db.commit()
 

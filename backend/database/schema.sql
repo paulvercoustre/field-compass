@@ -614,6 +614,29 @@ COMMENT ON TABLE app_events IS 'What people did in the app (signup, login, activ
 COMMENT ON COLUMN app_events.survey_id IS 'No foreign key on purpose: the event outlives a deleted survey';
 
 -- ============================================================================
+-- Table: form_changes
+-- ============================================================================
+
+CREATE TABLE form_changes (
+    change_id SERIAL PRIMARY KEY,
+    survey_id UUID NOT NULL REFERENCES survey_configs(survey_id) ON DELETE CASCADE,
+    detected_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    source VARCHAR(32) NOT NULL DEFAULT 'pull',
+    kobo_version_id VARCHAR(128),
+    previous_version_id VARCHAR(128),
+    submissions_before INTEGER NOT NULL DEFAULT 0,
+    summary JSONB NOT NULL,
+    changes JSONB NOT NULL,
+    affected_checks JSONB NOT NULL DEFAULT '[]'::jsonb,
+    acknowledged_at TIMESTAMP WITH TIME ZONE,
+    acknowledged_by UUID REFERENCES users(user_id) ON DELETE SET NULL
+);
+
+CREATE INDEX idx_form_changes_survey_detected ON form_changes(survey_id, detected_at DESC);
+
+COMMENT ON TABLE form_changes IS 'Detected changes to a survey''s Kobo form during collection (pull or manual refresh)';
+
+-- ============================================================================
 -- Indexes for Performance
 -- ============================================================================
 

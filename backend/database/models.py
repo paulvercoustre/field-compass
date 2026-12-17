@@ -1098,3 +1098,44 @@ class AppEvent(Base):
     )
 
     __table_args__ = (Index("idx_app_events_kind_created", "kind", "created_at"),)
+
+
+class FormChange(Base):
+    """
+    A detected change to a survey's Kobo form (on pull or manual refresh).
+
+    Stores the structured diff (questions added/removed/modified, choices
+    changed, audit flag toggled), any active Field Compass checks affected by
+    removed or type-changed variables, and how many submissions were already
+    collected before the change so mid-collection edits stand out.
+    """
+
+    __tablename__ = "form_changes"
+
+    change_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    survey_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("survey_configs.survey_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+    )
+    source: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="pull"
+    )  # pull | manual_refresh
+    kobo_version_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    previous_version_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    submissions_before: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    summary: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    changes: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    affected_checks: Mapped[Any] = mapped_column(JSONB, nullable=False, default=list)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    acknowledged_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True
+    )
+
+    __table_args__ = (Index("idx_form_changes_survey_detected", "survey_id", "detected_at"),)
+
