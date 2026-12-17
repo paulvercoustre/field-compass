@@ -249,7 +249,31 @@ const SuggestedChecks: React.FC<SuggestedChecksProps> = ({
                   <span className="sr-only">Turn on</span>
                 </th>
                 <th scope="col" className="py-2 pr-4">
-                  Check
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>Check</span>
+                    {suggestions.length > 1 && (
+                      <span className="flex items-center gap-2 font-normal">
+                        {picked.size < suggestions.length && (
+                          <button
+                            type="button"
+                            onClick={() => setPicked(new Set(suggestions.map((c) => c.key)))}
+                            className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                          >
+                            Select all
+                          </button>
+                        )}
+                        {picked.size > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setPicked(new Set())}
+                            className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                          >
+                            Unselect all
+                          </button>
+                        )}
+                      </span>
+                    )}
+                  </div>
                 </th>
                 <th scope="col" className="hidden py-2 pr-4 sm:table-cell">
                   Setting

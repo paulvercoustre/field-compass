@@ -25,12 +25,54 @@ const toggle = (values: string[] | undefined, value: string): string[] | undefin
   return next.length ? next : undefined;
 };
 
-const Section: React.FC<{ title: string; hint?: string; children: React.ReactNode }> = ({ title, hint, children }) => (
+const BULK_MIN = 5;
+
+const BulkToggle: React.FC<{
+  count: number;
+  selectedCount: number;
+  onSelectAll: () => void;
+  onClear: () => void;
+}> = ({ count, selectedCount, onSelectAll, onClear }) => {
+  if (count < BULK_MIN) return null;
+  const allSelected = selectedCount >= count;
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {!allSelected && (
+        <button
+          type="button"
+          onClick={onSelectAll}
+          className="text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+        >
+          Select all
+        </button>
+      )}
+      {selectedCount > 0 && (
+        <button
+          type="button"
+          onClick={onClear}
+          className="text-xs font-medium text-gray-500 hover:text-gray-800 hover:underline dark:text-gray-400 dark:hover:text-gray-200"
+        >
+          Unselect all
+        </button>
+      )}
+    </span>
+  );
+};
+
+const Section: React.FC<{ title: string; hint?: string; action?: React.ReactNode; children: React.ReactNode }> = ({
+  title,
+  hint,
+  action,
+  children,
+}) => (
   <fieldset className="border-t border-gray-100 px-3 py-2.5 first:border-t-0 dark:border-gray-800">
     <legend className="sr-only">{title}</legend>
-    <div className="mb-1.5 flex justify-between text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">
+    <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">
       <span aria-hidden="true">{title}</span>
-      {hint && <span className="font-normal normal-case tracking-normal">{hint}</span>}
+      <span className="flex items-center gap-2 font-normal normal-case tracking-normal">
+        {action}
+        {hint && <span>{hint}</span>}
+      </span>
     </div>
     {children}
   </fieldset>
@@ -127,13 +169,14 @@ const FilterMenu: React.FC<FilterMenuProps> = ({ facets, filters, surveyConfig, 
   }, [onClose]);
 
   const enumeratorField = surveyConfig?.config_data?.core_identifiers?.enumerator;
-  const setSampling = (variable: string, value: string) => {
-    const current = filters.samplingFilters ?? [];
-    const existing = current.find((f) => f.variable === variable);
-    const values = toggle(existing?.values, value);
-    const rest = current.filter((f) => f.variable !== variable);
-    const next: SamplingFilter[] = values ? [...rest, { variable, values }] : rest;
+  const setSamplingValues = (variable: string, values: string[] | undefined) => {
+    const rest = (filters.samplingFilters ?? []).filter((f) => f.variable !== variable);
+    const next: SamplingFilter[] = values?.length ? [...rest, { variable, values }] : rest;
     onChange({ ...filters, samplingFilters: next.length ? next : undefined });
+  };
+  const setSampling = (variable: string, value: string) => {
+    const existing = (filters.samplingFilters ?? []).find((f) => f.variable === variable);
+    setSamplingValues(variable, toggle(existing?.values, value));
   };
 
   const issues = withChosen(facets?.issues ?? [], filters.issues ?? []);
@@ -153,7 +196,18 @@ const FilterMenu: React.FC<FilterMenuProps> = ({ facets, filters, surveyConfig, 
         </p>
       )}
       {issues.length > 0 && (
-        <Section title="Issue" hint="submissions">
+        <Section
+          title="Issue"
+          hint="submissions"
+          action={
+            <BulkToggle
+              count={issues.length}
+              selectedCount={(filters.issues ?? []).length}
+              onSelectAll={() => onChange({ ...filters, issues: issues.map((o) => o.value) })}
+              onClear={() => onChange({ ...filters, issues: undefined })}
+            />
+          }
+        >
           <CheckList
             name="filter-issue"
             options={issues}
@@ -165,7 +219,17 @@ const FilterMenu: React.FC<FilterMenuProps> = ({ facets, filters, surveyConfig, 
         </Section>
       )}
       {enumeratorField && enumerators.length > 0 && (
-        <Section title="Enumerator">
+        <Section
+          title="Enumerator"
+          action={
+            <BulkToggle
+              count={enumerators.length}
+              selectedCount={(filters.enumerators ?? []).length}
+              onSelectAll={() => onChange({ ...filters, enumerators: enumerators.map((o) => o.value) })}
+              onClear={() => onChange({ ...filters, enumerators: undefined })}
+            />
+          }
+        >
           <CheckList
             name="filter-enumerator"
             options={enumerators}
@@ -180,7 +244,23 @@ const FilterMenu: React.FC<FilterMenuProps> = ({ facets, filters, surveyConfig, 
         const options = withChosen(values, chosen);
         if (!options.length) return null;
         return (
-          <Section key={variable} title={questionText(variable, surveyConfig)}>
+          <Section
+            key={variable}
+            title={questionText(variable, surveyConfig)}
+            action={
+              <BulkToggle
+                count={options.length}
+                selectedCount={chosen.length}
+                onSelectAll={() =>
+                  setSamplingValues(
+                    variable,
+                    options.map((o) => o.value)
+                  )
+                }
+                onClear={() => setSamplingValues(variable, undefined)}
+              />
+            }
+          >
             <div className="flex flex-wrap gap-1.5">
               {options.map((option) => {
                 const on = chosen.includes(option.value);
