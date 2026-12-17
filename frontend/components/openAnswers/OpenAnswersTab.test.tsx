@@ -314,4 +314,18 @@ describe('OpenAnswersTab', () => {
     expect(view.queryByRole('button', { name: 'More' })).toBeNull();
     expect(view.queryByRole('button', { name: 'Save' })).toBeNull();
   });
+
+  it('supports Unselect all and Select all while keeping PII excluded', async () => {
+    const view = await renderTab(settings());
+
+    fireEvent.click(view.getByRole('button', { name: 'Unselect all' }));
+    expect((view.getByLabelText('interview/story label') as HTMLInputElement).checked).toBe(false);
+    expect((view.getByLabelText('why label') as HTMLInputElement).checked).toBe(false);
+    expect((view.getByLabelText('resp_name label') as HTMLInputElement).checked).toBe(false);
+
+    fireEvent.click(view.getByRole('button', { name: 'Select all' }));
+    expect((view.getByLabelText('interview/story label') as HTMLInputElement).checked).toBe(true);
+    expect((view.getByLabelText('why label') as HTMLInputElement).checked).toBe(true);
+    expect((view.getByLabelText('resp_name label') as HTMLInputElement).checked).toBe(false);
+  });
 });

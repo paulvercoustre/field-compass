@@ -136,6 +136,7 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   const [withSpecify, setWithSpecify] = useState(false);
+  const [showScoring, setShowScoring] = useState(false);
   const total = data.submissions;
   const specifying = data.questions.filter((q) => q.specifies).length;
   const listed = useMemo(
@@ -403,20 +404,110 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
           })}
         </div>
         <span className="flex-1" />
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          aria-label="Find a question"
-          placeholder="Find a question"
-          className="h-8 w-56 max-w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder-gray-500 shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {specifying > 0 && (
+            <label
+              title="Questions that only specify a choice question’s “Other” option"
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
+            >
+              <input
+                type="checkbox"
+                checked={withSpecify}
+                onChange={(e) => setWithSpecify(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-800"
+              />
+              <span>
+                Include {specifying} “Other” follow-up{specifying === 1 ? '' : 's'}
+              </span>
+            </label>
+          )}
+          <button
+            type="button"
+            aria-expanded={showScoring}
+            onClick={() => setShowScoring((isOpen) => !isOpen)}
+            className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+              showScoring
+                ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200'
+                : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800'
+            }`}
+          >
+            How this is scored
+          </button>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Find a question"
+            placeholder="Find a question"
+            className="h-8 w-56 max-w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder-gray-500 shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+          />
+        </div>
       </div>
+
+      {showScoring && (
+        <div
+          role="region"
+          aria-label="How this is scored"
+          className="grid gap-4 rounded-xl border border-gray-200 bg-gray-50/80 px-4 py-3 text-xs text-gray-600 sm:grid-cols-2 dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-300"
+        >
+          <div className="space-y-1.5">
+            <p className="font-semibold text-gray-900 dark:text-white">This view</p>
+            {lens === 'look' && (
+              <p>
+                Most to look at first: the largest share of submissions it was asked in with a don’t-know, a flag or a
+                rushed answer (from 5 submissions).
+              </p>
+            )}
+            {lens === 'all' && (
+              <p>Every question in the form, in form order, with anything that stands out beside it.</p>
+            )}
+            {lens === 'dk' && (
+              <p>
+                Shares of its answers. Answer variety: how evenly a single choice’s answers spread over its options.
+              </p>
+            )}
+            {lens === 'checks' && (
+              <p>
+                Flagged: of the submissions it was asked in, the outlier check’s flags among them. Corrected:
+                submissions where it was edited in Kobo.
+              </p>
+            )}
+            {lens === 'time' && !timeMissing && (
+              <p>
+                Rushed: answered in under a third of the question’s median time (2 s at least), too quick to have been
+                read out. Pace: seconds per word of the question as written, against the form’s usual
+                {data.form_pace !== null && ` (${plainNumber(data.form_pace)} s a word)`}, or against written answers
+                for text questions.
+              </p>
+            )}
+            {lens === 'time' && timeMissing && <p>Needs a Kobo audit log to measure time per question.</p>}
+            {lens === 'reach' && <p>Asked in: of all submissions, from its condition and its groups’.</p>}
+            {specifying > 0 && (
+              <p className="text-gray-500 dark:text-gray-400">
+                “Other” follow-up questions are hidden by default: each is already covered by its choice question’s
+                “Other” share.
+              </p>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <p className="font-semibold text-gray-900 dark:text-white">
+              <Highlighted /> when worth a look
+            </p>
+            <ul className="list-disc space-y-0.5 pl-4">
+              <li>20% or more don’t-know, “Other”, flagged or rushed (from 5 answers)</li>
+              <li>Corrected in 3 submissions or more</li>
+              <li>Asked in under 10% of submissions</li>
+              <li>Twice the usual pace or more (2×)</li>
+            </ul>
+          </div>
+        </div>
+      )}
 
       {lens === 'time' && !timeMissing && (
         <p className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm text-gray-800 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-gray-200">
           Time on each question, from the Kobo audit log: from when it shows to when the enumerator moves on, coming
           back to it included. Questions on one screen together share the screen’s time.
+          {data.form_pace !== null && ` Form’s usual pace (${plainNumber(data.form_pace)} s a word).`}
         </p>
       )}
 
@@ -487,49 +578,6 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
               )}
             </TableFrame>
           )}
-
-          {specifying > 0 && (
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {withSpecify
-                ? `With the ${specifying} question${specifying === 1 ? '' : 's'} that specify an “Other” answer.`
-                : `${specifying} question${specifying === 1 ? ' that specifies' : 's that specify'} an “Other” answer ${specifying === 1 ? 'is' : 'are'} left out: each is its choice question’s “Other”.`}{' '}
-              <button type="button" onClick={() => setWithSpecify(!withSpecify)} className={link}>
-                {withSpecify ? 'Leave them out' : 'Show them'}
-              </button>
-            </p>
-          )}
-
-          <div className="space-y-1 text-xs text-gray-500 dark:text-gray-400">
-            {lens === 'look' && (
-              <p>
-                Most to look at first: the largest share of the submissions it was asked in with a don’t-know, a flag or
-                a rushed answer (from 5 submissions).
-              </p>
-            )}
-            {lens === 'dk' && (
-              <p>
-                Shares of its answers. Answer variety: how evenly a single choice’s answers spread over its options.
-              </p>
-            )}
-            {lens === 'checks' && (
-              <p>
-                Flagged: of the submissions it was asked in, the outlier check’s flags among them. Corrected:
-                submissions where it was edited in Kobo.
-              </p>
-            )}
-            {lens === 'time' && !timeMissing && (
-              <p>
-                Rushed: answered in under a third of the question’s median time (2 s at least), too quick to have been
-                read out. Pace: seconds per word of the question as written, against the form’s usual
-                {data.form_pace !== null && ` (${plainNumber(data.form_pace)} s a word)`}.
-              </p>
-            )}
-            {lens === 'reach' && <p>Asked in: of all submissions, from its condition and its groups’.</p>}
-            <p>
-              <Highlighted /> when worth a look: 20% or more don’t-know, “Other”, flagged or rushed (from 5 answers);
-              corrected in 3 submissions or more; asked in under 10% of submissions; twice the form’s pace or more.
-            </p>
-          </div>
         </div>
 
         {!wide && (

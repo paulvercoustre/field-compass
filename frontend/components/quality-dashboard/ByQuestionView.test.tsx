@@ -255,11 +255,25 @@ describe('ByQuestionView', () => {
     const view = render(<ByQuestionView data={data()} config={null} allTime />);
     fireEvent.click(tab(view, /^All questions/));
     expect(view.queryByText('Label of water_other')).toBeNull();
-    expect(view.container.textContent).toContain('1 question that specifies an “Other” answer is left out');
-    fireEvent.click(view.getByRole('button', { name: 'Show them' }));
+    const toggle = view.getByRole('checkbox', { name: 'Include 1 “Other” follow-up' });
+    fireEvent.click(toggle);
     expect(view.getByRole('button', { name: /Label of water_other/ }).textContent).toContain(
       'specifies water’s “Other”'
     );
+  });
+
+  it('toggles the scoring legend from the toolbar', () => {
+    const view = render(<ByQuestionView data={data()} config={null} allTime />);
+    expect(view.queryByRole('region', { name: 'How this is scored' })).toBeNull();
+    const button = view.getByRole('button', { name: 'How this is scored' });
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    const legend = view.getByRole('region', { name: 'How this is scored' });
+    expect(legend.textContent).toContain('Most to look at first');
+    expect(legend.textContent).toContain('Twice the usual pace or more (2×)');
+    fireEvent.click(button);
+    expect(view.queryByRole('region', { name: 'How this is scored' })).toBeNull();
   });
 
   it('finds a question', () => {

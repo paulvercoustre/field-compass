@@ -53,9 +53,35 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
           <div className="ml-7 p-3 bg-white dark:bg-gray-800 rounded border border-gray-200 dark:border-gray-700 space-y-4">
             {/* Variable Selection */}
             <div>
-              <p id="outlier-variables" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Variables to check
-              </p>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p id="outlier-variables" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Variables to check
+                </p>
+                {canEdit && numericVariables.length > 1 && (
+                  <div className="flex items-center gap-2 text-xs">
+                    {checks.outlier_variables.length < numericVariables.length && (
+                      <button
+                        type="button"
+                        onClick={() => setChecks({ ...checks, outlier_variables: [...numericVariables] })}
+                        className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                      >
+                        Select all
+                      </button>
+                    )}
+                    {checks.outlier_variables.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setChecks({ ...checks, outlier_variables: [], outlier_log_transform_variables: [] })
+                        }
+                        className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                      >
+                        Unselect all
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
               {canEdit ? (
                 <div
                   role="group"
@@ -123,9 +149,35 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
             {/* Log transform per variable */}
             {checks.outlier_variables.length > 0 && (
               <div>
-                <p id="outlier-log" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Log transform (signed)
-                </p>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p id="outlier-log" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Log transform (signed)
+                  </p>
+                  {canEdit && checks.outlier_variables.length > 1 && (
+                    <div className="flex items-center gap-2 text-xs">
+                      {checks.outlier_log_transform_variables.length < checks.outlier_variables.length && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setChecks({ ...checks, outlier_log_transform_variables: [...checks.outlier_variables] })
+                          }
+                          className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                        >
+                          Select all
+                        </button>
+                      )}
+                      {checks.outlier_log_transform_variables.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setChecks({ ...checks, outlier_log_transform_variables: [] })}
+                          className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                        >
+                          Unselect all
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
                   Use signed log transform for skewed or mixed-sign variables: sign(x) × log(1 + |x|)
                 </p>

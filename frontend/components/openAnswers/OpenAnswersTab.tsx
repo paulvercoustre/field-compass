@@ -478,6 +478,65 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
     </div>
   );
 
+  const nonPersonalUsable = usable.filter((q) => !q.personal);
+  const anySelected = draft.questions.some((q) => q.transcribe || q.translate || q.review);
+  const allNonPersonalSelected =
+    nonPersonalUsable.length > 0 &&
+    nonPersonalUsable.every((q) => {
+      const row = steps(q.path);
+      return row.transcribe || row.translate || row.review;
+    });
+
+  const selectAllQuestions = () =>
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            questions: prev.questions.map((q) => {
+              const question = data.questions.find((d) => d.path === q.path)!;
+              return question.in_repeat || question.personal ? q : { path: q.path, ...fullSteps(question) };
+            }),
+          }
+        : prev
+    );
+
+  const clearAllQuestions = () =>
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            questions: prev.questions.map((q) => ({
+              path: q.path,
+              transcribe: false,
+              translate: false,
+              review: false,
+            })),
+          }
+        : prev
+    );
+
+  const toggleStepColumn = (step: OpenAnswerStep, on: boolean) =>
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            questions: prev.questions.map((q) => {
+              const question = data.questions.find((d) => d.path === q.path)!;
+              if (question.in_repeat) return q;
+              if (step === 'transcribe') {
+                if (question.kind !== 'audio') return q;
+                return on ? { ...q, transcribe: true } : { ...q, transcribe: false, review: false };
+              }
+              if (step === 'review' && on && question.kind === 'audio' && !q.transcribe) {
+                return q;
+              }
+              if (on && question.personal) return q;
+              return { ...q, [step]: on };
+            }),
+          }
+        : prev
+    );
+
   const questionTable = (readOnly: boolean) => (
     <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700">
       <table className="w-full text-sm">
@@ -487,7 +546,31 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
               <span className="sr-only">Included</span>
             </th>
             <th scope="col" className="py-2 pr-4">
-              Question
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>Question</span>
+                {!readOnly && usable.length > 1 && (
+                  <span className="flex items-center gap-2 font-normal">
+                    {!allNonPersonalSelected && nonPersonalUsable.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={selectAllQuestions}
+                        className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                      >
+                        Select all
+                      </button>
+                    )}
+                    {anySelected && (
+                      <button
+                        type="button"
+                        onClick={clearAllQuestions}
+                        className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                      >
+                        Unselect all
+                      </button>
+                    )}
+                  </span>
+                )}
+              </div>
             </th>
             <th scope="col" className="hidden py-2 pr-4 sm:table-cell">
               What happens to its answers
@@ -563,11 +646,29 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
             <th scope="col" className="py-2 pl-4 text-left">
               Question
             </th>
-            {STEPS.map((step) => (
-              <th key={step} scope="col" className="px-3 py-2 text-center">
-                {STEP_NAME[step]}
-              </th>
-            ))}
+            {STEPS.map((step) => {
+              const eligible = usable.filter((q) => {
+                if (step === 'transcribe') return q.kind === 'audio';
+                if (step === 'review' && q.kind === 'audio' && !steps(q.path).transcribe) return false;
+                return !q.personal;
+              });
+              const anyInCol = usable.some((q) => steps(q.path)[step]);
+              const allInCol = eligible.length > 0 && eligible.every((q) => steps(q.path)[step]);
+              return (
+                <th key={step} scope="col" className="px-3 py-2 text-center">
+                  <div>{STEP_NAME[step]}</div>
+                  {editable && (eligible.length > 1 || anyInCol) && (
+                    <button
+                      type="button"
+                      onClick={() => toggleStepColumn(step, !allInCol)}
+                      className="mt-0.5 text-[11px] font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                    >
+                      {allInCol ? 'None' : 'All'}
+                    </button>
+                  )}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100 dark:divide-gray-800">

@@ -101,37 +101,66 @@ const AISuggestedRules: React.FC<AISuggestedRulesProps> = ({ surveyId, onRulesAd
       )}
 
       {suggestions && suggestions.length > 0 && (
-        <ul className="max-h-[28rem] divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
-          {suggestions.map((check, index) => (
-            <li key={index}>
-              <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-900">
-                <input
-                  type="checkbox"
-                  checked={selected.has(index)}
-                  onChange={() => toggle(index)}
-                  className="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-800"
-                />
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium text-gray-900 dark:text-white">{check.name}</span>
-                  <span className="block text-xs text-gray-500 dark:text-gray-400">{check.message}</span>
-                  <code className="mt-1 block font-mono [overflow-wrap:anywhere] text-xs text-gray-600 dark:text-gray-300">
-                    {check.formula}
-                  </code>
-                  {check.roster_name && (
-                    <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
-                      Each {check.roster_name} entry
-                    </span>
-                  )}
-                  {check.warnings.map((warning) => (
-                    <span key={warning} className="mt-0.5 block text-xs text-amber-700 dark:text-amber-400">
-                      {warning}
-                    </span>
-                  ))}
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-1.5">
+          {suggestions.length > 1 && (
+            <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+              <span>
+                {selected.size} of {suggestions.length} selected
+              </span>
+              <div className="flex items-center gap-2">
+                {selected.size < suggestions.length && (
+                  <button
+                    type="button"
+                    onClick={() => setSelected(new Set(suggestions.map((_, i) => i)))}
+                    className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                  >
+                    Select all
+                  </button>
+                )}
+                {selected.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelected(new Set())}
+                    className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                  >
+                    Unselect all
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          <ul className="max-h-[28rem] divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
+            {suggestions.map((check, index) => (
+              <li key={index}>
+                <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-900">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(index)}
+                    onChange={() => toggle(index)}
+                    className="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-800"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-gray-900 dark:text-white">{check.name}</span>
+                    <span className="block text-xs text-gray-500 dark:text-gray-400">{check.message}</span>
+                    <code className="mt-1 block font-mono [overflow-wrap:anywhere] text-xs text-gray-600 dark:text-gray-300">
+                      {check.formula}
+                    </code>
+                    {check.roster_name && (
+                      <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
+                        Each {check.roster_name} entry
+                      </span>
+                    )}
+                    {check.warnings.map((warning) => (
+                      <span key={warning} className="mt-0.5 block text-xs text-amber-700 dark:text-amber-400">
+                        {warning}
+                      </span>
+                    ))}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {(onClose || (suggestions && suggestions.length > 0)) && (
