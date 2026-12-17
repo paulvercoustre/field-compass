@@ -56,12 +56,14 @@ def diff_forms(
     old_form: dict[str, Any],
     new_form: dict[str, Any],
     preferred_label_col: str | None = None,
+    preferred_choice_label_col: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """
     Compare two stored `kobo_tool` dicts (`survey`, `choices`, `has_audit`).
 
     Returns `(changes, summary)`.
     """
+    choice_label_col = preferred_choice_label_col or preferred_label_col
     old_questions = {
         str(q["name"]): q
         for q in (old_form.get("survey") or [])
@@ -172,9 +174,9 @@ def diff_forms(
                     "severity": "breaking",
                     "name": code,
                     "list_name": list_name,
-                    "label": _primary_label(old_c, preferred_label_col),
+                    "label": _primary_label(old_c, choice_label_col),
                     "field": None,
-                    "before": _primary_label(old_c, preferred_label_col),
+                    "before": _primary_label(old_c, choice_label_col),
                     "after": None,
                 }
             )
@@ -189,15 +191,15 @@ def diff_forms(
                     "severity": "info",
                     "name": code,
                     "list_name": list_name,
-                    "label": _primary_label(new_c, preferred_label_col),
+                    "label": _primary_label(new_c, choice_label_col),
                     "field": None,
                     "before": None,
-                    "after": _primary_label(new_c, preferred_label_col),
+                    "after": _primary_label(new_c, choice_label_col),
                 }
             )
         else:
-            old_lbl = _primary_label(old_choices[key], preferred_label_col)
-            new_lbl = _primary_label(new_c, preferred_label_col)
+            old_lbl = _primary_label(old_choices[key], choice_label_col)
+            new_lbl = _primary_label(new_c, choice_label_col)
             if old_lbl != new_lbl:
                 choices_changed += 1
                 changes.append(
@@ -365,8 +367,15 @@ def record_form_change(
     if not new_form or not (new_form.get("survey") or []):
         return None
 
-    preferred_col = (survey.config_data or {}).get("kobo_tool", {}).get("label_column")
-    changes, summary = diff_forms(old_form, new_form, preferred_label_col=preferred_col)
+    kobo_tool_cfg = (survey.config_data or {}).get("kobo_tool") or {}
+    preferred_col = kobo_tool_cfg.get("label_column_survey") or kobo_tool_cfg.get("label_column")
+    preferred_choice_col = kobo_tool_cfg.get("label_column_choices") or preferred_col
+    changes, summary = diff_forms(
+        old_form,
+        new_form,
+        preferred_label_col=preferred_col,
+        preferred_choice_label_col=preferred_choice_col,
+    )
     if not changes:
         return None
 

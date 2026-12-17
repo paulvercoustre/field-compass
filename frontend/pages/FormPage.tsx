@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSurvey } from '../contexts/SurveyContext';
 import { RequestedTab, useNavigation } from '../contexts/NavigationContext';
 import { getSurveyConfig, SurveyConfig, updateSurvey } from '../services/progressApi';
@@ -251,29 +251,44 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
   const canEdit = selectedSurvey?.permission === 'owner' || selectedSurvey?.permission === 'admin';
   const canAcknowledge = selectedSurvey?.permission !== 'viewer';
 
-  const loadAll = useCallback(async () => {
-    if (!surveyId) return;
+  const currentSurveyId = useRef<string | undefined>(surveyId);
+  currentSurveyId.current = surveyId;
+  const loadSeq = useRef(0);
+
+  const activeConfig = config?.survey_id === surveyId ? config : null;
+  const activeChanges = changesData?.survey_id === surveyId ? changesData : null;
+
+  const loadAll = useCallback(async (targetSurveyId: string) => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     setError(null);
     try {
       const [cfg, changes] = await Promise.all([
-        getSurveyConfig(surveyId),
-        fetchFormChanges(surveyId).catch(() => null),
+        getSurveyConfig(targetSurveyId),
+        fetchFormChanges(targetSurveyId).catch(() => null),
       ]);
+      if (currentSurveyId.current !== targetSurveyId || loadSeq.current !== seq) return;
       setConfig(cfg);
       setChangesData(changes);
     } catch (err) {
+      if (currentSurveyId.current !== targetSurveyId || loadSeq.current !== seq) return;
       setError(err instanceof Error ? err.message : 'Failed to load form details.');
     } finally {
-      setLoading(false);
+      if (currentSurveyId.current === targetSurveyId && loadSeq.current === seq) {
+        setLoading(false);
+      }
     }
-  }, [surveyId]);
+  }, []);
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    setError(null);
+    setRefreshNotice(null);
+    setRefreshing(false);
+    if (!surveyId) return;
+    void loadAll(surveyId);
+  }, [surveyId, loadAll]);
 
-  const koboTool = config?.config_data?.kobo_tool;
+  const koboTool = activeConfig?.config_data?.kobo_tool;
   const labelColumn = labelColumnOf(koboTool);
   const koboToolData: KoboToolData | null =
     koboTool && Array.isArray(koboTool.survey)
@@ -286,15 +301,17 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
   const languages = koboToolData ? formLabelColumns([...koboToolData.survey, ...koboToolData.choices]) : [];
 
   const handleRefreshForm = async () => {
-    if (!surveyId || !config?.kobo_asset_id || refreshing) return;
+    if (!surveyId || !activeConfig?.kobo_asset_id || refreshing) return;
+    const targetSurveyId = activeConfig.survey_id;
+    const assetId = activeConfig.kobo_asset_id;
     setRefreshing(true);
     setError(null);
     setRefreshNotice(null);
     try {
-      const form = await getKoboProjectForm(config.kobo_asset_id);
+      const [form, latest] = await Promise.all([getKoboProjectForm(assetId), getSurveyConfig(targetSurveyId)]);
       const lang = form.languages[0] || '';
       const nextTool = projectFormToKoboTool(form, lang);
-      const existing = config.config_data || {};
+      const existing = latest.config_data || {};
       const nextKoboTool = {
         ...(existing.kobo_tool || {}),
         survey: nextTool.survey,
@@ -302,32 +319,42 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
         has_audit: nextTool.has_audit ?? null,
         ...(form.deployed_version_id ? { version_id: form.deployed_version_id } : {}),
       };
-      await updateSurvey(surveyId, {
+      await updateSurvey(targetSurveyId, {
         config_data: {
           ...existing,
           kobo_tool: nextKoboTool,
         },
       });
-      await loadAll();
-      setRefreshNotice('Form refreshed from Kobo.');
+      if (currentSurveyId.current !== targetSurveyId) return;
+      await loadAll(targetSurveyId);
+      if (currentSurveyId.current === targetSurveyId) {
+        setRefreshNotice('Form refreshed from Kobo.');
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not refresh the form from Kobo.');
+      if (currentSurveyId.current === targetSurveyId) {
+        setError(err instanceof Error ? err.message : 'Could not refresh the form from Kobo.');
+      }
     } finally {
-      setRefreshing(false);
+      if (currentSurveyId.current === targetSurveyId) {
+        setRefreshing(false);
+      }
     }
   };
 
   const handleAcknowledgeAll = async () => {
     if (!surveyId || !canAcknowledge) return;
+    const targetSurveyId = surveyId;
     try {
-      await acknowledgeFormChanges(surveyId);
-      await loadAll();
+      await acknowledgeFormChanges(targetSurveyId);
+      if (currentSurveyId.current === targetSurveyId) {
+        await loadAll(targetSurveyId);
+      }
     } catch {
       // Ignore transient failure.
     }
   };
 
-  if (loading && !config) {
+  if (loading && !activeConfig) {
     return (
       <div className="flex h-full items-center justify-center">
         <Spinner size="md" />
@@ -335,7 +362,7 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
     );
   }
 
-  const unackCount = changesData?.unacknowledged_count ?? 0;
+  const unackCount = activeChanges?.unacknowledged_count ?? 0;
 
   return (
     <div className="flex h-full flex-col">
@@ -344,12 +371,14 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
         description={
           koboToolData
             ? `${koboToolData.variableMap.size} variables${
-                changesData?.current_version_id ? ` · Kobo version ${changesData.current_version_id.slice(0, 8)}` : ''
+                activeChanges?.current_version_id
+                  ? ` · Kobo version ${activeChanges.current_version_id.slice(0, 8)}`
+                  : ''
               }${languages.length > 1 ? ` · ${languages.length} languages` : ''}`
             : 'No Kobo form loaded yet'
         }
         actions={
-          canEdit && config?.kobo_asset_id ? (
+          canEdit && activeConfig?.kobo_asset_id ? (
             <button
               type="button"
               onClick={handleRefreshForm}
@@ -402,7 +431,7 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
 
           {tab === 'changes' && (
             <section aria-label="Form changes" className="space-y-4">
-              {!changesData || changesData.changes.length === 0 ? (
+              {!activeChanges || activeChanges.changes.length === 0 ? (
                 <div className="mx-auto max-w-xl py-16 text-center">
                   <h2 className="mb-1 text-sm font-medium text-gray-900 dark:text-white">
                     No form changes detected yet
@@ -413,7 +442,7 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
                   </p>
                 </div>
               ) : (
-                changesData.changes.map((entry, index) => (
+                activeChanges.changes.map((entry, index) => (
                   <ChangeCard
                     key={entry.change_id}
                     entry={entry}

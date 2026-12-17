@@ -148,3 +148,65 @@ def test_find_affected_checks_flags_removed_and_retyped_variables():
     # Inactive rule and label-only edit should not be flagged.
     assert not any(a["name"] == "Inactive water check" for a in affected)
     assert not any(a["variable"] == "enumerator" for a in affected)
+
+
+def test_record_form_change_uses_configured_survey_and_choice_label_columns(
+    test_db, test_survey_config
+):
+    from services.form_changes import record_form_change
+
+    old_form = {
+        "survey": [
+            {
+                "name": "water",
+                "type": "select_one",
+                "list_name": "water_sources",
+                "label::English (en)": "Water source",
+                "label::French (fr)": "Source d'eau",
+            }
+        ],
+        "choices": [
+            {
+                "list_name": "water_sources",
+                "name": "well",
+                "label::English (en)": "Well",
+                "label::French (fr)": "Puits",
+            }
+        ],
+    }
+    new_form = {
+        "survey": [
+            {
+                "name": "water",
+                "type": "select_one",
+                "list_name": "water_sources",
+                "label::English (en)": "Water source",
+                "label::French (fr)": "Source d'eau potable",
+            }
+        ],
+        "choices": [
+            {
+                "list_name": "water_sources",
+                "name": "well",
+                "label::English (en)": "Well",
+                "label::French (fr)": "Puits protégé",
+            }
+        ],
+    }
+
+    test_survey_config.config_data = {
+        "kobo_tool": {
+            **old_form,
+            "label_column_survey": "label::French (fr)",
+            "label_column_choices": "label::French (fr)",
+        }
+    }
+    test_db.flush()
+
+    row = record_form_change(test_db, test_survey_config, old_form, new_form)
+    assert row is not None
+    by_kind = {c["kind"]: c for c in row.changes}
+    assert by_kind["question_modified"]["before"] == "Source d'eau"
+    assert by_kind["question_modified"]["after"] == "Source d'eau potable"
+    assert by_kind["choice_modified"]["before"] == "Puits"
+    assert by_kind["choice_modified"]["after"] == "Puits protégé"

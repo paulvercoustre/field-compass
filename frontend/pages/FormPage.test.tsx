@@ -1,16 +1,17 @@
-import { fireEvent, render, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import FormPage from './FormPage';
 
 const navigate = vi.fn();
+let mockSelectedSurvey = {
+  survey_id: 's-1',
+  survey_name: 'Household Survey',
+  permission: 'owner',
+};
 
 vi.mock('../contexts/SurveyContext', () => ({
   useSurvey: () => ({
-    selectedSurvey: {
-      survey_id: 's-1',
-      survey_name: 'Household Survey',
-      permission: 'owner',
-    },
+    selectedSurvey: mockSelectedSurvey,
   }),
 }));
 
@@ -23,12 +24,13 @@ vi.mock('../components/linter/FormLintPanel', () => ({
 }));
 
 const getSurveyConfig = vi.fn();
+const updateSurvey = vi.fn();
 const fetchFormChanges = vi.fn();
 const acknowledgeFormChanges = vi.fn();
 
 vi.mock('../services/progressApi', () => ({
   getSurveyConfig: (...args: unknown[]) => getSurveyConfig(...args),
-  updateSurvey: vi.fn(),
+  updateSurvey: (...args: unknown[]) => updateSurvey(...args),
 }));
 
 vi.mock('../services/formChangesApi', () => ({
@@ -41,8 +43,15 @@ vi.mock('../services/api', () => ({
 }));
 
 describe('FormPage', () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSelectedSurvey = {
+      survey_id: 's-1',
+      survey_name: 'Household Survey',
+      permission: 'owner',
+    };
     getSurveyConfig.mockResolvedValue({
       survey_id: 's-1',
       survey_name: 'Household Survey',
@@ -138,5 +147,62 @@ describe('FormPage', () => {
 
     const view = render(<FormPage />);
     await waitFor(() => expect(view.getByText('No form changes detected yet')).toBeTruthy());
+  });
+
+  it('hides stale survey config and refresh button while switching to another survey', async () => {
+    fetchFormChanges.mockResolvedValue({
+      survey_id: 's-1',
+      current_version_id: 'v1111111',
+      unacknowledged_count: 0,
+      unacknowledged_mid_collection: 0,
+      changes: [],
+    });
+
+    const view = render(<FormPage />);
+    await waitFor(() => expect(view.getByRole('button', { name: 'Refresh form' })).toBeTruthy());
+
+    let resolveSecondConfig!: (val: unknown) => void;
+    getSurveyConfig.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSecondConfig = resolve;
+        })
+    );
+    fetchFormChanges.mockResolvedValueOnce({
+      survey_id: 's-2',
+      current_version_id: 'v2222222',
+      unacknowledged_count: 0,
+      unacknowledged_mid_collection: 0,
+      changes: [],
+    });
+
+    mockSelectedSurvey = {
+      survey_id: 's-2',
+      survey_name: 'Second Survey',
+      permission: 'owner',
+    };
+    view.rerender(<FormPage />);
+
+    // While s-2's config is still loading, s-1's Refresh form button must not be offered.
+    expect(view.queryByRole('button', { name: 'Refresh form' })).toBeNull();
+
+    resolveSecondConfig({
+      survey_id: 's-2',
+      survey_name: 'Second Survey',
+      kobo_asset_id: 'a999',
+      config_data: {
+        kobo_tool: {
+          survey: [
+            { name: 'q1', type: 'text', 'label::English (en)': 'Q1' },
+            { name: 'q2', type: 'text', 'label::English (en)': 'Q2' },
+          ],
+          choices: [],
+          has_audit: false,
+        },
+      },
+    });
+
+    await waitFor(() => expect(view.getByText(/2 variables · Kobo version v2222222/)).toBeTruthy());
+    expect(view.getByRole('button', { name: 'Refresh form' })).toBeTruthy();
   });
 });
