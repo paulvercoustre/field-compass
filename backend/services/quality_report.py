@@ -642,7 +642,8 @@ def _render_form_changes_log(form_changes: list[FormChange]) -> str:
 
         affected_list = fc.affected_checks or []
         affected_str = (
-            f"{len(affected_list)} affected: " + ", ".join(a.get("name", "") for a in affected_list[:3])
+            f"{len(affected_list)} affected: "
+            + ", ".join(a.get("name", "") for a in affected_list[:3])
             if affected_list
             else "None"
         )

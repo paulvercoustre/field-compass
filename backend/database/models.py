@@ -1130,12 +1130,9 @@ class FormChange(Base):
     summary: Mapped[Any] = mapped_column(JSONB, nullable=False)
     changes: Mapped[Any] = mapped_column(JSONB, nullable=False)
     affected_checks: Mapped[Any] = mapped_column(JSONB, nullable=False, default=list)
-    acknowledged_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     acknowledged_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True
     )
 
     __table_args__ = (Index("idx_form_changes_survey_detected", "survey_id", "detected_at"),)
-

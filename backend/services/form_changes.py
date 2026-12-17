@@ -63,10 +63,14 @@ def diff_forms(
     Returns `(changes, summary)`.
     """
     old_questions = {
-        str(q["name"]): q for q in (old_form.get("survey") or []) if isinstance(q, dict) and q.get("name")
+        str(q["name"]): q
+        for q in (old_form.get("survey") or [])
+        if isinstance(q, dict) and q.get("name")
     }
     new_questions = {
-        str(q["name"]): q for q in (new_form.get("survey") or []) if isinstance(q, dict) and q.get("name")
+        str(q["name"]): q
+        for q in (new_form.get("survey") or [])
+        if isinstance(q, dict) and q.get("name")
     }
 
     changes: list[dict[str, Any]] = []
@@ -212,7 +216,9 @@ def diff_forms(
     # 5. Audit log setting changed
     old_audit = old_form.get("has_audit")
     new_audit = new_form.get("has_audit")
-    audit_changed = old_audit is not None and new_audit is not None and bool(old_audit) != bool(new_audit)
+    audit_changed = (
+        old_audit is not None and new_audit is not None and bool(old_audit) != bool(new_audit)
+    )
     if audit_changed:
         changes.append(
             {

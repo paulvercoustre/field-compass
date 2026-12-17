@@ -9,7 +9,12 @@ def _base_form():
     return {
         "has_audit": True,
         "survey": [
-            {"name": "enumerator", "type": "select_one", "list_name": "enums", "label::English (en)": "Enumerator"},
+            {
+                "name": "enumerator",
+                "type": "select_one",
+                "list_name": "enums",
+                "label::English (en)": "Enumerator",
+            },
             {
                 "name": "income",
                 "type": "integer",
@@ -50,7 +55,12 @@ def test_diff_forms_detects_question_choice_and_audit_changes():
     new_form = {
         "has_audit": False,
         "survey": [
-            {"name": "enumerator", "type": "select_one", "list_name": "enums", "label::English (en)": "Enumerator"},
+            {
+                "name": "enumerator",
+                "type": "select_one",
+                "list_name": "enums",
+                "label::English (en)": "Enumerator",
+            },
             {
                 "name": "income",
                 "type": "text",
@@ -61,7 +71,11 @@ def test_diff_forms_detects_question_choice_and_audit_changes():
             {"name": "gps_note", "type": "text", "label::English (en)": "GPS note"},
         ],
         "choices": [
-            {"list_name": "water_sources", "name": "piped", "label::English (en)": "Tap / piped water"},
+            {
+                "list_name": "water_sources",
+                "name": "piped",
+                "label::English (en)": "Tap / piped water",
+            },
             {"list_name": "water_sources", "name": "borehole", "label::English (en)": "Borehole"},
         ],
     }
