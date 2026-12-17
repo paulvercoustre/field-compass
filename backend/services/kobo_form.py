@@ -18,10 +18,13 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from sqlalchemy.orm import Session
+
 from database.models import SurveyConfig
 from forms import DEFAULT_LANGUAGE, FormSchema, load_form_schema
 from forms.schema import GROUP_OPEN_TYPES
 from linter.questions import enclosing_relevants
+from services.form_changes import record_form_change
 
 logger = logging.getLogger(__name__)
 
@@ -85,10 +88,19 @@ def stored_form(schema: FormSchema) -> dict[str, Any]:
     return {"survey": survey, "choices": choices, "has_audit": schema.has_audit}
 
 
-def refresh_stored_form(survey: SurveyConfig, fetch_asset: Callable[[str], Any]) -> bool:
+def refresh_stored_form(
+    survey: SurveyConfig,
+    fetch_asset: Callable[[str], Any],
+    db: Session | None = None,
+    *,
+    source: str = "pull",
+) -> bool:
     """
     Bring the survey's stored form in step with its Kobo project; True when
     it changed. The label language chosen in Settings is kept.
+
+    When ``db`` is provided and the form changed after an earlier version was
+    already stored, records a ``FormChange`` diff for the Form > Changes log.
 
     Best effort: when Kobo can't be read, or has no form, the stored copy
     stays as it is and the pull goes on with it.
@@ -96,7 +108,8 @@ def refresh_stored_form(survey: SurveyConfig, fetch_asset: Callable[[str], Any])
     if not survey.kobo_asset_id:
         return False
     try:
-        schema = load_form_schema(fetch_asset(survey.kobo_asset_id))
+        asset = fetch_asset(survey.kobo_asset_id)
+        schema = load_form_schema(asset)
     except Exception as exc:  # noqa: BLE001 -- a stale form must not stop a pull
         logger.warning("Could not read the form of %s from Kobo: %s", survey.kobo_asset_id, exc)
         return False
@@ -104,12 +117,37 @@ def refresh_stored_form(survey: SurveyConfig, fetch_asset: Callable[[str], Any])
         return False
 
     fresh = stored_form(schema)
+    kobo_version_id = (
+        (asset.get("deployed_version_id") or asset.get("version_id"))
+        if isinstance(asset, dict)
+        else None
+    )
     config = dict(survey.config_data or {})
     stored = config.get("kobo_tool") or {}
     if all(stored.get(key) == value for key, value in fresh.items()):
+        # Backfill version_id if missing, without treating it as a form change.
+        if kobo_version_id and not stored.get("version_id"):
+            config["kobo_tool"] = {**stored, "version_id": kobo_version_id}
+            survey.config_data = config
         return False
+
+    previous_version_id = stored.get("version_id")
+    if db is not None:
+        record_form_change(
+            db,
+            survey,
+            stored,
+            fresh,
+            source=source,
+            kobo_version_id=kobo_version_id,
+            previous_version_id=previous_version_id,
+        )
+
     # An old nested copy (`{"content": {...}}`) would be read before the rows.
     kept = {key: value for key, value in stored.items() if key != "content"}
-    config["kobo_tool"] = {**kept, **fresh}
+    updated_tool = {**kept, **fresh}
+    if kobo_version_id:
+        updated_tool["version_id"] = kobo_version_id
+    config["kobo_tool"] = updated_tool
     survey.config_data = config
     return True

@@ -98,6 +98,7 @@ export const listKoboProjects = () =>
 export interface KoboProjectForm {
   asset_uid: string;
   asset_name: string | null;
+  deployed_version_id?: string | null;
   languages: string[];
   has_audit: boolean | null;
   /** The form as a survey stores it: question rows, translations in `label::<language>` columns. */

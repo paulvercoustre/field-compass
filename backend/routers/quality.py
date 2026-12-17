@@ -122,8 +122,22 @@ def get_survey_quality_report(
     Self-contained, print-friendly HTML data quality report for a survey
     (Issue #37). Respects survey viewer permissions.
     """
+    from services.form_changes import list_form_changes
+
+    report_columns = (
+        SubmissionCurrent._id,
+        SubmissionCurrent._submission_time,
+        SubmissionCurrent.submission_data,
+        SubmissionCurrent.data_quality_issues,
+        SubmissionCurrent.kobo_validation_status,
+        SubmissionCurrent.dk_count,
+        SubmissionCurrent.dk_eligible_count,
+        SubmissionCurrent.validation_rule_hash,
+        SubmissionCurrent.reviewer_notes,
+        SubmissionCurrent.llm_check_status,
+    )
     submissions = within_dates(
-        db.query(SubmissionCurrent).filter(SubmissionCurrent.survey_id == survey_config.survey_id),
+        db.query(*report_columns).filter(SubmissionCurrent.survey_id == survey_config.survey_id),
         start_date,
         end_date,
     ).all()
@@ -139,6 +153,9 @@ def get_survey_quality_report(
         if ids
         else []
     )
+    form_changes = list_form_changes(
+        db, survey_config.survey_id, start_date=start_date, end_date=end_date
+    )
     rules = (
         db.query(ValidationRule)
         .filter(ValidationRule.survey_id == survey_config.survey_id)
@@ -148,10 +165,11 @@ def get_survey_quality_report(
     rule_hash = HFCEngine(db, survey_config).compute_validation_hash()
     html = build_quality_report_html(
         survey=survey_config,
-        submissions=submissions,
+        submissions=submissions,  # type: ignore[arg-type]
         rules=rules,
         rule_hash=rule_hash,
         history=history,
+        form_changes=form_changes,
         start_date=start_date,
         end_date=end_date,
     )

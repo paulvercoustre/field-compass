@@ -318,7 +318,21 @@ def update_survey(
         if incoming != existing_config:
             # The checks may have changed: they apply to what is in already.
             kobo_updates.update_soon(db, survey)
+        old_tool = existing_config.get("kobo_tool")
+        new_tool = incoming.get("kobo_tool")
         survey.config_data = incoming
+        if isinstance(old_tool, dict) and isinstance(new_tool, dict) and old_tool != new_tool:
+            from services.form_changes import record_form_change
+
+            record_form_change(
+                db,
+                survey,
+                old_tool,
+                new_tool,
+                source="manual_refresh",
+                kobo_version_id=new_tool.get("version_id"),
+                previous_version_id=old_tool.get("version_id"),
+            )
         app_events.record_checks_on(db, current_user, survey)
 
     survey.updated_at = datetime.utcnow()

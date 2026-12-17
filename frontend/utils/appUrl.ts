@@ -21,6 +21,7 @@ export type View =
   | 'dataCollectionProgress'
   | 'enumeratorPerformance'
   | 'qualityOverview'
+  | 'form'
   | 'createSurvey'
   | 'settings'
   | 'userSettings';
@@ -33,6 +34,7 @@ export const VIEW_LABELS: Record<View, string> = {
   qualityOverview: 'Data quality',
   dataCollectionProgress: 'Progress',
   enumeratorPerformance: 'Field team',
+  form: 'Form',
   settings: 'Settings',
   createSurvey: 'New survey',
   userSettings: 'Account settings',
@@ -43,6 +45,7 @@ const SEGMENTS: Record<SurveyView, string> = {
   qualityOverview: 'quality',
   dataCollectionProgress: 'progress',
   enumeratorPerformance: 'team',
+  form: 'form',
   settings: 'settings',
 };
 
@@ -51,6 +54,7 @@ export const DEFAULT_TABS: Partial<Record<View, string>> = {
   settings: 'settings',
   userSettings: 'profile',
   qualityOverview: 'overview',
+  form: 'changes',
 };
 
 /** Data quality's views, by the tab in its address. */
@@ -62,8 +66,16 @@ export const QUALITY_TABS = [
 
 export type QualityTab = (typeof QUALITY_TABS)[number]['id'];
 
+/** Form page's views, by the tab in its address. */
+export const FORM_TABS = [
+  { id: 'changes', label: 'Changes' },
+  { id: 'check', label: 'Form check' },
+] as const;
+
+export type FormTab = (typeof FORM_TABS)[number]['id'];
+
 /** Pages whose address carries a tab. */
-const TABBED: View[] = ['settings', 'enumeratorPerformance', 'qualityOverview'];
+const TABBED: View[] = ['settings', 'enumeratorPerformance', 'qualityOverview', 'form'];
 
 /** Where someone is. */
 export interface Place {

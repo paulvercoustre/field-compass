@@ -7,6 +7,7 @@ import Dashboard from './components/Dashboard';
 import DataCollectionProgressPage from './pages/DataCollectionProgressPage';
 import EnumeratorPerformancePage from './pages/EnumeratorPerformancePage';
 import QualityOverviewPage from './pages/QualityOverviewPage';
+import FormPage from './pages/FormPage';
 import CreateSurveyPage from './pages/CreateSurveyPage';
 import SurveySettingsPage from './pages/SurveySettingsPage';
 import UserSettingsPage from './pages/UserSettingsPage';
@@ -18,6 +19,7 @@ import { Spinner } from './components/Spinner';
 import SetupChecklist from './components/onboarding/SetupChecklist';
 import SetupSteps from './components/onboarding/SetupSteps';
 import AutomaticChecksNotice from './components/onboarding/AutomaticChecksNotice';
+import FormChangeBanner from './components/form/FormChangeBanner';
 import HelpPanel from './components/help/HelpPanel';
 import { SetupProvider } from './contexts/SetupContext';
 import VerifyEmailBanner from './components/onboarding/VerifyEmailBanner';
@@ -38,6 +40,7 @@ const SURVEY_SCOPED_VIEWS: View[] = [
   'dataCollectionProgress',
   'enumeratorPerformance',
   'qualityOverview',
+  'form',
   'settings',
 ];
 
@@ -109,12 +112,13 @@ const NavButton: React.FC<{ active: boolean; onClick: () => void; children: Reac
 );
 
 // In the order a survey is followed: the review queue, then whether
-// collection is on track, then whether the data is good, then who to call.
+// collection is on track, then whether the data is good, then who to call, then the form.
 const SURVEY_NAV: View[] = [
   'dashboard',
   'dataCollectionProgress',
   'qualityOverview',
   'enumeratorPerformance',
+  'form',
   'settings',
 ];
 
@@ -172,6 +176,7 @@ const Shell: React.FC = () => {
         onTabChange={onTabChange}
       />
     ),
+    form: <FormPage requestedTab={requestedTab} onTabChange={onTabChange} />,
     createSurvey: <CreateSurveyPage />,
     settings: <SurveySettingsPage requestedTab={requestedTab} onTabChange={onTabChange} />,
     userSettings: <UserSettingsPage requestedTab={requestedTab} onTabChange={onTabChange} />,
@@ -202,7 +207,7 @@ const Shell: React.FC = () => {
             <div className="flex h-12 items-stretch gap-4 px-4">
               <nav
                 aria-label="Survey views"
-                className="-mb-px flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto"
+                className="-mb-px flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden"
               >
                 {SURVEY_NAV.map((item) => (
                   <NavButton key={item} active={view === item} onClick={() => navigate({ view: item })}>
@@ -220,6 +225,7 @@ const Shell: React.FC = () => {
 
           <VerifyEmailBanner />
           {SURVEY_SCOPED_VIEWS.includes(view) && <SetupSteps />}
+          {SURVEY_SCOPED_VIEWS.includes(view) && view !== 'form' && <FormChangeBanner />}
           {/* Where people look first: the checks a new survey turned on by itself. */}
           {view === 'dashboard' && <AutomaticChecksNotice />}
 
