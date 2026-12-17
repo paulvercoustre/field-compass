@@ -4,7 +4,7 @@
 
 import { QualityOverviewResponse, QualityOverviewFilters, QuestionsResponse } from '../types';
 
-import { request } from './apiBase';
+import { API_BASE_URL, apiFetch, authHeaders, request } from './apiBase';
 
 /** The quality dashboard's figures for a survey, narrowed by the filters. */
 export const fetchQualityOverview = (surveyId: string, filters?: QualityOverviewFilters) => {
@@ -22,4 +22,26 @@ export const fetchQualityQuestions = (surveyId: string, period?: { startDate?: s
   if (period?.startDate) params.append('start_date', period.startDate);
   if (period?.endDate) params.append('end_date', period.endDate);
   return request<QuestionsResponse>(`/api/quality/questions?${params}`);
+};
+
+/** Self-contained, print-friendly HTML data quality report for the survey and period. */
+export const fetchQualityReportHtml = async (
+  surveyId: string,
+  period?: { startDate?: string; endDate?: string }
+): Promise<string> => {
+  const params = new URLSearchParams();
+  if (period?.startDate) params.append('start_date', period.startDate);
+  if (period?.endDate) params.append('end_date', period.endDate);
+  const query = params.toString();
+  const { Authorization } = authHeaders();
+  const response = await apiFetch(`${API_BASE_URL}/api/surveys/${surveyId}/report${query ? `?${query}` : ''}`, {
+    headers: {
+      Accept: 'text/html',
+      ...(Authorization ? { Authorization } : {}),
+    },
+  });
+  if (!response.ok) {
+    throw new Error('Could not build the report.');
+  }
+  return response.text();
 };
