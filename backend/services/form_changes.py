@@ -24,6 +24,10 @@ from database.models import FormChange, SubmissionCurrent, SurveyConfig, Validat
 
 logger = logging.getLogger(__name__)
 
+# Where a change was read from: Kobo's own deployment history, rather than the
+# difference a pull or a refresh noticed ("pull", "manual_refresh").
+KOBO_HISTORY = "kobo_history"
+
 # Question attributes we track when a question stays in the form.
 _TRACKED_FIELDS: list[tuple[str, str, str]] = [
     ("type", "breaking", "Question type"),
@@ -252,6 +256,26 @@ def diff_forms(
     return changes, summary
 
 
+def _open_answer_questions(config: dict[str, Any]) -> list[str]:
+    """The questions whose answers are transcribed, translated or reviewed, each once."""
+    from etl.audio import transcription_settings
+    from etl.translation import translation_settings
+    from services.survey_config import get_quality_checks
+
+    transcription = transcription_settings(config)
+    translation = translation_settings(config)
+    checks = get_quality_checks(config)
+    paths = [
+        *(transcription.questions if transcription.enabled else ()),
+        *(translation.questions if translation.enabled else ()),
+    ]
+    # The AI review names its questions without their group.
+    named = {path.rsplit("/", 1)[-1] for path in paths}
+    if checks.flag_llm_qualitative:
+        paths.extend(name for name in checks.llm_qualitative_fields or [] if name not in named)
+    return list(dict.fromkeys(paths))
+
+
 def find_affected_checks(
     changes: list[dict[str, Any]],
     config_data: dict[str, Any] | None,
@@ -307,26 +331,18 @@ def find_affected_checks(
             if isinstance(var, str) and var in broken_reasons
         )
 
-    # 3. Open-answer questions (transcription / translation / AI review)
-    oa = config.get("open_answers") or {}
-    if isinstance(oa, dict) and oa.get("enabled"):
-        for q in oa.get("questions") or []:
-            if not isinstance(q, dict):
-                continue
-            path = str(q.get("path") or "")
-            leaf = path.split("/")[-1] if path else ""
-            if not (q.get("transcribe") or q.get("translate") or q.get("review")):
-                continue
-            matched = path if path in broken_reasons else (leaf if leaf in broken_reasons else None)
-            if matched:
-                affected.append(
-                    {
-                        "kind": "open_answer",
-                        "name": f"Open-answer pipeline ({path})",
-                        "variable": matched,
-                        "reason": broken_reasons[matched],
-                    }
-                )
+    # 3. Open-answer questions (transcription / translation / AI review), from
+    # the three features' own settings: services/open_answers.py keeps no list.
+    affected.extend(
+        {
+            "kind": "open_answer",
+            "name": f"Open answers ({path})",
+            "variable": leaf,
+            "reason": broken_reasons[leaf],
+        }
+        for path in _open_answer_questions(config)
+        if (leaf := path.rsplit("/", 1)[-1]) in broken_reasons
+    )
 
     # 4. Active custom validation rules
     for rule in custom_rules:
@@ -419,6 +435,8 @@ def record_form_change(
         summary=summary,
         changes=changes,
         affected_checks=affected,
+        # Before collection: nothing to review (as in sync_kobo_form_history).
+        acknowledged_at=None if submissions_before else datetime.utcnow(),
     )
     db.add(row)
     return row
@@ -431,7 +449,11 @@ def list_form_changes(
     start_date: str | None = None,
     end_date: str | None = None,
 ) -> list[FormChange]:
-    """Return recorded form changes for a survey, newest first."""
+    """
+    Return recorded form changes for a survey, newest first. A deployment that
+    changed nothing we track is recorded too, with no ``changes``, so it isn't
+    read from Kobo again at every pull; it is not a change to show.
+    """
     query = db.query(FormChange).filter(FormChange.survey_id == survey_id)
     if start_date:
         query = query.filter(FormChange.detected_at >= datetime.fromisoformat(start_date))
@@ -440,7 +462,8 @@ def list_form_changes(
         if len(end_date) == 10:
             end_dt = end_dt.replace(hour=23, minute=59, second=59)
         query = query.filter(FormChange.detected_at <= end_dt)
-    return query.order_by(FormChange.detected_at.desc(), FormChange.change_id.desc()).all()
+    rows = query.order_by(FormChange.detected_at.desc(), FormChange.change_id.desc()).all()
+    return [row for row in rows if row.changes]
 
 
 def _parse_kobo_dt(raw: Any) -> datetime | None:
@@ -466,26 +489,42 @@ def _to_naive_utc(dt: datetime | None) -> datetime | None:
     return dt
 
 
-def _submission_version(submission_data: Any) -> str | None:
-    if not isinstance(submission_data, dict):
-        return None
-    val = submission_data.get("__version__") or submission_data.get("_version_")
-    return str(val).strip() if val else None
+# The form version a submission was collected on, read in the database: a survey's
+# answers are large, and the change list is asked for each time a survey is opened.
+_VERSION = func.coalesce(
+    func.nullif(SubmissionCurrent.submission_data["__version__"].as_string(), ""),
+    func.nullif(SubmissionCurrent.submission_data["_version_"].as_string(), ""),
+)
 
 
 def submission_counts_by_version(db: Session, survey_id: UUID) -> dict[str, int]:
     """Count stored submissions by Kobo form version UID (`__version__` / `_version_`)."""
-    rows = (
-        db.query(SubmissionCurrent.submission_data)
+    versions = (
+        db.query(_VERSION.label("version"))
         .filter(SubmissionCurrent.survey_id == survey_id)
+        .subquery()
+    )
+    rows = (
+        db.query(versions.c.version, func.count())
+        .filter(versions.c.version.isnot(None))
+        .group_by(versions.c.version)
         .all()
     )
-    counts: dict[str, int] = {}
-    for (data,) in rows:
-        ver = _submission_version(data)
-        if ver:
-            counts[ver] = counts.get(ver, 0) + 1
-    return counts
+    return {str(version): int(count) for version, count in rows}
+
+
+def _read_versions(fetcher: Any, asset_uid: str, uids: list[str]) -> dict[str, dict[str, Any]]:
+    """Each version's form as a survey stores it; a version Kobo can't give is left out."""
+    from forms import load_form_schema
+    from services.kobo_form import stored_form
+
+    forms: dict[str, dict[str, Any]] = {}
+    for uid in dict.fromkeys(uids):
+        try:
+            forms[uid] = stored_form(load_form_schema(fetcher.get_asset_version(asset_uid, uid)))
+        except Exception as exc:  # noqa: BLE001 -- skip unreadable version
+            logger.warning("Could not fetch Kobo version %s for %s: %s", uid, asset_uid, exc)
+    return forms
 
 
 def sync_kobo_form_history(
@@ -497,18 +536,25 @@ def sync_kobo_form_history(
     max_versions: int = 30,
 ) -> int:
     """
-    Backfill ``FormChange`` rows from KoboToolbox's deployed version history.
+    Bring ``form_changes`` in step with KoboToolbox's deployed version history.
 
     Even if a survey was added to Field Compass after collection started (or
     Field Compass was not pulling while deployments happened), Kobo retains
-    every deployed form version. This compares each consecutive deployed pair
-    not yet recorded in ``form_changes``, computes the exact diff, determines
-    how many submissions existed before each deployment (using both
-    ``__version__`` metadata and ``_submission_time``), and records a
-    ``FormChange`` row with Kobo's actual ``date_deployed``.
+    every deployed form version. Each deployment is compared with the one
+    before it, once, and recorded with Kobo's actual ``date_deployed`` and how
+    many submissions came before it (``__version__`` metadata and
+    ``_submission_time``).
 
-    Idempotent: already-recorded ``kobo_version_id`` transitions are skipped.
-    Returns the number of new ``FormChange`` rows added.
+    A change a pull or a refresh noticed first is corrected here: it was
+    recorded when it was seen, against the form last stored, and before that
+    pull's submissions were in. Its date, its count and the version it is
+    compared with then become Kobo's; who reviewed it stays.
+
+    A deployment with nothing we track changed is recorded without changes
+    (see ``list_form_changes``), so a later sync reads no version from Kobo
+    again. One Kobo couldn't give is tried again.
+
+    Returns the number of changes added. Not committed.
     """
     if not survey.kobo_asset_id:
         return 0
@@ -525,68 +571,36 @@ def sync_kobo_form_history(
         )
         return 0
 
-    if len(versions) < 2:
-        return 0
-
-    existing_rows = (
-        db.query(FormChange.previous_version_id, FormChange.kobo_version_id)
-        .filter(FormChange.survey_id == survey.survey_id)
-        .all()
-    )
-    recorded_targets = {str(curr) for _, curr in existing_rows if curr}
-    recorded_pairs = {
-        (str(prev) if prev else None, str(curr) if curr else None) for prev, curr in existing_rows
+    recorded = {
+        row.kobo_version_id: row
+        for row in db.query(FormChange).filter(FormChange.survey_id == survey.survey_id)
+        if row.kobo_version_id
     }
-
-    missing_indices: list[int] = []
+    due: list[int] = []
     for idx in range(1, len(versions)):
-        prev_v = versions[idx - 1]
-        curr_v = versions[idx]
-        prev_uid = str(prev_v.get("uid") or "")
-        curr_uid = str(curr_v.get("uid") or "")
-        if not prev_uid or not curr_uid:
+        before, after = versions[idx - 1], versions[idx]
+        if not before.get("uid") or not after.get("uid"):
             continue
-        if curr_uid in recorded_targets or (prev_uid, curr_uid) in recorded_pairs:
-            continue
-        prev_hash = prev_v.get("content_hash")
-        curr_hash = curr_v.get("content_hash")
-        if prev_hash and curr_hash and prev_hash == curr_hash:
-            continue
-        missing_indices.append(idx)
-
-    if not missing_indices:
+        row = recorded.get(str(after["uid"]))
+        if row is not None:
+            if row.source != KOBO_HISTORY:
+                due.append(idx)
+        elif not before.get("content_hash") or before["content_hash"] != after.get("content_hash"):
+            due.append(idx)
+    if not due:
         return 0
 
-    from forms import load_form_schema
-    from services.kobo_form import stored_form
-
-    # Fetch each needed version payload at most once.
-    needed_uids: set[str] = set()
-    for idx in missing_indices:
-        needed_uids.add(str(versions[idx - 1]["uid"]))
-        needed_uids.add(str(versions[idx]["uid"]))
-
-    parsed_forms: dict[str, dict[str, Any]] = {}
-    for uid in needed_uids:
-        try:
-            payload = fetcher.get_asset_version(survey.kobo_asset_id, uid)
-            schema = load_form_schema(payload)
-            if not schema.is_empty:
-                parsed_forms[uid] = stored_form(schema)
-        except Exception as exc:  # noqa: BLE001 -- skip unreadable version
-            logger.warning(
-                "Could not fetch Kobo version %s for %s: %s", uid, survey.kobo_asset_id, exc
-            )
-
-    # Read lightweight submission timestamps & version tags once for accurate
-    # mid-collection counting across all missing deployments.
-    sub_rows = (
-        db.query(SubmissionCurrent._submission_time, SubmissionCurrent.submission_data)
-        .filter(SubmissionCurrent.survey_id == survey.survey_id)
-        .all()
+    forms = _read_versions(
+        fetcher,
+        survey.kobo_asset_id,
+        [str(versions[i]["uid"]) for idx in due for i in (idx - 1, idx)],
     )
-    sub_meta = [(_to_naive_utc(sub_time), _submission_version(data)) for sub_time, data in sub_rows]
-
+    collected = [
+        (_to_naive_utc(sent), version)
+        for sent, version in db.query(SubmissionCurrent._submission_time, _VERSION).filter(
+            SubmissionCurrent.survey_id == survey.survey_id
+        )
+    ]
     custom_rules = (
         db.query(ValidationRule)
         .filter(ValidationRule.survey_id == survey.survey_id, ValidationRule.is_active.is_(True))
@@ -597,62 +611,49 @@ def sync_kobo_form_history(
     preferred_choice_col = kobo_tool_cfg.get("label_column_choices") or preferred_col
 
     added = 0
-    for idx in missing_indices:
-        prev_v = versions[idx - 1]
-        curr_v = versions[idx]
-        prev_uid = str(prev_v["uid"])
-        curr_uid = str(curr_v["uid"])
-        old_form = parsed_forms.get(prev_uid)
-        new_form = parsed_forms.get(curr_uid)
-        if not old_form or not new_form:
+    for idx in due:
+        previous, uid = str(versions[idx - 1]["uid"]), str(versions[idx]["uid"])
+        if previous not in forms or uid not in forms:
             continue
-
         changes, summary = diff_forms(
-            old_form,
-            new_form,
+            forms[previous],
+            forms[uid],
             preferred_label_col=preferred_col,
             preferred_choice_label_col=preferred_choice_col,
         )
-        if not changes:
-            continue
-
-        deployed_at = (
-            _parse_kobo_dt(curr_v.get("date_deployed"))
-            or _parse_kobo_dt(curr_v.get("date_modified"))
-            or datetime.now(UTC)
-        )
-        deployed_naive = _to_naive_utc(deployed_at)
-        earlier_uids = {str(v.get("uid") or "") for v in versions[:idx] if v.get("uid")}
-
-        submissions_before = sum(
-            1
-            for sub_time, sub_ver in sub_meta
-            if (sub_ver is not None and sub_ver in earlier_uids)
-            or (
-                deployed_naive is not None
-                and sub_time is not None
-                and sub_time < deployed_naive
-                and sub_ver != curr_uid
-            )
-        )
-
         affected = find_affected_checks(changes, survey.config_data, custom_rules)
         summary["affected_checks"] = len(affected)
 
-        row = FormChange(
-            survey_id=survey.survey_id,
-            detected_at=deployed_at,
-            source="kobo_history",
-            kobo_version_id=curr_uid,
-            previous_version_id=prev_uid,
-            submissions_before=submissions_before,
-            summary=summary,
-            changes=changes,
-            affected_checks=affected,
-            # Pre-collection tweaks don't need to nag the user in the alert banner.
-            acknowledged_at=deployed_at if submissions_before == 0 else None,
+        deployed_at = (
+            _parse_kobo_dt(versions[idx].get("date_deployed"))
+            or _parse_kobo_dt(versions[idx].get("date_modified"))
+            or datetime.now(UTC)
         )
-        db.add(row)
-        added += 1
+        deployed = _to_naive_utc(deployed_at)
+        earlier = {str(v["uid"]) for v in versions[:idx] if v.get("uid")}
+        submissions_before = sum(
+            1
+            for sent, version in collected
+            if version in earlier
+            or (sent is not None and deployed is not None and sent < deployed and version != uid)
+        )
+
+        row = recorded.get(uid)
+        if row is None:
+            row = FormChange(survey_id=survey.survey_id, kobo_version_id=uid)
+            db.add(row)
+            added += bool(changes)
+        row.source = KOBO_HISTORY
+        row.detected_at = deployed_at
+        row.previous_version_id = previous
+        row.submissions_before = submissions_before
+        row.summary = summary
+        row.changes = changes
+        row.affected_checks = affected
+        if row.acknowledged_by is None:
+            # Nobody reviewed it: there is nothing to review before collection,
+            # or where nothing we track changed. A change first thought to come
+            # before collection, and found not to, is shown.
+            row.acknowledged_at = None if submissions_before and changes else deployed_at
 
     return added

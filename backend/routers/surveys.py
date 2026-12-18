@@ -25,6 +25,7 @@ from services import (
     account_emails,
     app_events,
     invitations,
+    kobo_form,
     kobo_updates,
     mailer,
     open_answers,
@@ -292,8 +293,10 @@ def update_survey(
             )
         survey.survey_name = survey_update.survey_name
 
+    other_project = False
     if survey_update.kobo_asset_id is not None:
-        if survey_update.kobo_asset_id != survey.kobo_asset_id:
+        other_project = survey_update.kobo_asset_id != survey.kobo_asset_id
+        if other_project:
             kobo_updates.project_changed(db, survey)
         survey.kobo_asset_id = survey_update.kobo_asset_id
 
@@ -321,7 +324,12 @@ def update_survey(
         old_tool = existing_config.get("kobo_tool")
         new_tool = incoming.get("kobo_tool")
         survey.config_data = incoming
-        if isinstance(old_tool, dict) and isinstance(new_tool, dict) and old_tool != new_tool:
+        if (
+            not other_project
+            and isinstance(old_tool, dict)
+            and isinstance(new_tool, dict)
+            and old_tool != new_tool
+        ):
             from services.form_changes import record_form_change
 
             record_form_change(
@@ -335,6 +343,8 @@ def update_survey(
             )
         app_events.record_checks_on(db, current_user, survey)
 
+    if other_project:
+        kobo_form.project_changed(survey)
     survey.updated_at = datetime.utcnow()
 
     db.commit()

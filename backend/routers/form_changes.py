@@ -17,6 +17,7 @@ from sqlalchemy import func
 
 from database.models import FormChange, SubmissionCurrent, SurveyConfig, User
 from etl.kobo_fetcher import KoboFetcher
+from services import kobo_updates
 from services.auth import CurrentUser, get_user_kobo_token
 from services.database import DbSession
 from services.form_changes import (
@@ -138,6 +139,9 @@ def sync_survey_form_and_history(
         db=db,
         source="manual_refresh",
     )
+    if form_updated:
+        # The checks read the form: what is stored is checked again with it.
+        kobo_updates.update_soon(db, survey)
     db.commit()
     db.refresh(survey)
 

@@ -252,6 +252,8 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [savingLanguage, setSavingLanguage] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  // Bumped by each refresh: a form just read from Kobo is checked without being asked.
+  const [checkRunKey, setCheckRunKey] = useState(0);
 
   useEffect(() => {
     if (isFormTab(requestedTab?.tab)) setTab(requestedTab.tab);
@@ -296,6 +298,7 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
     setRefreshNotice(null);
     setRefreshing(false);
     setSavingLanguage(false);
+    setCheckRunKey(0);
     if (!surveyId) return;
     void loadAll(surveyId);
   }, [surveyId, loadAll]);
@@ -324,6 +327,7 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
       setChangesData(result);
       await loadAll(targetSurveyId);
       if (currentSurveyId.current !== targetSurveyId) return;
+      setCheckRunKey((key) => key + 1);
       if (result.synced_count > 0) {
         setRefreshNotice(
           `Synced ${result.synced_count} form ${result.synced_count === 1 ? 'change' : 'changes'} from Kobo’s deployment history.`
@@ -538,7 +542,13 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
 
           {tab === 'check' && surveyId && (
             <section aria-label="Form check">
-              <FormLintPanel surveyId={surveyId} canEdit={canEdit} labelColumn={labelColumn} />
+              <FormLintPanel
+                key={surveyId}
+                surveyId={surveyId}
+                canEdit={canEdit}
+                labelColumn={labelColumn}
+                autoRunKey={checkRunKey}
+              />
             </section>
           )}
         </div>

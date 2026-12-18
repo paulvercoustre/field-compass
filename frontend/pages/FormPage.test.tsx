@@ -20,7 +20,7 @@ vi.mock('../contexts/NavigationContext', () => ({
 }));
 
 vi.mock('../components/linter/FormLintPanel', () => ({
-  default: () => <div>Mock FormLintPanel</div>,
+  default: ({ autoRunKey }: { autoRunKey?: number }) => <div>Form check, run {autoRunKey}</div>,
 }));
 
 const getSurveyConfig = vi.fn();
@@ -178,7 +178,7 @@ describe('FormPage', () => {
     expect(navigate).toHaveBeenCalledWith({ view: 'settings', tab: 'quality' });
 
     fireEvent.click(view.getByRole('button', { name: 'Form check' }));
-    expect(view.getByText('Mock FormLintPanel')).toBeTruthy();
+    expect(view.getByText('Form check, run 0')).toBeTruthy();
   });
 
   it('offers Sync version history from Kobo when no form changes exist yet', async () => {
@@ -204,6 +204,27 @@ describe('FormPage', () => {
     fireEvent.click(view.getByRole('button', { name: 'Sync version history from Kobo' }));
     await waitFor(() => expect(syncFormAndHistory).toHaveBeenCalledWith('s-1'));
     await waitFor(() => expect(view.getByText(/Synced 2 form changes from Kobo/)).toBeTruthy());
+  });
+
+  it('checks a form just refreshed from Kobo without being asked', async () => {
+    const changes = {
+      survey_id: 's-1',
+      current_version_id: 'v1111111',
+      unacknowledged_count: 0,
+      unacknowledged_mid_collection: 0,
+      changes: [],
+    };
+    fetchFormChanges.mockResolvedValue(changes);
+    syncFormAndHistory.mockResolvedValue({ ...changes, form_updated: true, synced_count: 0 });
+
+    const view = render(<FormPage requestedTab={{ tab: 'check', at: 1 }} />);
+    // Opened, not refreshed: the panel waits for its button (a run of 0 is none).
+    await waitFor(() => expect(view.getByText('Form check, run 0')).toBeTruthy());
+
+    fireEvent.click(view.getByRole('button', { name: 'Refresh form' }));
+
+    await waitFor(() => expect(view.getByText('Form check, run 1')).toBeTruthy());
+    expect(view.getByText('Form refreshed from Kobo.')).toBeTruthy();
   });
 
   it('hides stale survey config and refresh button while switching to another survey', async () => {
