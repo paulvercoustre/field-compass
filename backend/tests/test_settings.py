@@ -8,10 +8,10 @@ from settings import DEFAULT_CORS_ORIGINS, SettingsError, get_settings
 class TestDefaults:
     def test_nothing_set(self):
         settings = get_settings({})
-        assert settings.openai_model == "gpt-5-mini"
-        assert settings.rule_gen_model == "gpt-5-mini"
-        assert settings.qual_check_model == "gpt-5-mini"
-        assert settings.translation_model == "gpt-5-mini"
+        assert settings.openai_model == "gpt-6-luna"
+        assert settings.rule_gen_model == "gpt-6-luna"
+        assert settings.qual_check_model == "gpt-6-luna"
+        assert settings.translation_model == "gpt-6-luna"
         assert settings.result_backend == settings.celery_broker_url
         assert settings.allowed_origins == DEFAULT_CORS_ORIGINS
         assert settings.operator_ai_key is None
