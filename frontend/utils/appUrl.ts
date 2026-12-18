@@ -54,7 +54,7 @@ export const DEFAULT_TABS: Partial<Record<View, string>> = {
   settings: 'settings',
   userSettings: 'profile',
   qualityOverview: 'overview',
-  form: 'changes',
+  form: 'questions',
 };
 
 /** Data quality's views, by the tab in its address. */
@@ -68,6 +68,7 @@ export type QualityTab = (typeof QUALITY_TABS)[number]['id'];
 
 /** Form page's views, by the tab in its address. */
 export const FORM_TABS = [
+  { id: 'questions', label: 'Questions' },
   { id: 'changes', label: 'Changes' },
   { id: 'check', label: 'Form check' },
 ] as const;
@@ -130,6 +131,8 @@ export function titleFor(place: Place, surveyName?: string | null): string {
   if (place.view === 'enumeratorPerformance' && place.tab) parts.unshift(place.tab);
   const qualityTab = QUALITY_TABS.find((t) => t.id === place.tab && t.id !== DEFAULT_TABS.qualityOverview);
   if (place.view === 'qualityOverview' && qualityTab) parts.unshift(qualityTab.label);
+  const formTab = FORM_TABS.find((t) => t.id === place.tab && t.id !== DEFAULT_TABS.form);
+  if (place.view === 'form' && formTab) parts.unshift(formTab.label);
   const surveyPage = place.view !== 'createSurvey' && place.view !== 'userSettings';
   if (surveyPage && !surveyName) return 'Field Compass';
   if (surveyPage) parts.push(surveyName!);

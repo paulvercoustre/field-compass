@@ -221,9 +221,13 @@ class ETLPipeline:
             # The stored form follows the one in Kobo, so a submission's answers
             # read as the respondent saw them, and the checks use today's skip
             # logic. A form Kobo can't give stays as it was.
-            if refresh_stored_form(
-                survey_config, self.kobo_fetcher.get_asset_info, db=self.db, source="pull"
-            ):
+            project: dict[str, Any] = {}
+
+            def read_project(asset_uid: str) -> dict[str, Any]:
+                project.update(self.kobo_fetcher.get_asset_info(asset_uid) or {})
+                return project
+
+            if refresh_stored_form(survey_config, read_project, db=self.db, source="pull"):
                 logger.info("The form changed in Kobo; stored the new version")
                 self.db.commit()
 
@@ -335,6 +339,25 @@ class ETLPipeline:
                 **translations.stats,
             }.items():
                 stats[key] = stats.get(key, 0) + value
+
+            # Backfill Kobo's deployed form version history now that submissions
+            # are stored, so historical mid-collection edits show accurate counts.
+            try:
+                from services.form_changes import sync_kobo_form_history
+
+                synced_changes = sync_kobo_form_history(
+                    self.db, survey_config, self.kobo_fetcher, asset_info=project or None
+                )
+                self.db.commit()
+                if synced_changes:
+                    logger.info(
+                        "Synced %d historical Kobo form change(s) for survey %s",
+                        synced_changes,
+                        survey_config.survey_id,
+                    )
+            except Exception as exc:  # noqa: BLE001 -- history sync must not fail a pull
+                logger.warning("Could not sync Kobo form history: %s", exc)
+                self.db.rollback()
 
             stats["end_time"] = datetime.utcnow()
             stats["duration_seconds"] = (stats["end_time"] - stats["start_time"]).total_seconds()

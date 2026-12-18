@@ -29,6 +29,28 @@ from services.form_changes import record_form_change
 logger = logging.getLogger(__name__)
 
 
+# On a stored form when the survey was linked to another Kobo project since:
+# the next form read replaces it, and is not a change to it.
+OTHER_PROJECT = "other_project"
+
+
+def project_changed(survey: SurveyConfig) -> None:
+    """The survey reads another Kobo project from now on: its stored form is the old one's."""
+    config = dict(survey.config_data or {})
+    tool = config.get("kobo_tool")
+    if isinstance(tool, dict):
+        config["kobo_tool"] = {**tool, OTHER_PROJECT: True}
+        survey.config_data = config
+
+
+def _is_draft(asset: Any) -> bool:
+    """Whether Kobo's form holds edits saved after its last deployment."""
+    if not isinstance(asset, dict):
+        return False
+    latest, deployed = asset.get("version_id"), asset.get("deployed_version_id")
+    return bool(latest and deployed and latest != deployed)
+
+
 def label_column(language: str, prefix: str = "label") -> str:
     """The column a translation is stored in: ``label::English (en)``, or ``label`` for an untranslated form."""
     return prefix if not language or language == DEFAULT_LANGUAGE else f"{prefix}::{language}"
@@ -124,15 +146,20 @@ def refresh_stored_form(
     )
     config = dict(survey.config_data or {})
     stored = config.get("kobo_tool") or {}
-    if all(stored.get(key) == value for key, value in fresh.items()):
-        # Backfill version_id if missing, without treating it as a form change.
-        if kobo_version_id and not stored.get("version_id"):
+    other_project = bool(stored.get(OTHER_PROJECT))
+    if all(stored.get(key) == value for key, value in fresh.items()) and not other_project:
+        # The same form under another version (redeployed, or a draft stored by an
+        # earlier pull and deployed since): its name only, not a form change.
+        if kobo_version_id and kobo_version_id != stored.get("version_id"):
             config["kobo_tool"] = {**stored, "version_id": kobo_version_id}
             survey.config_data = config
         return False
 
     previous_version_id = stored.get("version_id")
-    if db is not None:
+    # Not a change to the form people collect with: edits saved in Kobo and not
+    # deployed yet (its deployment is recorded when it comes, from Kobo's
+    # history), or the form of the project the survey was linked to before.
+    if db is not None and not _is_draft(asset) and not other_project:
         record_form_change(
             db,
             survey,
@@ -144,7 +171,7 @@ def refresh_stored_form(
         )
 
     # An old nested copy (`{"content": {...}}`) would be read before the rows.
-    kept = {key: value for key, value in stored.items() if key != "content"}
+    kept = {key: value for key, value in stored.items() if key not in ("content", OTHER_PROJECT)}
     updated_tool = {**kept, **fresh}
     if kobo_version_id:
         updated_tool["version_id"] = kobo_version_id
