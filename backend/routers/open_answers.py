@@ -13,6 +13,7 @@ and recorded answers, set up in one place (services/open_answers.py).
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -141,11 +142,17 @@ def _with_config(survey: SurveyConfig, config_data: dict[str, Any]) -> SurveyCon
     )
 
 
-def _answers_in(db: Session, survey: SurveyConfig, user: User) -> dict[str, Any] | None:
-    """Do the answers already in, now; the run, or None when nothing needed doing."""
-    survey.config_data = open_answers.include_all(survey.config_data)
+def _answers_in(
+    db: Session, survey: SurveyConfig, user: User, steps: Collection[str] = open_answers.STEPS
+) -> dict[str, Any] | None:
+    """
+    Do the answers already in, now, for these steps; the run, or None when
+    nothing needed doing. "Only new answers" stands for the other steps.
+    """
+    for step in steps:
+        survey.config_data = open_answers.include_step(survey.config_data, step)
     db.commit()
-    run_id = open_answers.do_backlog(db, survey, user)
+    run_id = open_answers.do_backlog(db, survey, user, steps)
     if run_id is None:
         return None
     from database.models import Run
@@ -159,11 +166,13 @@ def update_open_answers(
     body: OpenAnswersUpdate, survey: OwnedSurvey, db: DbSession, current_user: CurrentUser
 ):
     """
-    Save the settings (owner). When turning on or changing what is sent, the
-    answers already in are checked first: if they fit the included usage, the
-    settings save and they start at once; if they don't fit and ``answers_in``
+    Save the settings (owner). When the change gives the answers already in
+    something new to do, they are checked first: if that fits the included
+    usage, the settings save and they start at once. If it doesn't, or the
+    owner chose "Only new answers" for that step before, and ``answers_in``
     was not chosen yet, nothing is saved and ``asked`` is True so the owner can
-    pick ``all`` or ``new_only`` (or go back and adjust the questions).
+    pick ``all`` or ``new_only`` (or go back and adjust the questions). Any
+    other change is saved, and leaves those answers as they are.
     """
     change = open_answers.Change(
         enabled=body.enabled,
@@ -179,7 +188,8 @@ def update_open_answers(
     except open_answers.SettingsError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
-    if not body.enabled:
+    steps = open_answers.steps_added(survey.config_data, new_config)
+    if not steps:
         survey.config_data = new_config
         db.commit()
         db.refresh(survey)
@@ -191,9 +201,12 @@ def update_open_answers(
             "blocked": None,
         }
 
-    backlog = open_answers.backlog(db, _with_config(survey, new_config))
+    backlog = open_answers.backlog(db, _with_config(survey, new_config), steps)
     waiting = bool(backlog["any"])
-    fits = bool(backlog["fits"])
+    # Never without asking where the owner said "Only new answers".
+    fits = bool(backlog["fits"]) and not any(
+        open_answers.new_only_since(survey.config_data, step) for step in steps
+    )
     blocked = (
         AI_NEEDS_CONFIRMED_EMAIL
         if waiting and email_confirmation.unconfirmed(current_user)
@@ -213,8 +226,8 @@ def update_open_answers(
         require_confirmed_for_ai(current_user)
 
     if body.answers_in == "new_only":
-        steps = [step for step in open_answers.STEPS if backlog[step]["count"]]
-        survey.config_data = open_answers.keep_new_only(new_config, steps)
+        held = [step for step in steps if backlog[step]["count"]]
+        survey.config_data = open_answers.keep_new_only(new_config, held)
         db.commit()
         db.refresh(survey)
         return {
@@ -230,7 +243,7 @@ def update_open_answers(
     db.refresh(survey)
     run = None
     if waiting and (body.answers_in == "all" or (fits and not blocked)):
-        run = _answers_in(db, survey, current_user)
+        run = _answers_in(db, survey, current_user, steps)
     return {
         "settings": _payload(db, survey, current_user),
         "backlog": backlog,

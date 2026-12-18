@@ -386,8 +386,8 @@ def _render_bars(buckets: list[tuple[str, int]], total: int) -> str:
 
 def _format_rule_expression(rule: ValidationRule) -> str:
     data = rule.rule_data if isinstance(rule.rule_data, dict) else {}
-    description = data.get("description") or data.get("issue") or data.get("message")
-    formula = data.get("formula") or data.get("expression")
+    description = data.get("issue") or data.get("message")
+    formula = data.get("check_expression")
     if description and formula:
         return f"{description} — {formula}"
     if description:

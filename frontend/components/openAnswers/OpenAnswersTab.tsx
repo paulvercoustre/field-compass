@@ -523,6 +523,8 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
             questions: prev.questions.map((q) => {
               const question = data.questions.find((d) => d.path === q.path)!;
               if (question.in_repeat) return q;
+              // Personal information (PII) is only ever ticked one question at a time.
+              if (on && question.personal) return q;
               if (step === 'transcribe') {
                 if (question.kind !== 'audio') return q;
                 return on ? { ...q, transcribe: true } : { ...q, transcribe: false, review: false };
@@ -530,7 +532,6 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
               if (step === 'review' && on && question.kind === 'audio' && !q.transcribe) {
                 return q;
               }
-              if (on && question.personal) return q;
               return { ...q, [step]: on };
             }),
           }
@@ -648,9 +649,9 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
             </th>
             {STEPS.map((step) => {
               const eligible = usable.filter((q) => {
+                if (q.personal) return false;
                 if (step === 'transcribe') return q.kind === 'audio';
-                if (step === 'review' && q.kind === 'audio' && !steps(q.path).transcribe) return false;
-                return !q.personal;
+                return !needsTranscript(q, step);
               });
               const anyInCol = usable.some((q) => steps(q.path)[step]);
               const allInCol = eligible.length > 0 && eligible.every((q) => steps(q.path)[step]);

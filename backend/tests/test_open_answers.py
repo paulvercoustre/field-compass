@@ -214,7 +214,9 @@ class TestOnlyNewAnswers:
         assert open_answers.held_back(config, "translate", old)
         assert not open_answers.held_back(config, "translate", new)
         assert not open_answers.held_back(config, "transcribe", old)
-        assert not open_answers.held_back(open_answers.include_all(config), "translate", old)
+        assert not open_answers.held_back(
+            open_answers.include_step(config, "translate"), "translate", old
+        )
 
     def test_transcription_leaves_old_recordings(self, test_db, survey, env):
         old = _submission(test_db, survey, _id=1)
@@ -361,3 +363,59 @@ def test_reviews_due_are_counted_as_the_queue_decides(test_db, survey, env):
     test_db.commit()
 
     assert open_answers._reviews_due(test_db, survey) == 2
+
+
+class TestStepsAdded:
+    BEFORE = {
+        "audio_transcription": {"enabled": True, "questions": ["interview/story"]},
+        "translation": {"enabled": True, "language": "eng", "questions": ["village"]},
+        "quality_checks": {"flag_llm_qualitative": True, "llm_qualitative_fields": ["village"]},
+    }
+
+    def _after(self, **sections):
+        return {k: {**self.BEFORE[k], **sections.get(k, {})} for k in self.BEFORE}
+
+    def test_turning_it_on_adds_every_step_chosen(self):
+        assert open_answers.steps_added({}, self.BEFORE) == ["transcribe", "translate", "review"]
+
+    @pytest.mark.parametrize(
+        ("change", "steps"),
+        [
+            ({}, []),
+            ({"translation": {"send_to_kobo": True}}, []),
+            ({"audio_transcription": {"multiple_speakers": True}}, []),
+            # Taken out: nothing new to do for the answers already in.
+            ({"translation": {"questions": []}}, []),
+            ({"quality_checks": {"flag_llm_qualitative": False}}, []),
+            ({"translation": {"language": "fra"}}, ["translate"]),
+            ({"translation": {"questions": ["village", "why"]}}, ["translate"]),
+            ({"quality_checks": {"llm_qualitative_fields": ["village", "why"]}}, ["review"]),
+        ],
+    )
+    def test_only_what_the_change_adds(self, change, steps):
+        assert open_answers.steps_added(self.BEFORE, self._after(**change)) == steps
+
+
+def test_catching_up_one_step_leaves_the_others(test_db, survey, owner, env, monkeypatch):
+    """A question added to the translation doesn't review every answer again."""
+    from services.transcription_worker import transcribe_recording_task
+    from services.translation_worker import translate_answer_task
+    from tests.test_transcription_jobs import _Recorder
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-operator")
+    transcribe, translate = _Recorder(), _Recorder()
+    monkeypatch.setattr(transcribe_recording_task, "apply_async", transcribe.apply_async)
+    monkeypatch.setattr(translate_answer_task, "apply_async", translate.apply_async)
+    survey.config_data = {
+        **survey.config_data,
+        "translation": {"enabled": True, "language": "eng", "questions": ["village"]},
+        "quality_checks": {"flag_llm_qualitative": True, "llm_qualitative_fields": ["village"]},
+    }
+    test_db.commit()
+    _answered(test_db, survey, _id=1, village="Kaboul")
+
+    backlog = open_answers.backlog(test_db, survey, ["translate"])
+    assert [backlog[step]["count"] for step in open_answers.STEPS] == [0, 1, 0]
+
+    open_answers.do_backlog(test_db, survey, owner, ["translate"])
+    assert (len(transcribe.sent), len(translate.sent), len(env["ai_tasks"].sent)) == (0, 1, 0)

@@ -16,15 +16,18 @@ holds what the three don't:
   review for that step (services/transcription_queue.py, translation_queue.py,
   ai_review_queue.py), until the owner asks for the rest.
 
-Answers already in are done when a change is saved, if what it needs fits
-this month's included usage (or is small on the owner's own key); otherwise
-the owner is asked once, with the counts (``backlog``).
+Answers already in are done when a saved change gives them something to do
+(``steps_added``), if that fits this month's included usage (or is small on
+the owner's own key); otherwise the owner is asked once, with the counts
+(``backlog``). "Only new answers" stands until the owner chooses again: a
+change that adds nothing to a step leaves its answers alone.
 """
 
 from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -392,13 +395,31 @@ def include_step(config_data: dict[str, Any] | None, step: str) -> dict[str, Any
     return config
 
 
-def include_all(config_data: dict[str, Any] | None) -> dict[str, Any]:
-    """The new ``config_data``: every answer, whenever it came in."""
-    config = dict(config_data or {})
-    block = _block(config)
-    block.pop("new_only_since", None)
-    config[SETTINGS_KEY] = block
-    return config
+def steps_added(before: dict[str, Any] | None, after: dict[str, Any] | None) -> list[str]:
+    """
+    The steps a change of settings gives the answers already in something new
+    to do for: a question added to the step (all of them when it is turned
+    on), or another language to translate into. Nothing else does: not saving
+    in Kobo, not a question taken out, not a model changed on the server.
+    """
+
+    def wanted(config_data: dict[str, Any] | None) -> dict[str, set[str]]:
+        transcription = transcription_settings(config_data)
+        translation = translation_settings(config_data)
+        checks = get_quality_checks(config_data)
+        return {
+            TRANSCRIBE: set(transcription.questions) if transcription.enabled else set(),
+            # With the language: a question in another one is a new thing to do.
+            TRANSLATE: {f"{translation.language}:{path}" for path in translation.questions}
+            if translation.enabled
+            else set(),
+            REVIEW: set(checks.llm_qualitative_fields or [])
+            if checks.flag_llm_qualitative
+            else set(),
+        }
+
+    old, new = wanted(before), wanted(after)
+    return [step for step in STEPS if new[step] - old[step]]
 
 
 def _recordings_to_transcribe(db: Session, survey: SurveyConfig) -> tuple[int, float]:
@@ -468,12 +489,12 @@ def _reviews_due(db: Session, survey: SurveyConfig) -> int:
     return count
 
 
-def backlog(db: Session, survey: SurveyConfig) -> dict[str, Any]:
+def backlog(db: Session, survey: SurveyConfig, steps: Collection[str] = STEPS) -> dict[str, Any]:
     """
-    What the answers already in still need, with the settings as saved, and
-    whether it fits this month's included usage (or is small on the owner's
-    own key). "Only new answers" is left out: this is what asking for the
-    rest would do.
+    What the answers already in still need for these steps, with the settings
+    as saved, and whether it fits this month's included usage (or is small on
+    the owner's own key). "Only new answers" is left out: this is what asking
+    for the rest would do.
     """
     from routers.translation import _missing
     from services.ai_providers import survey_connection, translation_connection
@@ -481,9 +502,9 @@ def backlog(db: Session, survey: SurveyConfig) -> dict[str, Any]:
     from services.transcription_keys import resolve_transcription_key
 
     account = Account.of(survey)
-    recordings, seconds = _recordings_to_transcribe(db, survey)
-    translations = _missing(db, survey)
-    reviews = _reviews_due(db, survey)
+    recordings, seconds = _recordings_to_transcribe(db, survey) if TRANSCRIBE in steps else (0, 0.0)
+    translations = _missing(db, survey) if TRANSLATE in steps else 0
+    reviews = _reviews_due(db, survey) if REVIEW in steps else 0
 
     key = resolve_transcription_key(db, survey)
     minutes_left = (
@@ -530,11 +551,14 @@ def backlog(db: Session, survey: SurveyConfig) -> dict[str, Any]:
     }
 
 
-def do_backlog(db: Session, survey: SurveyConfig, user: User) -> UUID | None:
+def do_backlog(
+    db: Session, survey: SurveyConfig, user: User, steps: Collection[str] = STEPS
+) -> UUID | None:
     """
     Transcribe, translate and review the answers already in, now, in one
-    background run; send what Kobo should have and doesn't. Returns the run,
-    or None when there was nothing to do. Committed.
+    background run: these steps only (a transcript made here still goes on to
+    its translation and review). Returns the run, or None when there was
+    nothing to do. Committed.
     """
     from etl.hfc_engine import HFCEngine
     from services.ai_review_queue import AIReviewQueuer
@@ -548,7 +572,7 @@ def do_backlog(db: Session, survey: SurveyConfig, user: User) -> UUID | None:
     engine = HFCEngine(db, survey)
     reviews = (
         AIReviewQueuer(db, survey, engine, run_id=run.run_id)
-        if engine.flag_llm_qualitative
+        if REVIEW in steps and engine.flag_llm_qualitative
         else None
     )
     submissions = (
@@ -558,11 +582,11 @@ def do_backlog(db: Session, survey: SurveyConfig, user: User) -> UUID | None:
         .all()
     )
     for submission in submissions:
-        rows = transcriptions.consider(submission)
+        rows = transcriptions.consider(submission) if TRANSCRIBE in steps else []
         if rows:
             db.flush()
             transcriptions.queue(rows)
-        translated = translations.consider_submission(submission)
+        translated = translations.consider_submission(submission) if TRANSLATE in steps else []
         if translated:
             db.flush()
             translations.queue(translated)

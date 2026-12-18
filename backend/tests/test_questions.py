@@ -540,3 +540,41 @@ def test_often_flagged_and_rushed_count_among_the_ones_to_look_at_first():
 def test_no_audit_logs_no_time():
     _, rows = _rows()
     assert rows["hh_size"].time is None
+
+
+def _two_written_questions(times, answers=lambda i: {"why": "No idea", "village": "Bama"}):
+    """Ten submissions of a form with two written questions, and the seconds on each."""
+    tool = {
+        "survey": [
+            {"type": "text", "name": "why", "label": "Explain the credit terms"},
+            {"type": "text", "name": "village", "label": "Name of the village"},
+        ],
+        "choices": [],
+    }
+    subs = []
+    for i in range(10):
+        sub = _sub(i + 1, "e1", answers(i))
+        sub.question_seconds = times(i)
+        subs.append(sub)
+    survey = SurveyConfig(survey_id=uuid4(), config_data={**CONFIG, "kobo_tool": tool})
+    return {row.name: row for row in by_question(subs, survey, []).questions}
+
+
+def test_one_of_two_written_questions_can_be_slow():
+    """Each against the other: with itself in the usual pace, none could reach twice it."""
+    # 60 s for 6 words against 10 s for 5: five times the other's pace.
+    rows = _two_written_questions(lambda i: {"why": 60, "village": 10})
+    assert (rows["why"].time.pace, rows["village"].time.pace) == (5.0, 0.2)
+    assert "slow" in rows["why"].attention
+    assert "slow" not in rows["village"].attention
+
+
+def test_words_written_are_counted_in_the_timed_submissions():
+    """Half the team keeps an audit log, and writes at length."""
+    rows = _two_written_questions(
+        lambda i: {"why": 60, "village": 10} if i < 5 else None,
+        lambda i: {"why": "word " * 20 if i < 5 else "No", "village": "Bama"},
+    )
+    assert rows["why"].time.timed == 5
+    assert rows["why"].time.median_words == 20
+    assert "slow" not in rows["why"].attention  # 60 s for 24 words

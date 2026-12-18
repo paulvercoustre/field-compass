@@ -1,5 +1,7 @@
 """Open answers through the API: one place to set up transcription, translation and AI review."""
 
+import pytest
+
 import routers.open_answers as open_answers_router
 import tests.test_runs_api as runs_api
 from database.models import SurveyConfig
@@ -53,9 +55,9 @@ def test_turning_it_on_needs_consent(client, survey):
 
 def test_saving_writes_all_three_and_does_what_fits(client, db, survey, monkeypatch):
     done = []
-    monkeypatch.setattr(open_answers, "backlog", lambda db, survey: _backlog(3, True))
+    monkeypatch.setattr(open_answers, "backlog", lambda db, survey, steps=None: _backlog(3, True))
     monkeypatch.setattr(
-        open_answers, "do_backlog", lambda db, survey, user: done.append(survey.survey_id)
+        open_answers, "do_backlog", lambda db, survey, user, steps: done.append(survey.survey_id)
     )
 
     response = client.put(
@@ -78,9 +80,11 @@ def test_saving_writes_all_three_and_does_what_fits(client, db, survey, monkeypa
 
 def test_too_much_is_asked_first(client, db, survey, monkeypatch):
     done = []
-    monkeypatch.setattr(open_answers, "backlog", lambda db, survey: _backlog(400, False))
     monkeypatch.setattr(
-        open_answers, "do_backlog", lambda db, survey, user: done.append(survey.survey_id)
+        open_answers, "backlog", lambda db, survey, steps=None: _backlog(400, False)
+    )
+    monkeypatch.setattr(
+        open_answers, "do_backlog", lambda db, survey, user, steps: done.append(survey.survey_id)
     )
 
     body = client.put(
@@ -115,7 +119,9 @@ def test_too_much_is_asked_first(client, db, survey, monkeypatch):
 
 
 def test_survey_put_preserves_open_answers_state(client, db, survey, monkeypatch):
-    monkeypatch.setattr(open_answers, "backlog", lambda db, survey: _backlog(400, False))
+    monkeypatch.setattr(
+        open_answers, "backlog", lambda db, survey, steps=None: _backlog(400, False)
+    )
     client.put(
         URL.format(survey.survey_id),
         json={"enabled": True, "questions": STEPS, "acknowledge": True, "answers_in": "new_only"},
@@ -149,9 +155,9 @@ def test_saved_but_waiting_for_a_confirmed_address(
     client, db, survey, monkeypatch, email_confirmation_required
 ):
     done = []
-    monkeypatch.setattr(open_answers, "backlog", lambda db, survey: _backlog(3, True))
+    monkeypatch.setattr(open_answers, "backlog", lambda db, survey, steps=None: _backlog(3, True))
     monkeypatch.setattr(
-        open_answers, "do_backlog", lambda db, survey, user: done.append(survey.survey_id)
+        open_answers, "do_backlog", lambda db, survey, user, steps: done.append(survey.survey_id)
     )
 
     response = client.put(
@@ -180,3 +186,64 @@ def test_review_all_again_reaches_the_answers_held_back(client, db, survey):
     db.refresh(db_survey)
     assert open_answers.new_only_since(db_survey.config_data, "review") is None
     assert open_answers.new_only_since(db_survey.config_data, "translate") is not None
+
+
+def _chose_only_new(client, survey, monkeypatch, *, fits_now):
+    """Open answers on, "Only new answers" chosen; what is already in ``fits_now`` or doesn't."""
+    asked_for, done = [], []
+
+    def backlog(db, survey, steps=open_answers.STEPS):
+        asked_for.append(set(steps))
+        return _backlog(400, fits_now)
+
+    monkeypatch.setattr(open_answers, "backlog", backlog)
+    monkeypatch.setattr(
+        open_answers, "do_backlog", lambda db, survey, user, steps: done.append(set(steps))
+    )
+    body = client.put(
+        URL.format(survey.survey_id),
+        json={
+            "enabled": True,
+            "questions": STEPS[:1],
+            "acknowledge": True,
+            "answers_in": "new_only",
+        },
+    ).json()
+    assert set(body["settings"]["new_only_since"]) == {"translate"}
+    asked_for.clear()
+    return asked_for, done
+
+
+@pytest.mark.parametrize("fits_now", [True, False])
+def test_only_new_answers_stands_when_something_else_is_saved(
+    client, survey, monkeypatch, fits_now
+):
+    """Not asked again, nor done because a new month's allowance would now cover them."""
+    asked_for, done = _chose_only_new(client, survey, monkeypatch, fits_now=fits_now)
+
+    body = client.put(
+        URL.format(survey.survey_id),
+        json={"enabled": True, "questions": STEPS[:1], "send_to_kobo": False},
+    ).json()
+
+    assert (body["asked"], body["run"], body["backlog"]) == (False, None, None)
+    assert body["settings"]["send_to_kobo"] is False
+    assert set(body["settings"]["new_only_since"]) == {"translate"}
+    assert asked_for == done == []
+
+
+def test_a_question_added_where_only_new_was_chosen_is_asked_about(client, survey, monkeypatch):
+    """Even when it fits: the count includes what the owner left out before."""
+    asked_for, done = _chose_only_new(client, survey, monkeypatch, fits_now=True)
+    more = [*STEPS[:1], {"path": "interview/story", "transcribe": True, "translate": True}]
+    url = URL.format(survey.survey_id)
+
+    body = client.put(url, json={"enabled": True, "questions": more}).json()
+    assert body["asked"] is True
+    # The review gets no new question: it is left alone.
+    assert asked_for == [{"transcribe", "translate"}]
+    assert done == []
+
+    body = client.put(url, json={"enabled": True, "questions": more, "answers_in": "all"}).json()
+    assert done == [{"transcribe", "translate"}]
+    assert body["settings"]["new_only_since"] == {}
