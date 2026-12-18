@@ -336,6 +336,23 @@ class ETLPipeline:
             }.items():
                 stats[key] = stats.get(key, 0) + value
 
+            # Backfill Kobo's deployed form version history now that submissions
+            # are stored, so historical mid-collection edits show accurate counts.
+            try:
+                from services.form_changes import sync_kobo_form_history
+
+                synced_changes = sync_kobo_form_history(self.db, survey_config, self.kobo_fetcher)
+                if synced_changes:
+                    self.db.commit()
+                    logger.info(
+                        "Synced %d historical Kobo form change(s) for survey %s",
+                        synced_changes,
+                        survey_config.survey_id,
+                    )
+            except Exception as exc:  # noqa: BLE001 -- history sync must not fail a pull
+                logger.warning("Could not sync Kobo form history: %s", exc)
+                self.db.rollback()
+
             stats["end_time"] = datetime.utcnow()
             stats["duration_seconds"] = (stats["end_time"] - stats["start_time"]).total_seconds()
 

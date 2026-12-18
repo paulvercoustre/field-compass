@@ -60,7 +60,7 @@ vi.mock('../contexts/ActivityContext', () => ({ useActivity: () => ({ trackRun: 
 vi.mock('../components/ai/SurveyKeyPicker', () => ({
   default: ({ use }: { use: string }) => <span>key picker: {use}</span>,
 }));
-vi.mock('../components/linter/FormLintPanel', () => ({ default: () => null }));
+vi.mock('../services/formChangesApi', () => ({ syncFormAndHistory: vi.fn(async () => ({})) }));
 vi.mock('../components/ui/KoboProjectPicker', () => ({ default: () => null }));
 
 const api = vi.mocked(progressApi);

@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSurvey } from '../contexts/SurveyContext';
 import { getSurveyConfig, updateSurvey, SurveyConfig } from '../services/progressApi';
+import { syncFormAndHistory } from '../services/formChangesApi';
 import { reconstructKoboToolData } from '../utils/koboDataUtils';
 import { labelColumnOf, labelIn } from '../utils/koboLabelUtils';
 import { KoboToolData } from '../types';
@@ -9,8 +10,7 @@ import { Spinner } from '../components/Spinner';
 import SettingsLayout from '../components/ui/SettingsLayout';
 import ErrorMessage from '../components/ui/ErrorMessage';
 import SuccessMessage from '../components/ui/SuccessMessage';
-import { getKoboProjectForm } from '../services/api';
-import { labelColumnFor, parseKoboAssetId } from '../utils/koboUrl';
+import { parseKoboAssetId } from '../utils/koboUrl';
 import CollectionTargets from '../components/ui/CollectionTargets';
 import CollectionTargetsEditor from '../components/ui/CollectionTargetsEditor';
 import { useCollectionTargets } from '../hooks/useCollectionTargets';
@@ -29,15 +29,12 @@ import VariableDropdown from '../components/ui/VariableDropdown';
 import DkStringValues from '../components/ui/DkStringValues';
 import DkNumericCodes from '../components/ui/DkNumericCodes';
 import { readDkCodes, readDkValues, sameDkCodes, sameDkValues } from '../utils/dkSuggestions';
-import FormLintPanel from '../components/linter/FormLintPanel';
-import { koboToolPayload, projectFormToKoboTool } from '../utils/koboForm';
 import OpenAnswersTab from '../components/openAnswers/OpenAnswersTab';
 import SurveyAccessTab from '../components/settings/SurveyAccessTab';
 import OutlierChecksSection from '../components/settings/OutlierChecksSection';
 import McpAccessSection from '../components/settings/McpAccessSection';
 import KoboUpdatesSection from '../components/settings/KoboUpdatesSection';
 import GeneralChecksSection from '../components/settings/GeneralChecksSection';
-import KoboFormSection from '../components/settings/KoboFormSection';
 import DeleteSurveySection from '../components/settings/DeleteSurveySection';
 import { SavedNote, SectionActions } from '../components/settings/SectionControls';
 import KoboProjectPicker from '../components/ui/KoboProjectPicker';
@@ -72,7 +69,7 @@ interface SurveySettingsPageProps {
  * as it is on the server at that moment, so saving one section never writes
  * another's unsaved edits (or an older copy of what someone else saved).
  */
-type SettingsSection = 'basicInfo' | 'coreIdentifiers' | 'koboTool' | 'samplingFrame' | 'generalFlags' | 'outlier';
+type SettingsSection = 'basicInfo' | 'coreIdentifiers' | 'samplingFrame' | 'generalFlags' | 'outlier';
 
 const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, onTabChange }) => {
   const { selectedSurvey, refreshSurveys, setSelectedSurvey } = useSurvey();
@@ -114,11 +111,9 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
   // "Describe a check" and "Use Claude or ChatGPT", asked for from the suggested checks.
   const [customPanelRequest, setCustomPanelRequest] = useState<CustomChecksPanelRequest | null>(null);
 
-  // Kobo tool state
+  // Kobo tool state (used for variable & choice pickers in Settings)
   const [koboToolData, setKoboToolData] = useState<KoboToolData | null>(null);
   const targets = useCollectionTargets(koboToolData);
-  const [koboToolFileName, setKoboToolFileName] = useState<string>('');
-  const [isLoadingTool, setIsLoadingTool] = useState(false);
   const [availableVariables, setAvailableVariables] = useState<string[]>([]);
   // The form's choice rows, carrying names and their label columns.
   const choiceRows: Array<Record<string, any>> = (koboToolData?.choices as any[]) || [];
@@ -269,13 +264,11 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
   /** Show a config's collection targets, or none; drops any unsaved file. */
   /** Show a config's stored Kobo form and label language, or none. */
   const applyKoboTool = (cd: SurveyConfig['config_data']) => {
-    setKoboToolFileName('');
     const tool = cd.kobo_tool;
     if (!(tool && tool.survey && tool.choices)) {
       setKoboToolData(null);
       return;
     }
-    setFormRefreshed(false);
     // Until a language is saved, the one every screen shows (utils/koboLabelUtils).
     setLabelColumnSurvey(labelColumnOf(tool));
     setLabelColumnChoices(tool.label_column_choices ?? labelColumnOf(tool));
@@ -338,7 +331,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
     // from previous survey.
     targets.load(undefined);
     setKoboToolData(null);
-    setKoboToolFileName('');
     setAvailableVariables([]);
     setNumericVariables([]);
 
@@ -415,50 +407,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
   const readFromData = async () =>
     selectedSurvey ? (await getSuggestedChecks(selectedSurvey.survey_id, { count: false })).suggestions : [];
 
-  // Bumped by each successful refresh; the form check runs when it changes.
-  const [formCheckRunKey, setFormCheckRunKey] = useState(0);
-  // A form read from Kobo and not saved yet.
-  const [formRefreshed, setFormRefreshed] = useState(false);
-  // Until it is saved, the refreshed form is what the check reads.
-  const refreshedFormPayload = useMemo(
-    () => (formRefreshed ? koboToolPayload(koboToolData) : null),
-    [formRefreshed, koboToolData]
-  );
-  const savedLabelColumn = labelColumnOf(config?.config_data?.kobo_tool);
-  const isKoboToolDirty = formRefreshed || labelColumnSurvey !== savedLabelColumn;
-
-  const handleRefreshFormFromProject = async (assetId = config?.kobo_asset_id) => {
-    if (!assetId) {
-      setError('This survey has no Kobo project linked, so the form cannot be read.');
-      return;
-    }
-
-    setIsLoadingTool(true);
-    setError(null);
-    try {
-      const form = await getKoboProjectForm(assetId);
-      const language = form.languages[0] || 'default';
-      setKoboToolData(projectFormToKoboTool(form, language));
-      setKoboToolFileName(form.asset_name || assetId);
-      setFormRefreshed(true);
-      // A freshly read form gets checked without the user asking.
-      setFormCheckRunKey((key) => key + 1);
-
-      // Keep the chosen language if the form still has it; otherwise fall back.
-      const available = form.languages.map(labelColumnFor);
-      if (available.length > 0 && !available.includes(labelColumnSurvey)) {
-        setLabelColumnSurvey(available[0]);
-      }
-      if (available.length > 0 && !available.includes(labelColumnChoices)) {
-        setLabelColumnChoices(available[0]);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not read the form from Kobo.');
-    } finally {
-      setIsLoadingTool(false);
-    }
-  };
-
   currentSurveyId.current = selectedSurvey?.survey_id;
 
   /**
@@ -485,23 +433,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
         case 'coreIdentifiers':
           cd.core_identifiers = coreIdentifiers;
           cd.special_values = { ...cd.special_values, ...specialValues };
-          break;
-        case 'koboTool':
-          cd.kobo_tool = koboToolData
-            ? {
-                survey: koboToolData.survey,
-                choices: koboToolData.choices,
-                has_audit: koboToolData.has_audit ?? cd.kobo_tool?.has_audit ?? null,
-                label_column_survey: labelColumnSurvey,
-                label_column_choices: labelColumnChoices,
-              }
-            : cd.kobo_tool
-              ? {
-                  ...cd.kobo_tool,
-                  label_column_survey: labelColumnSurvey,
-                  label_column_choices: labelColumnChoices,
-                }
-              : undefined;
           break;
         case 'samplingFrame':
           cd.sampling_frame = targets.toConfig();
@@ -546,10 +477,18 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
     if (currentSurveyId.current !== surveyId) return;
     setConfig((prev) => (prev ? { ...prev, ...saved } : saved));
     setSavedAt((prev) => ({ ...prev, [section]: new Date() }));
-    if (section === 'koboTool') setFormRefreshed(false);
     if (section === 'samplingFrame') targets.markSaved();
-    // Another project has another form: read it, to save with the Kobo form.
-    if (projectChanged) handleRefreshFormFromProject(pickedAssetId);
+    // Another project has another form: sync it in the background so dropdowns refresh.
+    if (projectChanged) {
+      syncFormAndHistory(surveyId)
+        .then(() => getSurveyConfig(surveyId))
+        .then((refreshed) => {
+          if (currentSurveyId.current !== surveyId) return;
+          setConfig(refreshed);
+          applyKoboTool(refreshed.config_data);
+        })
+        .catch(() => undefined);
+    }
   };
 
   /** Put a section's fields back as last saved: the counterpart of sectionUpdate. */
@@ -579,9 +518,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
         }
         break;
       }
-      case 'koboTool':
-        applyKoboTool(cd);
-        break;
       case 'samplingFrame':
         targets.load(cd.sampling_frame);
         break;
@@ -779,38 +715,6 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
 
         {selectedSurvey && (
           <KoboUpdatesSection surveyId={selectedSurvey.survey_id} onError={setError} onSuccess={setSuccess} />
-        )}
-
-        <KoboFormSection
-          koboToolData={koboToolData}
-          fileName={koboToolFileName}
-          variableCount={availableVariables.length}
-          labelColumn={labelColumnSurvey}
-          onLabelColumnChange={(column) => {
-            // One language for both: showing questions in one language
-            // and their answers in another helps nobody.
-            setLabelColumnSurvey(column);
-            setLabelColumnChoices(column);
-          }}
-          onRefresh={() => handleRefreshFormFromProject()}
-          isRefreshing={isLoadingTool}
-          canRefresh={Boolean(config?.kobo_asset_id)}
-          canEdit={canEditSurvey}
-          controls={sections.controls('koboTool', isKoboToolDirty)}
-          savedAt={savedAt.koboTool}
-        />
-
-        {/* Form readiness: about the Kobo form, so it sits right below it,
-                and re-runs on its own when the form is refreshed above. */}
-        {selectedSurvey && (
-          <FormLintPanel
-            surveyId={selectedSurvey.survey_id}
-            form={refreshedFormPayload}
-            canEdit={canEditSurvey}
-            onRulesAdopted={customChecks.reload}
-            autoRunKey={formCheckRunKey}
-            labelColumn={labelColumnSurvey}
-          />
         )}
 
         {/* Collection Targets */}

@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse
 
 import requests
 
@@ -358,6 +358,67 @@ class KoboFetcher:
             Asset information dictionary
         """
         return self._make_request(f"/assets/{asset_uid}/")
+
+    def get_deployed_versions(
+        self,
+        asset_uid: str,
+        asset_info: dict[str, Any] | None = None,
+        max_versions: int = 30,
+    ) -> list[dict[str, Any]]:
+        """
+        Return deployed versions of a Kobo asset sorted oldest -> newest.
+
+        Kobo's asset detail response includes ``deployed_versions`` with
+        ``{count, next, results: [{uid, url, date_deployed, date_modified, content_hash}]}``.
+        If ``next`` is set, follow same-server pages up to ``max_versions``.
+        """
+        info = asset_info if isinstance(asset_info, dict) else self.get_asset_info(asset_uid)
+        deployed = info.get("deployed_versions")
+        raw: list[dict[str, Any]] = []
+        next_url: str | None = None
+
+        if isinstance(deployed, dict):
+            raw.extend(v for v in (deployed.get("results") or []) if isinstance(v, dict))
+            next_url = deployed.get("next")
+        elif isinstance(deployed, list):
+            raw.extend(v for v in deployed if isinstance(v, dict))
+
+        pages = 1
+        while next_url and pages < 5 and len(raw) < max_versions * 2:
+            if not self._same_server(next_url):
+                break
+            response = self.session.get(next_url, timeout=30)
+            response.raise_for_status()
+            page = response.json()
+            if not isinstance(page, dict):
+                break
+            raw.extend(v for v in (page.get("results") or []) if isinstance(v, dict))
+            next_url = page.get("next")
+            pages += 1
+
+        # Deduplicate by uid and sort chronologically (oldest -> newest).
+        by_uid: dict[str, dict[str, Any]] = {}
+        for item in raw:
+            uid = str(item.get("uid") or "").strip()
+            if uid and uid not in by_uid:
+                by_uid[uid] = item
+
+        ordered = sorted(
+            by_uid.values(),
+            key=lambda v: str(v.get("date_deployed") or v.get("date_modified") or ""),
+        )
+        if len(ordered) > max_versions:
+            ordered = ordered[-max_versions:]
+        return ordered
+
+    def get_asset_version(self, asset_uid: str, version_uid: str) -> dict[str, Any]:
+        """Fetch a specific Kobo form version's full payload (including ``content``)."""
+        safe_asset = quote(str(asset_uid), safe="")
+        safe_version = quote(str(version_uid), safe="")
+        return self._make_request(
+            f"/assets/{safe_asset}/versions/{safe_version}/",
+            params={"format": "json"},
+        )
 
     def list_survey_assets(self, page_size: int = 100, max_pages: int = 10) -> list[dict[str, Any]]:
         """

@@ -2,18 +2,17 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSurvey } from '../contexts/SurveyContext';
 import { RequestedTab, useNavigation } from '../contexts/NavigationContext';
 import { getSurveyConfig, SurveyConfig, updateSurvey } from '../services/progressApi';
-import { getKoboProjectForm } from '../services/api';
 import {
   acknowledgeFormChanges,
   fetchFormChanges,
   FormChangeEntry,
   FormChangeItem,
   FormChangesResponse,
+  syncFormAndHistory,
 } from '../services/formChangesApi';
 import { FORM_TABS, FormTab } from '../utils/appUrl';
 import { reconstructKoboToolData } from '../utils/koboDataUtils';
 import { formLabelColumns, labelColumnOf } from '../utils/koboLabelUtils';
-import { projectFormToKoboTool } from '../utils/koboForm';
 import { KoboToolData } from '../types';
 import { Spinner } from '../components/Spinner';
 import PageHeader from '../components/ui/PageHeader';
@@ -22,6 +21,7 @@ import Banner from '../components/ui/Banner';
 import { Card } from '../components/ui/Card';
 import TableFrame, { STICKY_HEAD } from '../components/ui/TableFrame';
 import FormLintPanel from '../components/linter/FormLintPanel';
+import FormQuestionnaireView from '../components/form/FormQuestionnaireView';
 import { RefreshIcon } from '../components/ui/icons';
 
 const isFormTab = (tab: string | undefined): tab is FormTab => FORM_TABS.some((t) => t.id === tab);
@@ -58,6 +58,12 @@ const changeKindLabel = (item: FormChangeItem): string => {
     case 'audit_changed':
       return 'Audit log';
   }
+};
+
+const sourceLabel = (source: string): string => {
+  if (source === 'kobo_history') return 'Kobo deployment history';
+  if (source === 'manual_refresh') return 'Manual refresh';
+  return 'Detected on Kobo pull';
 };
 
 const severityTone = (severity: FormChangeItem['severity']): string => {
@@ -123,14 +129,17 @@ const ChangeCard: React.FC<{
                 Before collection
               </span>
             )}
-            <span className="text-xs text-gray-500 dark:text-gray-400">
-              {entry.source === 'manual_refresh' ? 'Manual refresh' : 'Detected on Kobo pull'}
-            </span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">{sourceLabel(entry.source)}</span>
             {entry.kobo_version_id && (
               <span className="font-mono text-xs text-gray-400 dark:text-gray-500">
                 {entry.previous_version_id
                   ? `${entry.previous_version_id.slice(0, 8)} → ${entry.kobo_version_id.slice(0, 8)}`
                   : entry.kobo_version_id.slice(0, 8)}
+              </span>
+            )}
+            {typeof entry.submissions_on_version === 'number' && entry.submissions_on_version > 0 && (
+              <span className="text-xs text-gray-500 dark:text-gray-400">
+                · {entry.submissions_on_version.toLocaleString()} collected on this version
               </span>
             )}
           </div>
@@ -228,18 +237,20 @@ const ChangeCard: React.FC<{
 };
 
 /**
- * Top-level Form page: mid-collection Kobo form changes log + Form check linter,
- * with a header bar showing the stored Kobo form status and manual Refresh button.
+ * Top-level Form page: the single home for the survey's Kobo questionnaire
+ * (Questions), deployed version history (Changes), XLSForm readiness linter
+ * (Form check), label language, and Refresh form & history.
  */
 const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
   const { selectedSurvey } = useSurvey();
   const { navigate } = useNavigation();
-  const [tab, setTab] = useState<FormTab>(() => (isFormTab(requestedTab?.tab) ? requestedTab.tab : 'changes'));
+  const [tab, setTab] = useState<FormTab>(() => (isFormTab(requestedTab?.tab) ? requestedTab.tab : 'questions'));
   const [config, setConfig] = useState<SurveyConfig | null>(null);
   const [changesData, setChangesData] = useState<FormChangesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [savingLanguage, setSavingLanguage] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -249,7 +260,7 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
 
   const surveyId = selectedSurvey?.survey_id;
   const canEdit = selectedSurvey?.permission === 'owner' || selectedSurvey?.permission === 'admin';
-  const canAcknowledge = selectedSurvey?.permission !== 'viewer';
+  const canSync = selectedSurvey?.permission !== 'viewer';
 
   const currentSurveyId = useRef<string | undefined>(surveyId);
   currentSurveyId.current = surveyId;
@@ -284,6 +295,7 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
     setError(null);
     setRefreshNotice(null);
     setRefreshing(false);
+    setSavingLanguage(false);
     if (!surveyId) return;
     void loadAll(surveyId);
   }, [surveyId, loadAll]);
@@ -303,32 +315,23 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
   const handleRefreshForm = async () => {
     if (!surveyId || !activeConfig?.kobo_asset_id || refreshing) return;
     const targetSurveyId = activeConfig.survey_id;
-    const assetId = activeConfig.kobo_asset_id;
     setRefreshing(true);
     setError(null);
     setRefreshNotice(null);
     try {
-      const [form, latest] = await Promise.all([getKoboProjectForm(assetId), getSurveyConfig(targetSurveyId)]);
-      const lang = form.languages[0] || '';
-      const nextTool = projectFormToKoboTool(form, lang);
-      const existing = latest.config_data || {};
-      const nextKoboTool = {
-        ...(existing.kobo_tool || {}),
-        survey: nextTool.survey,
-        choices: nextTool.choices,
-        has_audit: nextTool.has_audit ?? null,
-        ...(form.deployed_version_id ? { version_id: form.deployed_version_id } : {}),
-      };
-      await updateSurvey(targetSurveyId, {
-        config_data: {
-          ...existing,
-          kobo_tool: nextKoboTool,
-        },
-      });
+      const result = await syncFormAndHistory(targetSurveyId);
       if (currentSurveyId.current !== targetSurveyId) return;
+      setChangesData(result);
       await loadAll(targetSurveyId);
-      if (currentSurveyId.current === targetSurveyId) {
+      if (currentSurveyId.current !== targetSurveyId) return;
+      if (result.synced_count > 0) {
+        setRefreshNotice(
+          `Synced ${result.synced_count} form ${result.synced_count === 1 ? 'change' : 'changes'} from Kobo’s deployment history.`
+        );
+      } else if (result.form_updated) {
         setRefreshNotice('Form refreshed from Kobo.');
+      } else {
+        setRefreshNotice('Form and deployment history are up to date.');
       }
     } catch (err) {
       if (currentSurveyId.current === targetSurveyId) {
@@ -341,8 +344,42 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
     }
   };
 
+  const handleLanguageChange = async (column: string) => {
+    if (!surveyId || !activeConfig || !canEdit || savingLanguage) return;
+    const targetSurveyId = activeConfig.survey_id;
+    setSavingLanguage(true);
+    setError(null);
+    try {
+      const latest = await getSurveyConfig(targetSurveyId);
+      const existing = latest.config_data || {};
+      const existingTool = existing.kobo_tool;
+      if (!existingTool) return;
+      await updateSurvey(targetSurveyId, {
+        config_data: {
+          ...existing,
+          kobo_tool: {
+            ...existingTool,
+            label_column_survey: column,
+            label_column_choices: column,
+          },
+        },
+      });
+      if (currentSurveyId.current === targetSurveyId) {
+        await loadAll(targetSurveyId);
+      }
+    } catch (err) {
+      if (currentSurveyId.current === targetSurveyId) {
+        setError(err instanceof Error ? err.message : 'Could not save label language.');
+      }
+    } finally {
+      if (currentSurveyId.current === targetSurveyId) {
+        setSavingLanguage(false);
+      }
+    }
+  };
+
   const handleAcknowledgeAll = async () => {
-    if (!surveyId || !canAcknowledge) return;
+    if (!surveyId || !canSync) return;
     const targetSurveyId = surveyId;
     try {
       await acknowledgeFormChanges(targetSurveyId);
@@ -378,17 +415,37 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
             : 'No Kobo form loaded yet'
         }
         actions={
-          canEdit && activeConfig?.kobo_asset_id ? (
-            <button
-              type="button"
-              onClick={handleRefreshForm}
-              disabled={refreshing}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
-            >
-              {refreshing ? <Spinner size="sm" className="text-current" /> : <RefreshIcon className="h-3.5 w-3.5" />}
-              <span>{refreshing ? 'Reading form…' : 'Refresh form'}</span>
-            </button>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            {languages.length > 1 && canEdit && (
+              <label className="inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                <span className="hidden sm:inline">Language</span>
+                <select
+                  aria-label="Label language"
+                  value={labelColumn}
+                  disabled={savingLanguage}
+                  onChange={(e) => void handleLanguageChange(e.target.value)}
+                  className="h-8 rounded-md border border-gray-300 bg-white px-2.5 text-xs font-medium text-gray-800 shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                >
+                  {languages.map((column) => (
+                    <option key={column} value={column}>
+                      {column.replace('label::', '')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {canSync && activeConfig?.kobo_asset_id && (
+              <button
+                type="button"
+                onClick={handleRefreshForm}
+                disabled={refreshing}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
+              >
+                {refreshing ? <Spinner size="sm" className="text-current" /> : <RefreshIcon className="h-3.5 w-3.5" />}
+                <span>{refreshing ? 'Syncing from Kobo…' : 'Refresh form'}</span>
+              </button>
+            )}
+          </div>
         }
       />
 
@@ -422,24 +479,49 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
                 </SubTabButton>
               ))}
             </div>
-            {tab === 'changes' && unackCount > 0 && canAcknowledge && (
+            {tab === 'changes' && unackCount > 0 && canSync && (
               <button type="button" onClick={handleAcknowledgeAll} className={`text-sm ${link}`}>
                 Mark all reviewed
               </button>
             )}
           </div>
 
+          {tab === 'questions' && (
+            <section aria-label="Questionnaire">
+              <FormQuestionnaireView
+                survey={koboToolData?.survey ?? []}
+                choices={koboToolData?.choices ?? []}
+                labelColumn={labelColumn}
+              />
+            </section>
+          )}
+
           {tab === 'changes' && (
             <section aria-label="Form changes" className="space-y-4">
               {!activeChanges || activeChanges.changes.length === 0 ? (
                 <div className="mx-auto max-w-xl py-16 text-center">
                   <h2 className="mb-1 text-sm font-medium text-gray-900 dark:text-white">
-                    No form changes detected yet
+                    No form changes recorded yet
                   </h2>
                   <p className="text-sm text-gray-500 dark:text-gray-400">
-                    Every Kobo pull checks whether the deployed form changed and logs added, removed, or edited
-                    questions here, along with any active checks they affect.
+                    Every Kobo pull syncs deployed form versions and logs added, removed, or edited questions here,
+                    along with any active checks they affect.
                   </p>
+                  {canSync && activeConfig?.kobo_asset_id && (
+                    <button
+                      type="button"
+                      onClick={handleRefreshForm}
+                      disabled={refreshing}
+                      className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 shadow-xs hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
+                    >
+                      {refreshing ? (
+                        <Spinner size="sm" className="text-current" />
+                      ) : (
+                        <RefreshIcon className="h-3.5 w-3.5" />
+                      )}
+                      <span>{refreshing ? 'Syncing from Kobo…' : 'Sync version history from Kobo'}</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 activeChanges.changes.map((entry, index) => (

@@ -42,9 +42,9 @@ export const PAGE_HELP: Partial<Record<View, PageHelp>> = {
   form: {
     title: 'Form',
     lines: [
-      'Every change to the Kobo form detected during collection is logged under Changes, with any affected checks.',
+      'Browse the questionnaire under Questions, including choices, skip logic and constraints.',
+      'See every Kobo deployment detected before or during collection under Changes, with any affected checks.',
       'Run Form check to catch skip-logic, constraint or wording issues in the XLSForm.',
-      'Click Refresh form to pull the latest deployed version from Kobo right away.',
     ],
   },
   settings: {

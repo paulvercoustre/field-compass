@@ -26,6 +26,7 @@ vi.mock('../components/linter/FormLintPanel', () => ({
 const getSurveyConfig = vi.fn();
 const updateSurvey = vi.fn();
 const fetchFormChanges = vi.fn();
+const syncFormAndHistory = vi.fn();
 const acknowledgeFormChanges = vi.fn();
 
 vi.mock('../services/progressApi', () => ({
@@ -35,11 +36,8 @@ vi.mock('../services/progressApi', () => ({
 
 vi.mock('../services/formChangesApi', () => ({
   fetchFormChanges: (...args: unknown[]) => fetchFormChanges(...args),
+  syncFormAndHistory: (...args: unknown[]) => syncFormAndHistory(...args),
   acknowledgeFormChanges: (...args: unknown[]) => acknowledgeFormChanges(...args),
-}));
-
-vi.mock('../services/api', () => ({
-  getKoboProjectForm: vi.fn(),
 }));
 
 describe('FormPage', () => {
@@ -58,15 +56,59 @@ describe('FormPage', () => {
       kobo_asset_id: 'a123',
       config_data: {
         kobo_tool: {
-          survey: [{ name: 'income', type: 'integer', 'label::English (en)': 'Monthly income' }],
-          choices: [],
+          survey: [
+            {
+              name: 'income',
+              type: 'integer',
+              'label::English (en)': 'Monthly income',
+              group_path: 'economics',
+              'group_label::English (en)': 'Household economics',
+              required: 'yes',
+              constraint: '. >= 0',
+            },
+            {
+              name: 'water',
+              type: 'select_one',
+              list_name: 'water_sources',
+              'label::English (en)': 'Primary water source',
+              group_path: 'economics',
+              'group_label::English (en)': 'Household economics',
+            },
+          ],
+          choices: [
+            { list_name: 'water_sources', name: 'piped', 'label::English (en)': 'Piped water' },
+            { list_name: 'water_sources', name: 'well', 'label::English (en)': 'Protected well' },
+          ],
           has_audit: true,
         },
       },
     });
   });
 
-  it('shows detected mid-collection form changes and affected checks', async () => {
+  it('opens on the Questions tab and lets users browse and search the questionnaire', async () => {
+    fetchFormChanges.mockResolvedValue({
+      survey_id: 's-1',
+      current_version_id: 'v2abcdef99',
+      unacknowledged_count: 1,
+      unacknowledged_mid_collection: 1,
+      changes: [],
+    });
+
+    const view = render(<FormPage />);
+    await waitFor(() => expect(view.getByText('Monthly income')).toBeTruthy());
+    expect(view.getByText('Household economics')).toBeTruthy();
+    expect(view.getByText('Primary water source')).toBeTruthy();
+    expect(view.getByText('Piped water')).toBeTruthy();
+    expect(view.getByText('. >= 0')).toBeTruthy();
+
+    fireEvent.change(view.getByRole('searchbox', { name: 'Find a question or choice' }), {
+      target: { value: 'Protected well' },
+    });
+    expect(view.queryByText('Monthly income')).toBeNull();
+    expect(view.getByText('Primary water source')).toBeTruthy();
+  });
+
+  it('shows detected mid-collection form changes and affected checks on the Changes tab', async () => {
     fetchFormChanges.mockResolvedValue({
       survey_id: 's-1',
       current_version_id: 'v2abcdef99',
@@ -76,10 +118,11 @@ describe('FormPage', () => {
         {
           change_id: 1,
           detected_at: '2026-12-17T09:00:00Z',
-          source: 'pull',
+          source: 'kobo_history',
           kobo_version_id: 'v2abcdef99',
           previous_version_id: 'v100000011',
           submissions_before: 142,
+          submissions_on_version: 58,
           mid_collection: true,
           summary: {
             questions_added: 1,
@@ -122,8 +165,10 @@ describe('FormPage', () => {
       ],
     });
 
-    const view = render(<FormPage />);
+    const view = render(<FormPage requestedTab={{ tab: 'changes', at: 1 }} />);
     await waitFor(() => expect(view.getByText(/Mid-collection · after 142 submissions/)).toBeTruthy());
+    expect(view.getByText(/Kobo deployment history/)).toBeTruthy();
+    expect(view.getByText(/58 collected on this version/)).toBeTruthy();
     expect(view.getByText(/1 removed · 1 added · 1 edited/)).toBeTruthy();
     expect(view.getByText('Active Field Compass checks affected by this change')).toBeTruthy();
     expect(view.getByText('Water source check')).toBeTruthy();
@@ -136,7 +181,7 @@ describe('FormPage', () => {
     expect(view.getByText('Mock FormLintPanel')).toBeTruthy();
   });
 
-  it('shows calm empty state when no form changes exist', async () => {
+  it('offers Sync version history from Kobo when no form changes exist yet', async () => {
     fetchFormChanges.mockResolvedValue({
       survey_id: 's-1',
       current_version_id: null,
@@ -144,9 +189,21 @@ describe('FormPage', () => {
       unacknowledged_mid_collection: 0,
       changes: [],
     });
+    syncFormAndHistory.mockResolvedValue({
+      survey_id: 's-1',
+      current_version_id: 'v2abcdef99',
+      unacknowledged_count: 1,
+      unacknowledged_mid_collection: 1,
+      changes: [],
+      form_updated: false,
+      synced_count: 2,
+    });
 
-    const view = render(<FormPage />);
-    await waitFor(() => expect(view.getByText('No form changes detected yet')).toBeTruthy());
+    const view = render(<FormPage requestedTab={{ tab: 'changes', at: 1 }} />);
+    await waitFor(() => expect(view.getByText('No form changes recorded yet')).toBeTruthy());
+    fireEvent.click(view.getByRole('button', { name: 'Sync version history from Kobo' }));
+    await waitFor(() => expect(syncFormAndHistory).toHaveBeenCalledWith('s-1'));
+    await waitFor(() => expect(view.getByText(/Synced 2 form changes from Kobo/)).toBeTruthy());
   });
 
   it('hides stale survey config and refresh button while switching to another survey', async () => {
