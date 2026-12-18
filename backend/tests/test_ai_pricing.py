@@ -16,11 +16,15 @@ def _fresh_table():
 
 
 def test_input_and_output_at_list_price():
-    # gpt-4o-mini: 0.15 in, 0.60 out per 1M tokens = micro-dollars per token
-    assert cost_usd_micros("gpt-4o-mini", 1000, 500) == 450
+    # gpt-6.2-sol: 2.00 in, 10.00 out per 1M tokens = micro-dollars per token
+    assert cost_usd_micros("gpt-6.2-sol", 1000, 500) == 7000
+    # gpt-6-luna: 0.10 in, 0.50 out per 1M tokens
+    assert cost_usd_micros("gpt-6-luna", 1000, 500) == 350
 
 
 def test_cached_input_is_billed_at_its_own_rate():
+    # gpt-6-luna: 700 x 0.10 + 300 x 0.01 + 0 output
+    assert cost_usd_micros("gpt-6-luna", 1000, 0, cached_input_tokens=300) == 73
     # gpt-5-mini: 700 x 0.25 + 300 x 0.025 + 0 output
     assert cost_usd_micros("gpt-5-mini", 1000, 0, cached_input_tokens=300) == 182
 

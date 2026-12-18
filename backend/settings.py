@@ -138,7 +138,7 @@ class Settings(BaseModel):
     # --- AI on the operator's key ---------------------------------------------
     openai_api_key: str | None = None
     openai_base_url: str | None = None
-    openai_model: str = "gpt-5-mini"
+    openai_model: str = "gpt-6-luna"
     openai_rule_gen_model: str | None = None  # openai_model when unset
     openai_qual_check_model: str | None = None  # openai_model when unset
     openai_translation_model: str | None = None  # the review model when unset
