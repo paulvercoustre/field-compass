@@ -200,7 +200,7 @@ describe('OpenAnswersTab', () => {
     expect(within(dialog).getByText(/more than this month’s included usage/)).toBeTruthy();
 
     // Going back closes the dialog without saving and keeps the draft.
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Back to questions' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back' }));
     expect(view.queryByRole('dialog')).toBeNull();
     expect(mocked.saveOpenAnswers).toHaveBeenCalledTimes(1);
     expect((view.getByLabelText('why label') as HTMLInputElement).checked).toBe(false);

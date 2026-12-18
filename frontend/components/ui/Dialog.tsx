@@ -102,7 +102,7 @@ const Dialog: React.FC<DialogProps> = ({ open, title, onClose, busy = false, chi
         </div>
         {actions && (
           <div
-            className={`flex justify-end gap-3 ${sheet ? 'border-t border-gray-100 px-4 py-3 dark:border-gray-800' : 'mt-5'}`}
+            className={`flex flex-wrap justify-end gap-3 ${sheet ? 'border-t border-gray-100 px-4 py-3 dark:border-gray-800' : 'mt-5'}`}
           >
             {actions}
           </div>

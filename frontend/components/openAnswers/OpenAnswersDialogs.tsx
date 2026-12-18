@@ -116,7 +116,7 @@ export const AnswersInDialog: React.FC<AnswersInDialogProps> = ({
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            {savingPending ? 'Back to questions' : 'Cancel'}
+            {savingPending ? 'Back' : 'Cancel'}
           </Button>
           <Button variant="secondary" onClick={() => onChoose('new_only')} disabled={busy}>
             Only new answers
