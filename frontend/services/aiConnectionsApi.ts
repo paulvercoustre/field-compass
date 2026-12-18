@@ -99,7 +99,7 @@ export const providerName = (preset: string): string =>
   preset;
 
 export const AI_PRESETS: Record<AIPreset, { name: string; baseUrl: string; modelHint: string; note?: string }> = {
-  openai: { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', modelHint: 'gpt-4o-mini' },
+  openai: { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', modelHint: 'gpt-6-luna' },
   azure: {
     name: 'Azure OpenAI',
     baseUrl: 'https://YOUR-RESOURCE.openai.azure.com/openai/v1/',
@@ -112,7 +112,7 @@ export const AI_PRESETS: Record<AIPreset, { name: string; baseUrl: string; model
     modelHint: 'claude-haiku-4-5',
     note: "Uses Anthropic's OpenAI-compatible endpoint with a Claude API key. Use a Claude model name.",
   },
-  openrouter: { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', modelHint: 'openai/gpt-4o-mini' },
+  openrouter: { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', modelHint: 'openai/gpt-6-luna' },
   mistral: { name: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', modelHint: 'mistral-small-latest' },
   groq: { name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', modelHint: 'llama-3.3-70b-versatile' },
   self_hosted: {

@@ -100,8 +100,8 @@ class TestSpend:
         )
 
         budget = ai_budget.current(test_db, NOW)
-        # gpt-4o's input ($2.50 per 1M) and gpt-5's output ($10), and $0.22 an hour of audio
-        assert budget.spent_micros == 2 * (1000 * 2.5 + 100 * 10) + 220_000
+        # gpt-6.3-astra's input ($8.00 per 1M) and output ($40.00), and $0.22 an hour of audio
+        assert budget.spent_micros == 2 * (1000 * 8 + 100 * 40) + 220_000
         assert [(item.model, item.calls) for item in budget.unpriced] == [
             ("gpt-9", 2),
             ("scribe_v9", 1),
