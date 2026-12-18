@@ -315,6 +315,30 @@ describe('OpenAnswersTab', () => {
     expect(view.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 
+  it('never ticks recordings asking for personal information with All', async () => {
+    const view = await renderTab(
+      settings({
+        questions: [
+          question('story', 'audio', false),
+          question('market', 'audio', false),
+          question('resp_voice', 'audio', false, { personal: true }),
+        ],
+      })
+    );
+    const transcribed = (path: string) =>
+      (view.getByLabelText(`Transcribe: ${path} label`) as HTMLInputElement).checked;
+    const column = () => within(view.getByRole('columnheader', { name: /^Transcribe/ }));
+
+    fireEvent.click(view.getByRole('button', { name: 'Adjust per question' }));
+    fireEvent.click(column().getByRole('button', { name: 'All' }));
+    expect(['story', 'market', 'resp_voice'].map(transcribed)).toEqual([true, true, false]);
+
+    // Every one it can tick is ticked: it now clears the column, one ticked by hand included.
+    fireEvent.click(view.getByLabelText('Transcribe: resp_voice label'));
+    fireEvent.click(column().getByRole('button', { name: 'None' }));
+    expect(['story', 'market', 'resp_voice'].map(transcribed)).toEqual([false, false, false]);
+  });
+
   it('supports Unselect all and Select all while keeping PII excluded', async () => {
     const view = await renderTab(settings());
 

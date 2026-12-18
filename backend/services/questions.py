@@ -247,7 +247,7 @@ def _question_time(
     screen_with: int,
     *,
     q_type: str = "",
-    answer_words: list[int] | None = None,
+    answer_words: list[tuple[int, int]] | None = None,
 ) -> tuple[QuestionTime | None, set[int], float | None]:
     """
     Time on a question: its median; the answers given in under a third of it
@@ -255,7 +255,8 @@ def _question_time(
     read out; and its seconds per word, for pace against similar questions.
     A screen shared with other questions has no pace of its own, nor capture
     types (audio/photo/GPS), nor a label of a word or two; for written answers,
-    the median words written are counted alongside the prompt's words.
+    the median words written in the timed submissions are counted alongside the
+    prompt's words.
     """
     if not answers:
         return None, set(), None
@@ -268,7 +269,9 @@ def _question_time(
     rushed_enums = {enum for value, _, enum in answers if value < under and enum is not None}
     timed_enums = {enum for _, _, enum in answers if enum is not None}
     width, bins, rushed_bins = _time_bins(seconds, under)
-    median_written = round(median(answer_words)) if q_type == "text" and answer_words else None
+    timed = {sub for _, sub, _ in answers}
+    written = [count for count, sub in answer_words or [] if sub in timed]
+    median_written = round(median(written)) if q_type == "text" and written else None
     if screen_with or len(answers) < MIN_ANSWERS or q_type in _CAPTURE_TYPES:
         per_word = None
     elif q_type == "text":
@@ -397,7 +400,10 @@ class _Tally:
     seconds: dict[str, list[tuple[float, int, str | None]]] = field(
         default_factory=lambda: defaultdict(list)
     )
-    answer_words: dict[str, list[int]] = field(default_factory=lambda: defaultdict(list))
+    # Words written, and the submission: only the timed ones count for the pace.
+    answer_words: dict[str, list[tuple[int, int]]] = field(
+        default_factory=lambda: defaultdict(list)
+    )
     screen_of: dict[str, str] = field(default_factory=dict)
     timed_submissions: int = 0
     _field_question: dict[str, str | None] = field(default_factory=dict)
@@ -496,7 +502,7 @@ class _Tally:
         ):
             self.numbers[name].append((number, submission))
         elif not is_dk and q.type == "text":
-            self.answer_words[name].append(_words(str(value)))
+            self.answer_words[name].append((_words(str(value)), submission))
 
     def _question_of(self, issue_field: str) -> str | None:
         """
@@ -707,22 +713,26 @@ def by_question(
         )
         rows.append((row, tally.dk[name] | flagged | rushed, per_word))
 
-    # Reading pace for choice/numeric/date questions; written pace for text questions
-    # (comparing text against other text questions, never against quick-tap choices).
+    # Reading pace for choice/numeric/date questions; written pace for text questions:
+    # each against the form's other text questions, never against quick-tap choices.
+    # Not itself included, or with two of them neither could be twice the usual pace.
     form_paces = [
         per_word for row, _, per_word in rows if per_word is not None and row.type != "text"
     ]
-    text_paces = [
-        per_word for row, _, per_word in rows if per_word is not None and row.type == "text"
-    ]
+    text_paces = {
+        row.name: per_word
+        for row, _, per_word in rows
+        if per_word is not None and row.type == "text"
+    }
     form_pace = median(form_paces) if form_paces else None
-    text_pace = median(text_paces) if len(text_paces) >= 2 else None
     for row, _, per_word in rows:
         if row.time and per_word is not None:
-            if row.type == "text" and text_pace:
-                row.time.pace = round(per_word / text_pace, 1)
-                row.time.pace_basis = "text"
-            elif row.type != "text" and form_pace:
+            if row.type == "text":
+                others = [pace for name, pace in text_paces.items() if name != row.name]
+                if others and (usual := median(others)):
+                    row.time.pace = round(per_word / usual, 1)
+                    row.time.pace_basis = "text"
+            elif form_pace:
                 row.time.pace = round(per_word / form_pace, 1)
                 row.time.pace_basis = "form"
         row.attention = _attention(row, bool(form.conditions[row.name]), total)

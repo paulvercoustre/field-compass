@@ -129,7 +129,14 @@ def test_report_is_self_contained_complete_and_reproducible(client):
         rule = ValidationRule(
             survey_id=survey.survey_id,
             rule_name="Income consistency",
-            rule_data={"formula": "income >= 0", "description": "Income cannot be negative"},
+            # As the app and MCP store a check (routers/validation_rules.py).
+            rule_data={
+                "syntax": "xlsform",
+                "check_id": "rule_income",
+                "check_expression": "${income} < 0 and ${hh_size} > 1",
+                "issue": "Income cannot be negative",
+                "variables_involved": ["income", "hh_size"],
+            },
             is_active=True,
         )
         db.add(rule)
@@ -202,6 +209,8 @@ def test_report_is_self_contained_complete_and_reproducible(client):
     assert "aKoboProject123" in body
     assert "Validation rule hash" in body
     assert "Income consistency" in body
+    # What a check tests, not only its message: someone else can run it again.
+    assert "Income cannot be negative — ${income} &lt; 0 and ${hh_size} &gt; 1" in body
     assert "Interview too short" in body
     assert "enum_a" in body
     assert "enum_b" in body
