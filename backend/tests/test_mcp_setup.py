@@ -215,10 +215,11 @@ class TestAddSurvey:
                 "today",
                 "enumerator_id",
             ]
-            # It turns its suggested checks on by itself, as any new survey does.
+            # It turns its suggested checks on by itself, and is counted, as any new survey is.
             assert is_new_survey(config)
-            event = db.query(AppEvent).filter(AppEvent.kind == app_events.SURVEY_CREATED).one()
-            assert event.details == {"via": "assistant"}
+            assert (
+                db.query(AppEvent).filter(AppEvent.kind == app_events.SURVEY_CREATED).count() == 1
+            )
 
         # The assistant can go on to write its checks.
         assert added["survey_id"] in [

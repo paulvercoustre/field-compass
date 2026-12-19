@@ -145,13 +145,11 @@ def create_survey(
     name: str,
     kobo_asset_id: str | None,
     config_data: dict[str, Any],
-    *,
-    via: str | None = None,
 ) -> tuple[SurveyConfig, Run | None]:
     """
     Make the survey, owned by ``user``, and start pulling its submissions.
     Returns it with its first pull (None when the schedule will do it).
-    Committed. ``via``: "assistant" when an assistant made it.
+    Committed.
     """
     # Names are unique among the owner's own surveys: another account's say
     # nothing to this one.
@@ -176,13 +174,7 @@ def create_survey(
     )
     db.add(survey)
     db.flush()
-    app_events.record(
-        db,
-        app_events.SURVEY_CREATED,
-        user=user,
-        survey_id=survey.survey_id,
-        details={"via": via} if via else None,
-    )
+    app_events.record(db, app_events.SURVEY_CREATED, user=user, survey_id=survey.survey_id)
     app_events.record_checks_on(db, user, survey)
     db.commit()
     db.refresh(survey)

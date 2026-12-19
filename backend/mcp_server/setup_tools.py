@@ -244,9 +244,7 @@ def add_survey(
         survey_name = ((name or "").strip() or (form.asset_name or "").strip() or asset_uid)[:255]
         config = new_surveys.default_config(form)
         try:
-            survey, first_pull = new_surveys.create_survey(
-                db, user, survey_name, asset_uid, config, via="assistant"
-            )
+            survey, first_pull = new_surveys.create_survey(db, user, survey_name, asset_uid, config)
         except new_surveys.SurveyNameTaken as exc:
             raise ToolError(f"{exc.message}: give this one another name.") from exc
 
