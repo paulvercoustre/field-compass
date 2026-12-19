@@ -28,6 +28,7 @@ from services import (
     kobo_form,
     kobo_updates,
     mailer,
+    new_surveys,
     open_answers,
     suggested_checks,
 )
@@ -35,7 +36,6 @@ from services.ai_providers import survey_connection
 from services.auth import CurrentUser, get_user_by_email
 from services.database import DbSession
 from services.email_confirmation import require_confirmed_for_ai
-from services.kobo_servers import user_server
 from services.permissions import (
     OwnedSurvey,
     ViewableSurvey,
@@ -205,49 +205,16 @@ def create_survey(
     Create a new survey configuration.
     The current user becomes the owner of the survey.
     """
-    # Names are unique among the owner's own surveys: another account's say
-    # nothing to this one.
-    existing = (
-        db.query(SurveyConfig)
-        .filter(
-            SurveyConfig.user_id == current_user.user_id,
-            SurveyConfig.survey_name == survey_data.survey_name,
+    try:
+        survey, first_pull = new_surveys.create_survey(
+            db,
+            current_user,
+            survey_data.survey_name,
+            survey_data.kobo_asset_id,
+            survey_data.config_data,
         )
-        .first()
-    )
-
-    if existing:
-        raise HTTPException(
-            status_code=400,
-            detail=f"You already have a survey named '{survey_data.survey_name}'",
-        )
-
-    # Create new survey with current user as owner
-    survey = SurveyConfig(
-        survey_name=survey_data.survey_name,
-        kobo_asset_id=survey_data.kobo_asset_id,
-        # The project is on the server the owner's Kobo account is on; every
-        # pull for the survey goes there (services/kobo_servers.py).
-        kobo_api_url=user_server(current_user),
-        # A new survey turns suggested checks on by itself once its data is
-        # in (services/suggested_checks.py); surveys made before never do.
-        config_data=suggested_checks.mark_new(survey_data.config_data),
-        user_id=current_user.user_id,  # Set owner
-    )
-
-    db.add(survey)
-    db.flush()
-    app_events.record(db, app_events.SURVEY_CREATED, user=current_user, survey_id=survey.survey_id)
-    app_events.record_checks_on(db, current_user, survey)
-    db.commit()
-    db.refresh(survey)
-
-    logger.info(f"User {current_user.user_id} created survey {survey.survey_id}")
-
-    # Its submissions start coming in now, as they will by themselves from
-    # then on (services/kobo_updates.py): nobody has to know to pull.
-    first_pull = kobo_updates.start_first_pull(db, survey, current_user)
-    db.refresh(survey)
+    except new_surveys.SurveyNameTaken as exc:
+        raise HTTPException(status_code=400, detail=exc.message) from exc
 
     return {
         "survey_id": str(survey.survey_id),
