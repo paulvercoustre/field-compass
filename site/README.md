@@ -9,8 +9,10 @@ site/
 ├── privacy/     # privacy notice and sub-processor list, linked from the app
 ├── terms/       # terms of service, accepted at sign-up
 ├── dpa/         # data processing agreement, accepted at sign-up
+├── assistant/   # connecting an AI assistant (MCP), one section per assistant
 ├── styles.css   # hand-written, mirrors the app's dark indigo palette
-└── main.js      # one listener that borders the nav on scroll
+├── main.js      # borders the nav on scroll, carries campaign tags to the app
+└── providers.js # the assistant page's tabs and copy buttons
 ```
 
 ## 1. Point it at your app
@@ -101,7 +103,7 @@ pipeline, so nothing else notices when that deploy breaks.
 It asserts, with retries to allow for Cloudflare's build finishing after the
 workflow starts: the page returns 200; it is the marketing page and not the app
 shell; the CSP and framing headers are present; the CTAs point at the app with
-no placeholder host left behind; `/privacy/`, `/terms/` and `/dpa/` are served;
+no placeholder host left behind; `/privacy/`, `/terms/`, `/dpa/` and `/assistant/` are served;
 and `set-app-url.sh` and `README.md` still 404.
 
 It does **not** check that the newest commit is live — there is no build step
@@ -133,6 +135,14 @@ are Cloudflare-specific — reimplement the headers for the host you pick, or yo
 lose the CSP.
 
 ## Notes
+
+- **The assistant page.** `assistant/` says how to connect each AI assistant
+  to Field Compass. Each assistant is one `<section class="provider">`, with an
+  `id` (its link: `/assistant/#gemini`) and a `data-name` (its tab):
+  `providers.js` builds the tabs from those sections, so an assistant is added
+  by copying one. Keep the steps in step with the app's own
+  (`frontend/components/ai/ConnectSteps.tsx`). Assistants are named in words,
+  not logos: OpenAI, Anthropic and Google each require permission to use theirs.
 
 - **Legal pages.** `privacy/`, `terms/` and `dpa/` are Fieldcompass.org's
   privacy notice, terms of service and data processing agreement. When one
