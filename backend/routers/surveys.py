@@ -31,6 +31,7 @@ from services import (
     new_surveys,
     open_answers,
     suggested_checks,
+    survey_settings,
 )
 from services.ai_providers import survey_connection
 from services.auth import CurrentUser, get_user_by_email
@@ -285,12 +286,10 @@ def update_survey(
                 incoming["mcp_access_enabled"] = existing_config["mcp_access_enabled"]
             else:
                 incoming.pop("mcp_access_enabled", None)
-        if incoming != existing_config:
-            # The checks may have changed: they apply to what is in already.
-            kobo_updates.update_soon(db, survey)
         old_tool = existing_config.get("kobo_tool")
         new_tool = incoming.get("kobo_tool")
-        survey.config_data = incoming
+        # The checks may have changed: they apply to what is in already.
+        survey_settings.save(db, survey, current_user, incoming)
         if (
             not other_project
             and isinstance(old_tool, dict)
@@ -308,7 +307,6 @@ def update_survey(
                 kobo_version_id=new_tool.get("version_id"),
                 previous_version_id=old_tool.get("version_id"),
             )
-        app_events.record_checks_on(db, current_user, survey)
 
     if other_project:
         kobo_form.project_changed(survey)

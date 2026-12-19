@@ -18,6 +18,7 @@ const CAN = [
   'See the projects in your Kobo account and add them as surveys, using the Kobo key saved here (never shown to it)',
   'Test checks on your data, seeing the answers those checks read for a few submissions',
   'Add, turn on, change, switch off and delete checks on surveys you can edit',
+  'Change the settings of surveys you own, such as the codes that mean "don\'t know"',
 ];
 
 /**

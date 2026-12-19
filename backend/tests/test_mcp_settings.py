@@ -1,0 +1,182 @@
+"""
+A survey's settings from an assistant: reading them, and its owner changing
+them, checked against the form as the settings page checks them.
+"""
+
+from uuid import UUID
+
+import pytest
+
+from database.models import SurveyConfig, UpdateSchedule
+from services.survey_config import built_in_checks
+from tests.test_api_endpoints import TestingSessionLocal
+from tests.test_mcp_server import (  # noqa: F401 -- fixture
+    _survey,
+    _token,
+    call,
+    client,
+    rpc,
+)
+
+
+def _config(survey_id):
+    with TestingSessionLocal() as db:
+        return db.get(SurveyConfig, UUID(survey_id)).config_data
+
+
+def _change(client, survey_id, **changes):  # noqa: F811
+    return call(client, _token(), "update_survey_settings", survey_id=survey_id, changes=changes)
+
+
+def test_read_as_the_checks_read_them(client):  # noqa: F811
+    settings = call(client, _token(), "get_survey_settings", survey_id=_survey())
+    assert settings["you_can_change_them"] is True
+    assert settings["identifiers"]["enumerator"] == "enumerator_id"
+    assert settings["identifiers"]["consent"] is None
+    assert settings["dont_know"] == {"numeric_codes": [-99], "answer_options": ["dont_know"]}
+    assert settings["checks"]["weekend"]["on"] is False
+    assert settings["settings_page"].endswith("/settings")
+
+
+def test_viewers_read_but_only_the_owner_changes(client):  # noqa: F811
+    for level in ("viewer", "editor"):
+        survey_id = _survey(level)
+        assert (
+            call(client, _token(), "get_survey_settings", survey_id=survey_id)[
+                "you_can_change_them"
+            ]
+            is False
+        )
+        said = _change(client, survey_id, dont_know={"numeric_codes": [-98]})
+        assert "Only the survey's owner" in said["error"]
+
+
+def test_the_dont_know_code_of_number_answers(client):  # noqa: F811
+    survey_id = _survey()
+    result = _change(client, survey_id, dont_know={"numeric_codes": [-98, -999, -98]})
+    assert result["saved"] is True
+    assert result["dont_know"]["numeric_codes"] == [-98, -999]
+    config = _config(survey_id)
+    assert config["special_values"]["dk_value"] == [-98, -999]
+    # Left out: left as it was.
+    assert config["special_values"]["dk_string_value"] == ["dont_know"]
+    # The stored submissions are checked again with the new code.
+    with TestingSessionLocal() as db:
+        assert db.get(UpdateSchedule, UUID(survey_id)).recheck_at is not None
+
+    assert (
+        _change(client, survey_id, dont_know={"numeric_codes": []})["dont_know"]["numeric_codes"]
+        == []
+    )
+
+
+def test_identifiers_options_and_dates_are_checked_against_the_form(client):  # noqa: F811
+    survey_id = _survey()
+    before = _config(survey_id)
+    said = _change(
+        client,
+        survey_id,
+        identifiers={"consent": "consent_given"},
+        dont_know={"answer_options": ["Don't know"]},
+        collection_period={"start": "2026-12-20", "end": "2026-12-01"},
+        interview_length={"min_minutes": 60, "max_minutes": 30},
+    )["error"]
+    assert "Nothing was saved" in said
+    assert "no question named 'consent_given'" in said
+    assert "use its name, not its label" in said
+    assert "ends before it starts" in said
+    assert "below the longest" in said
+    assert _config(survey_id) == before
+
+
+def test_identifiers_period_and_length(client):  # noqa: F811
+    survey_id = _survey()
+    result = _change(
+        client,
+        survey_id,
+        identifiers={"enumerator": "", "date_interview": "today"},
+        collection_period={"start": "2026-12-01", "end": "2026-12-31"},
+        interview_length={"min_minutes": 15},
+    )
+    assert result["identifiers"]["enumerator"] is None
+    assert result["identifiers"]["date_interview"] == "today"
+    assert result["collection_period"] == {"start": "2026-12-01", "end": "2026-12-31"}
+    assert result["interview_length"] == {"min_minutes": 15, "max_minutes": None}
+    config = _config(survey_id)
+    assert config["core_identifiers"]["uuid"] == "_uuid"
+    assert dict(built_in_checks(config))["duration_too_short"] is True
+
+    # Cleared as the settings page clears them.
+    _change(
+        client, survey_id, collection_period={"end": ""}, interview_length={"min_minutes": None}
+    )
+    params = _config(survey_id)["global_parameters"]
+    assert params["data_collection_start_date"] == "2026-12-01"
+    assert params["data_collection_end_date"] == ""
+    assert params["min_survey_duration_minutes"] is None
+
+
+def test_checks_are_stored_with_their_values(client):  # noqa: F811
+    survey_id = _survey()
+    _change(client, survey_id, collection_period={"start": "2026-12-01", "end": "2026-12-31"})
+    result = _change(
+        client,
+        survey_id,
+        checks={
+            "out_of_period": True,
+            "weekend": {"on": True, "days": [5, 4]},
+            "office_hours": {"on": True, "start": "07:30"},
+            "dont_know_rate": {"on": True, "threshold": 30},
+            "outliers": {"on": True, "questions": ["years_active", "rose_area_jerib"]},
+        },
+    )
+    checks = result["checks"]
+    assert checks["weekend"] == {"on": True, "days": [4, 5], "day_names": ["Friday", "Saturday"]}
+    assert checks["office_hours"] == {"on": True, "start": "07:30", "end": "17:00"}
+    assert checks["dont_know_rate"] == {"on": True, "threshold": 30}
+    stored = _config(survey_id)["quality_checks"]
+    assert stored["outlier_variables"] == ["years_active", "rose_area_jerib"]
+    assert stored["outlier_method"] == "iqr"
+    on = {key for key, is_on in built_in_checks(_config(survey_id)) if is_on}
+    assert {
+        "date_out_of_range",
+        "interview_on_weekend",
+        "interview_out_of_office_hours",
+        "dk_percentage_high",
+        "outliers",
+    } <= on
+
+    _change(client, survey_id, checks={"weekend": {"on": False}})
+    assert _config(survey_id)["quality_checks"]["flag_weekend"] is False
+    assert _config(survey_id)["quality_checks"]["weekend_days"] == [4, 5]
+
+
+@pytest.mark.parametrize(
+    ("checks", "says"),
+    [
+        ({"out_of_period": True}, "Set the collection period"),
+        ({"outliers": {"on": True, "questions": ["activities"]}}, "number questions only"),
+        ({"outliers": {"on": True}}, "Say which number questions"),
+        ({"office_hours": {"on": True, "start": "8am"}}, "HH:MM"),
+        ({"dont_know_rate": {"on": True, "threshold": 150}}, "at most 100"),
+        ({"weekend": {"on": True, "days": [7]}}, "0 (Monday) to 6 (Sunday)"),
+    ],
+)
+def test_checks_that_cannot_run_are_refused(client, checks, says):  # noqa: F811
+    survey_id = _survey()
+    assert says in _change(client, survey_id, checks=checks)["error"]
+
+
+def test_tools_that_change_what_is_there_are_destructive(client):  # noqa: F811
+    tools = {t["name"]: t for t in rpc(client, _token(), "tools/list")["result"]["tools"]}
+    destructive = {name for name, t in tools.items() if t["annotations"].get("destructiveHint")}
+    assert destructive == {
+        "update_survey_settings",
+        "turn_on_suggested_checks",
+        "update_check",
+        "set_check_active",
+        "delete_check",
+    }
+    read_only = {name for name, t in tools.items() if t["annotations"].get("readOnlyHint")}
+    # Every other tool only reads, or only adds.
+    assert set(tools) - destructive - read_only == {"add_survey", "create_checks"}

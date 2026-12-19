@@ -10,6 +10,7 @@ goes to its AI provider, so the key is entered in the app, on the page
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Any
 from urllib.parse import urlparse
 from uuid import UUID
@@ -30,7 +31,7 @@ from mcp_server.tools import (
     _survey,
     _visible_surveys,
 )
-from services import kobo_projects, kobo_updates, new_surveys, suggested_checks
+from services import kobo_projects, kobo_updates, new_surveys, suggested_checks, survey_settings
 from services.kobo_servers import user_server
 from services.permissions import get_accessible_surveys
 from services.survey_config import has_checks_on
@@ -328,4 +329,48 @@ def turn_on_suggested_checks(survey_id: SurveyId) -> dict[str, Any]:
             "note": "The submissions already in are checked again in a few seconds. "
             "Undo is in the survey's settings.",
             "settings": settings_page,
+        }
+
+
+def get_survey_settings(survey_id: SurveyId) -> dict[str, Any]:
+    """A survey's settings, as its checks read them: which questions are the enumerator ID, consent, interview date and start and end times; the numbers and answer options that mean "don't know"; the collection period; the interview length that is flagged; and which built-in checks are on, with their limits."""
+    with _session() as db:
+        user = _caller(db)
+        survey = _survey(db, user, survey_id)
+        return {
+            "survey_id": str(survey.survey_id),
+            "name": survey.survey_name,
+            # As on the settings page: its owner.
+            "you_can_change_them": survey.user_id == user.user_id,
+            **survey_settings.read(survey.config_data),
+            "settings_page": _survey_page(survey.survey_id, "settings"),
+        }
+
+
+def update_survey_settings(
+    survey_id: SurveyId,
+    changes: Annotated[
+        survey_settings.SettingsChange,
+        Field(description="Only what to change: anything left out stays as it is"),
+    ],
+) -> dict[str, Any]:
+    """Change a survey's settings: its identifiers, the numbers and answer options that mean "don't know", the collection period, the interview length that is flagged, and its built-in checks with their limits. Only the survey's owner can. Everything is checked against the form first; if anything is wrong, nothing is saved. The submissions already in are checked again with the new settings."""
+    with _session() as db:
+        user = _caller(db)
+        survey = _survey(db, user, survey_id, "owner")
+        try:
+            config = survey_settings.changed(survey.config_data, changes)
+        except survey_settings.SettingsInvalid as exc:
+            raise ToolError("Nothing was saved: " + " ".join(exc.problems)) from exc
+        saved = survey_settings.save(db, survey, user, config)
+        if saved:
+            survey.updated_at = datetime.utcnow()
+        db.commit()
+        db.refresh(survey)
+        return {
+            "saved": saved,
+            "note": "The submissions already in are checked again in a few seconds."
+            if saved
+            else "Nothing changed: the settings were already these.",
+            **survey_settings.read(survey.config_data),
         }
