@@ -20,45 +20,11 @@ from forms import DEFAULT_LANGUAGE
 from linter.dk import dont_know_codes
 from linter.form_source import schema_from_payload
 from schemas import SurveyFormResponse
-from services import app_events, kobo_updates, suggested_checks
+from services import app_events, identifier_suggestions, kobo_updates, suggested_checks
 from services.kobo_form import label_column
 from services.kobo_servers import user_server
 
 logger = logging.getLogger(__name__)
-
-# The conventional names of each identifier, most conventional first, as the
-# New survey page suggests them (frontend/utils/identifierSuggestions.ts: keep
-# the two in step).
-IDENTIFIER_CANDIDATES: dict[str, list[str]] = {
-    "enumerator": [
-        "enumerator_id",
-        "enumerator",
-        "enumerator_name",
-        "enumerator_code",
-        "enum_id",
-        "enum_name",
-        "interviewer_id",
-        "interviewer",
-        "interviewer_name",
-    ],
-    "consent": ["consent", "consent_given", "respondent_consent", "informed_consent"],
-    "date_interview": ["today", "date", "interview_date", "date_interview"],
-    "start_time": ["start", "start_time"],
-    "end_time": ["end", "end_time"],
-}
-
-# The questions the page offers as identifiers (frontend/utils/koboDataUtils.ts).
-_PICKER_TYPES = (
-    "select_one",
-    "select_multiple",
-    "integer",
-    "decimal",
-    "calculate",
-    "text",
-    "date",
-    "datetime",
-)
-_METADATA_TYPES = ("start", "end", "today")
 
 # Nothing chosen: no targets until the person sets some.
 NO_TARGETS: dict[str, Any] = {
@@ -79,28 +45,6 @@ class SurveyNameTaken(Exception):
         self.message = str(self)
 
 
-def _picker_names(survey_rows: list[dict[str, Any]]) -> list[str]:
-    names = []
-    for row in survey_rows:
-        kind = str(row.get("type") or "")
-        if row.get("name") and (
-            kind in _METADATA_TYPES or any(kind.startswith(t) for t in _PICKER_TYPES)
-        ):
-            names.append(str(row["name"]))
-    return names
-
-
-def auto_fill_identifier(names: list[str], field: str) -> str | None:
-    """
-    The one conventional name for ``field`` the form contains, or None: when
-    nothing matches, and also when several do, as there is then no basis for
-    choosing, and a wrong identifier is read for the life of the survey.
-    """
-    present = set(names)
-    matches = [name for name in IDENTIFIER_CANDIDATES.get(field, []) if name in present]
-    return matches[0] if len(matches) == 1 else None
-
-
 def default_config(form: SurveyFormResponse) -> dict[str, Any]:
     """
     A new survey's settings for this form, as the New survey page fills them
@@ -108,10 +52,9 @@ def default_config(form: SurveyFormResponse) -> dict[str, Any]:
     the form's own don't-know options, its first language, no targets and no
     collection dates.
     """
-    names = _picker_names(form.survey)
     identifiers: dict[str, str] = {"uuid": "_uuid"}
-    for field in IDENTIFIER_CANDIDATES:
-        identifiers[field] = auto_fill_identifier(names, field) or ""
+    for field, found in identifier_suggestions.suggest(form.survey).items():
+        identifiers[field] = found["filled"] or ""
     schema = schema_from_payload({"survey": form.survey, "choices": form.choices})
     language = form.languages[0] if form.languages else DEFAULT_LANGUAGE
     return {

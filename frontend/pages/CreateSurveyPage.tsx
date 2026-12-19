@@ -13,7 +13,7 @@ import KoboProjectPicker from '../components/ui/KoboProjectPicker';
 import CollectionTargetsEditor from '../components/ui/CollectionTargetsEditor';
 import { useCollectionTargets } from '../hooks/useCollectionTargets';
 import VariableDropdown from '../components/ui/VariableDropdown';
-import { autoFillIdentifier } from '../utils/identifierSuggestions';
+import { useIdentifierSuggestions } from '../utils/identifierSuggestions';
 import DkStringValues from '../components/ui/DkStringValues';
 import DkNumericCodes from '../components/ui/DkNumericCodes';
 import { findDkValues } from '../services/lintApi';
@@ -35,6 +35,7 @@ const CreateSurveyPage: React.FC = () => {
   // The form's choice rows, carrying names and their label columns.
   const choiceRows: Array<Record<string, any>> = (koboToolData?.choices as any[]) || [];
   const surveyRows: Array<Record<string, any>> = (koboToolData?.survey as any[]) || [];
+  const identifierSuggestions = useIdentifierSuggestions(surveyRows);
 
   // Sampling frame CSV state
 
@@ -100,32 +101,6 @@ const CreateSurveyPage: React.FC = () => {
       const vars = Array.from(koboToolData.variableMap.keys()) as string[];
       setAvailableVariables(vars);
 
-      // Pre-select a conventional name only when the form actually contains a
-      // question by that name, and only when exactly one candidate matches.
-      // That is a verified, unambiguous match rather than a guess -- unlike a
-      // blind default, which silently points the config at a question that may
-      // not exist.
-      //
-      // Where several candidates match there is no basis for choosing, so the
-      // field stays empty and the dropdown shows them all under "Suggested".
-      // A field that already looks answered is one nobody re-reads.
-      //
-      // Only fields the user has not already touched are filled, so re-reading
-      // the form does not overwrite a deliberate choice.
-      setCoreIdentifiers((prev) => {
-        const updated = { ...prev };
-        (['enumerator', 'consent', 'date_interview', 'start_time', 'end_time'] as const).forEach((field) => {
-          if (prev[field]) {
-            return;
-          }
-          const match = autoFillIdentifier(vars, field);
-          if (match) {
-            updated[field] = match;
-          }
-        });
-        return updated;
-      });
-
       // Don't-know codings differ from identifiers in one way: several matches
       // are not an ambiguity. A form can genuinely carry both `dk` and
       // `dont_know` for the same answer, and counting only one understates the
@@ -147,6 +122,25 @@ const CreateSurveyPage: React.FC = () => {
       };
     }
   }, [koboToolData]);
+
+  // Pre-select the one conventional name the form has for each identifier,
+  // as the server finds it: none when the form has none, or several, as there
+  // is then no basis for choosing and the dropdown shows them all under
+  // "Suggested". Only fields the user has not already touched are filled, so
+  // re-reading the form does not overwrite a deliberate choice.
+  useEffect(() => {
+    if (!identifierSuggestions) return;
+    setCoreIdentifiers((prev) => {
+      const updated = { ...prev };
+      (['enumerator', 'consent', 'date_interview', 'start_time', 'end_time'] as const).forEach((field) => {
+        const filled = identifierSuggestions[field]?.filled;
+        if (!prev[field] && filled) {
+          updated[field] = filled;
+        }
+      });
+      return updated;
+    });
+  }, [identifierSuggestions]);
 
   // Required to create a survey that can actually run: without a project the
   // ETL has nothing to fetch.
@@ -407,6 +401,7 @@ const CreateSurveyPage: React.FC = () => {
                 label="Enumerator ID"
                 helpKey="enumerator"
                 availableVariables={availableVariables}
+                suggested={identifierSuggestions?.enumerator?.suggested}
               />
               <VariableDropdown
                 value={coreIdentifiers.consent}
@@ -414,6 +409,7 @@ const CreateSurveyPage: React.FC = () => {
                 label="Consent"
                 helpKey="consent"
                 availableVariables={availableVariables}
+                suggested={identifierSuggestions?.consent?.suggested}
               />
               <VariableDropdown
                 value={coreIdentifiers.start_time}
@@ -421,6 +417,7 @@ const CreateSurveyPage: React.FC = () => {
                 label="Start time"
                 helpKey="start_time"
                 availableVariables={availableVariables}
+                suggested={identifierSuggestions?.start_time?.suggested}
               />
               <VariableDropdown
                 value={coreIdentifiers.end_time}
@@ -428,6 +425,7 @@ const CreateSurveyPage: React.FC = () => {
                 label="End time"
                 helpKey="end_time"
                 availableVariables={availableVariables}
+                suggested={identifierSuggestions?.end_time?.suggested}
               />
               <VariableDropdown
                 value={coreIdentifiers.date_interview}
@@ -435,6 +433,7 @@ const CreateSurveyPage: React.FC = () => {
                 label="Interview date"
                 helpKey="date_interview"
                 availableVariables={availableVariables}
+                suggested={identifierSuggestions?.date_interview?.suggested}
               />
               <DkNumericCodes
                 codes={specialValues.dk_value}

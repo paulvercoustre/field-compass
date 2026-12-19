@@ -9,7 +9,7 @@ from uuid import UUID
 import pytest
 
 from database.models import AppEvent, SurveyConfig
-from services import app_events, new_surveys
+from services import app_events
 from services.auth import encrypt_api_key
 from services.survey_config import built_in_checks, is_new_survey
 from tests.test_api_endpoints import TEST_USER_ID, TestingSessionLocal, _ensure_test_user
@@ -317,24 +317,11 @@ class TestTurnOnSuggestedChecks:
         assert "editor access" in said
 
 
-class TestDefaultConfig:
-    @pytest.mark.parametrize(
-        ("names", "expected"),
-        [
-            (["enumerator_id"], "enumerator_id"),
-            (["enum_name", "enumerator_id"], None),
-            (["enumerator_id_check"], None),
-            ([], None),
-        ],
-    )
-    def test_one_usual_name_or_none(self, names, expected):
-        assert new_surveys.auto_fill_identifier(names, "enumerator") == expected
-
-    def test_tools_are_listed_with_setup_first(self, client):  # noqa: F811
-        names = [t["name"] for t in rpc(client, _token(), "tools/list")["result"]["tools"]]
-        assert names[:4] == [
-            "get_setup",
-            "list_kobo_projects",
-            "add_survey",
-            "turn_on_suggested_checks",
-        ]
+def test_tools_are_listed_with_setup_first(client):  # noqa: F811
+    names = [t["name"] for t in rpc(client, _token(), "tools/list")["result"]["tools"]]
+    assert names[:4] == [
+        "get_setup",
+        "list_kobo_projects",
+        "add_survey",
+        "turn_on_suggested_checks",
+    ]

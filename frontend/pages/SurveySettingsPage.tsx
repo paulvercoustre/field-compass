@@ -26,6 +26,7 @@ import {
   sameSetting,
 } from '../utils/qualityCheckSettings';
 import VariableDropdown from '../components/ui/VariableDropdown';
+import { useIdentifierSuggestions } from '../utils/identifierSuggestions';
 import DkStringValues from '../components/ui/DkStringValues';
 import DkNumericCodes from '../components/ui/DkNumericCodes';
 import { readDkCodes, readDkValues, sameDkCodes, sameDkValues } from '../utils/dkSuggestions';
@@ -118,6 +119,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
   // The form's choice rows, carrying names and their label columns.
   const choiceRows: Array<Record<string, any>> = (koboToolData?.choices as any[]) || [];
   const surveyRows: Array<Record<string, any>> = (koboToolData?.survey as any[]) || [];
+  const identifierSuggestions = useIdentifierSuggestions(surveyRows);
   // Outlier detection is the only picker that genuinely needs numbers.
   const [numericVariables, setNumericVariables] = useState<string[]>([]);
   const [labelColumnSurvey, setLabelColumnSurvey] = useState<string>(DEFAULT_LABEL_COLUMN);
@@ -775,6 +777,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
               label="Enumerator ID"
               helpKey="enumerator"
               availableVariables={availableVariables}
+              suggested={identifierSuggestions?.enumerator?.suggested}
               readOnly={!canEditSurvey}
             />
             <VariableDropdown
@@ -783,6 +786,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
               label="Consent"
               helpKey="consent"
               availableVariables={availableVariables}
+              suggested={identifierSuggestions?.consent?.suggested}
               readOnly={!canEditSurvey}
             />
             <VariableDropdown
@@ -791,6 +795,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
               label="Start time"
               helpKey="start_time"
               availableVariables={availableVariables}
+              suggested={identifierSuggestions?.start_time?.suggested}
               readOnly={!canEditSurvey}
             />
             <VariableDropdown
@@ -799,6 +804,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
               label="End time"
               helpKey="end_time"
               availableVariables={availableVariables}
+              suggested={identifierSuggestions?.end_time?.suggested}
               readOnly={!canEditSurvey}
             />
             <VariableDropdown
@@ -807,6 +813,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
               label="Interview date"
               helpKey="date_interview"
               availableVariables={availableVariables}
+              suggested={identifierSuggestions?.date_interview?.suggested}
               readOnly={!canEditSurvey}
             />
             <DkNumericCodes
