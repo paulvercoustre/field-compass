@@ -1,7 +1,6 @@
 import React from 'react';
 import FieldLabel from './FieldLabel';
 import { CORE_IDENTIFIER_HINTS } from '../../constants/coreIdentifiers';
-import { suggestIdentifiers } from '../../utils/identifierSuggestions';
 
 interface VariableDropdownProps {
   value: string;
@@ -9,8 +8,10 @@ interface VariableDropdownProps {
   label: string;
   /** Questions in the loaded form. Empty until a form has been read. */
   availableVariables: string[];
-  /** Key into CORE_IDENTIFIER_HINTS, and the identifier suggestions are keyed on. */
+  /** Key into CORE_IDENTIFIER_HINTS. */
   helpKey?: string;
+  /** The conventional names for this role the form has, shown first (useIdentifierSuggestions). */
+  suggested?: string[];
   /** Settings shows saved config as text until the user clicks Edit. */
   readOnly?: boolean;
 }
@@ -33,9 +34,11 @@ const VariableDropdown: React.FC<VariableDropdownProps> = ({
   label,
   availableVariables,
   helpKey,
+  suggested: found = [],
   readOnly = false,
 }) => {
-  const suggested = helpKey ? suggestIdentifiers(availableVariables, helpKey) : [];
+  // Only names the dropdown lists: the server reads the same form.
+  const suggested = found.filter((name) => availableVariables.includes(name));
   const rest = availableVariables.filter((name) => !suggested.includes(name));
 
   return (

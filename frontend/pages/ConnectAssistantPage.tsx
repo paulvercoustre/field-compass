@@ -15,8 +15,9 @@ export function connectRequestFrom(location: { pathname: string; search: string 
 
 const CAN = [
   'See the surveys you can open, their forms and summaries of their answers (counts and ranges, never text answers)',
+  'See the projects in your Kobo account and add them as surveys, using the Kobo key saved here (never shown to it)',
   'Test checks on your data, seeing the answers those checks read for a few submissions',
-  'Add, change, switch off and delete checks on surveys you can edit',
+  'Add, turn on, change, switch off and delete checks on surveys you can edit',
 ];
 
 /**

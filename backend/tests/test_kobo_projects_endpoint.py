@@ -77,8 +77,8 @@ def client():
 
 def _list(client, assets=ASSETS):
     with (
-        patch("routers.kobo.get_user_kobo_token", return_value="tok"),
-        patch("routers.kobo.KoboFetcher.list_survey_assets", return_value=assets),
+        patch("services.kobo_projects.get_user_kobo_token", return_value="tok"),
+        patch("services.kobo_projects.KoboFetcher.list_survey_assets", return_value=assets),
     ):
         return client.get("/api/kobo/assets")
 
@@ -146,7 +146,7 @@ class TestKoboProjectList:
         assert len(uids) == len(ASSETS)
 
     def test_missing_kobo_token_is_actionable(self, client):
-        with patch("routers.kobo.get_user_kobo_token", return_value=None):
+        with patch("services.kobo_projects.get_user_kobo_token", return_value=None):
             response = client.get("/api/kobo/assets")
 
         assert response.status_code == 400
@@ -155,8 +155,8 @@ class TestKoboProjectList:
     def test_rejected_key_says_so(self, client):
         rejected = requests.HTTPError(response=MagicMock(status_code=401))
         with (
-            patch("routers.kobo.get_user_kobo_token", return_value="tok"),
-            patch("routers.kobo.KoboFetcher.list_survey_assets", side_effect=rejected),
+            patch("services.kobo_projects.get_user_kobo_token", return_value="tok"),
+            patch("services.kobo_projects.KoboFetcher.list_survey_assets", side_effect=rejected),
         ):
             response = client.get("/api/kobo/assets")
 
@@ -165,9 +165,9 @@ class TestKoboProjectList:
 
     def test_kobo_failure_becomes_a_502_without_leaking_internals(self, client):
         with (
-            patch("routers.kobo.get_user_kobo_token", return_value="tok"),
+            patch("services.kobo_projects.get_user_kobo_token", return_value="tok"),
             patch(
-                "routers.kobo.KoboFetcher.list_survey_assets",
+                "services.kobo_projects.KoboFetcher.list_survey_assets",
                 side_effect=RuntimeError("token=secret123 connection refused"),
             ),
         ):

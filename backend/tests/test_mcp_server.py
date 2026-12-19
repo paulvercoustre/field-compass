@@ -204,6 +204,10 @@ class TestReading:
         } <= set(tools)
         assert tools["get_form"]["annotations"]["readOnlyHint"] is True
         assert tools["delete_check"]["annotations"]["destructiveHint"] is True
+        # Claude's connectors directory refuses a tool without a title.
+        for tool in tools.values():
+            assert tool["title"] and tool["annotations"]["title"] == tool["title"], tool["name"]
+        assert tools["set_check_active"]["title"] == "Turn a check on or off"
 
     def test_only_surveys_you_can_open(self, client):
         mine, shared, other = _survey(), _survey("viewer"), _survey("none")

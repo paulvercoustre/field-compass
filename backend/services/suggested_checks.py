@@ -893,6 +893,23 @@ def _waiting(survey: SurveyConfig) -> bool:
     return bool(state.get("auto")) and not state.get("turned_on") and not state.get("skipped_at")
 
 
+def turns_on_by_itself(survey: SurveyConfig) -> bool:
+    """Whether the survey will turn its ticked suggestions on by itself, once it has enough submissions."""
+    return _waiting(survey) and not has_checks_on(survey)
+
+
+def live_form(survey: SurveyConfig, user: User) -> Any:
+    """The live form reader, for a survey stored before forms kept their logic (as the linter reads it)."""
+    from etl.kobo_fetcher import KoboFetcher
+    from services.auth import get_user_kobo_token
+    from services.kobo_servers import on_survey_server, survey_server
+
+    token = get_user_kobo_token(user)
+    if token and on_survey_server(survey, user):
+        return KoboFetcher(api_token=token, api_url=survey_server(survey)).get_asset_info
+    return None
+
+
 def turn_on_automatically(db: Session, survey_id: UUID) -> dict[str, Any] | None:
     """
     After a pull stored submissions: a survey made since this shipped, with no

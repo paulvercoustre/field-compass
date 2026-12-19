@@ -109,6 +109,26 @@ class TestLintEndpoints:
         assert [value["name"] for value in values] == ["dk", "dnk_1"]
         assert values[0] == {"name": "dk", "label": "Don't know", "lists": ["yn"]}
 
+    def test_identifier_suggestions_endpoint(self, client):
+        form = {
+            "survey": [
+                {"type": "start", "name": "start"},
+                {"type": "select_one enums", "name": "enumerator_id"},
+                {"type": "select_one yn", "name": "consent"},
+                {"type": "select_one yn", "name": "consent_given"},
+            ]
+        }
+        response = client.post("/api/lint/identifier-suggestions", json={"form": form})
+        assert response.status_code == 200
+        identifiers = response.json()["identifiers"]
+        assert identifiers["enumerator"] == {
+            "suggested": ["enumerator_id"],
+            "filled": "enumerator_id",
+        }
+        assert identifiers["consent"] == {"suggested": ["consent", "consent_given"], "filled": None}
+        assert identifiers["start_time"]["filled"] == "start"
+        assert identifiers["end_time"] == {"suggested": [], "filled": None}
+
     def test_findings_quote_the_label_language(self, client):
         payload = {"form": TRANSLATED_UNBOUNDED, "label_column": "label::French (fr)"}
         findings = client.post("/api/lint", json=payload).json()["findings"]

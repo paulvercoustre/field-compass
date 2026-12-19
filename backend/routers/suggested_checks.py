@@ -7,18 +7,12 @@ The endpoints are plain ``def``: counting runs the checks over the stored
 submissions, and FastAPI runs ``def`` endpoints in a thread pool.
 """
 
-from collections.abc import Callable
-from typing import Any
-
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from database.models import SurveyConfig, User
-from etl.kobo_fetcher import KoboFetcher
 from services import suggested_checks
-from services.auth import CurrentUser, get_user_kobo_token
+from services.auth import CurrentUser
 from services.database import DbSession
-from services.kobo_servers import on_survey_server, survey_server
 from services.permissions import EditableSurvey
 from services.survey_config import has_checks_on
 
@@ -27,14 +21,6 @@ router = APIRouter()
 
 class ApplyRequest(BaseModel):
     keys: list[str] = Field(..., min_length=1, max_length=50)
-
-
-def _fetch_live(survey: SurveyConfig, user: User) -> Callable[[str], Any] | None:
-    """The live form, for a survey stored before forms kept their logic (as the linter reads it)."""
-    token = get_user_kobo_token(user)
-    if token and on_survey_server(survey, user):
-        return KoboFetcher(api_token=token, api_url=survey_server(survey)).get_asset_info
-    return None
 
 
 @router.get("/surveys/{survey_id}/suggested-checks")
@@ -47,7 +33,9 @@ def get_suggested_checks(
     and whether it starts ticked (it flags a tenth of them or fewer).
     ``count=false``: the settings only, without checking the submissions.
     """
-    found = suggested_checks.suggest(db, survey, _fetch_live(survey, current_user), count=count)
+    found = suggested_checks.suggest(
+        db, survey, suggested_checks.live_form(survey, current_user), count=count
+    )
     return {
         "submissions": found.submissions,
         "truncated": found.truncated,
@@ -65,7 +53,7 @@ def apply_suggested_checks(
     Turn on the suggested checks named, with the settings read from the data
     now; the submissions already in are checked again soon after.
     """
-    found = suggested_checks.suggest(db, survey, _fetch_live(survey, current_user))
+    found = suggested_checks.suggest(db, survey, suggested_checks.live_form(survey, current_user))
     known = found.by_key()
     keys = [key for key in dict.fromkeys(payload.keys) if key in known]
     if not keys:

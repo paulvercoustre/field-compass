@@ -74,6 +74,36 @@ export async function adoptLintRules(
   );
 }
 
+/** One identifier's likely questions, as the server found them. */
+export interface IdentifierSuggestion {
+  /** Every conventional name for it the form has, most conventional first. */
+  suggested: string[];
+  /** Filled in on a new survey: the one conventional name the form has, or null when none or several do. */
+  filled: string | null;
+}
+
+/** By identifier: enumerator, consent, date_interview, start_time, end_time. */
+export type IdentifierSuggestions = Record<string, IdentifierSuggestion>;
+
+/**
+ * Which questions are likely the enumerator ID, the interview date, the start
+ * and end times and consent. The server keeps the one copy of this guess
+ * (backend/services/identifier_suggestions.py), and an assistant adding a
+ * survey gets the same one.
+ */
+export async function findIdentifierSuggestions(
+  survey: Array<Record<string, unknown>>
+): Promise<IdentifierSuggestions> {
+  const body = await orMessage(
+    request<{ identifiers?: IdentifierSuggestions }>('/api/lint/identifier-suggestions', {
+      method: 'POST',
+      body: JSON.stringify({ form: { survey } }),
+    }),
+    "Could not read the form's usual question names."
+  );
+  return body.identifiers || {};
+}
+
 export interface DkValue {
   /** The stored code: what submissions carry and what the DK rate compares. */
   name: string;

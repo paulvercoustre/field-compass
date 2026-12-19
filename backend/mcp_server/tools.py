@@ -45,9 +45,14 @@ from services.form_context import describe_form, repeats_of, stored_form, summar
 from services.permissions import get_own_permission
 from settings import get_settings
 
-INSTRUCTIONS = """Field Compass runs data quality checks on KoboToolbox surveys. With these tools you help the user write consistency checks for a survey: formulas, in the XLSForm expression language, that are TRUE when an answer looks wrong.
+INSTRUCTIONS = """Field Compass runs data quality checks on KoboToolbox surveys. With these tools you help the user set a survey up and write consistency checks for it: formulas, in the XLSForm expression language, that are TRUE when an answer looks wrong.
 
-Work like this:
+Setting up, when the user is new or list_surveys has nothing:
+1. get_setup says what is done and what is still to do, with the page for each step.
+2. Connecting Kobo happens in Field Compass, on the page get_setup links to. Never ask the user for their Kobo API key or password in the chat: send them to that page.
+3. list_kobo_projects, then add_survey for the project the user picks. Its submissions start coming in from Kobo on their own, and its suggested checks turn on by themselves once enough are in; turn_on_suggested_checks does it now.
+
+Writing checks:
 1. list_surveys, then get_form for the survey: question names, types and choice codes.
 2. get_data_summary to see the answers' ranges and options, so checks fit the data.
 3. get_check_syntax once, for the formula language (it differs from Kobo constraints: a check describes the problem).
@@ -172,60 +177,68 @@ class CheckInput(BaseModel):
         return stripped
 
 
+def _visible_surveys(db: Session, user: User) -> list[tuple[SurveyConfig, str]]:
+    """The surveys the user can open whose owner lets assistants read them, with the user's access."""
+    shared_levels: dict[UUID, str] = dict(
+        db.query(SurveyAccess.survey_id, SurveyAccess.permission_level)
+        .filter(SurveyAccess.user_id == user.user_id)
+        .all()  # type: ignore[arg-type]
+    )
+    ownership = SurveyConfig.user_id == user.user_id
+    access_filter = (
+        or_(ownership, SurveyConfig.survey_id.in_(shared_levels)) if shared_levels else ownership
+    )
+    return [
+        (s, "owner" if s.user_id == user.user_id else shared_levels[s.survey_id])
+        for s in db.query(SurveyConfig)
+        .filter(access_filter)
+        .order_by(SurveyConfig.survey_name)
+        .all()
+        if mcp_access_enabled(s)
+    ]
+
+
+def _submission_counts(
+    db: Session, ids: list[UUID]
+) -> tuple[dict[UUID, int], dict[UUID, datetime]]:
+    """How many submissions each survey has, and when the last came in."""
+    counts: dict[UUID, int] = {}
+    latest: dict[UUID, datetime] = {}
+    if ids:
+        for survey_id, count, last in (
+            db.query(
+                SubmissionCurrent.survey_id,
+                func.count(),
+                func.max(SubmissionCurrent._submission_time),
+            )
+            .filter(SubmissionCurrent.survey_id.in_(ids))
+            .group_by(SubmissionCurrent.survey_id)
+            .all()
+        ):
+            counts[survey_id] = count
+            if last is not None:
+                latest[survey_id] = last
+    return counts, latest
+
+
 def list_surveys() -> dict[str, Any]:
     """The surveys you can open, with your access, how many submissions each has and when the last came in."""
     with _session() as db:
         user = _caller(db)
-        shared_levels: dict[UUID, str] = dict(
-            db.query(SurveyAccess.survey_id, SurveyAccess.permission_level)
-            .filter(SurveyAccess.user_id == user.user_id)
-            .all()  # type: ignore[arg-type]
-        )
-        ownership = SurveyConfig.user_id == user.user_id
-        access_filter = (
-            or_(ownership, SurveyConfig.survey_id.in_(shared_levels))
-            if shared_levels
-            else ownership
-        )
-        surveys = [
-            s
-            for s in db.query(SurveyConfig)
-            .filter(access_filter)
-            .order_by(SurveyConfig.survey_name)
-            .all()
-            if mcp_access_enabled(s)
-        ]
-        ids = [s.survey_id for s in surveys]
-        counts: dict[UUID, int] = {}
-        latest: dict[UUID, datetime] = {}
-        if ids:
-            for survey_id, count, last in (
-                db.query(
-                    SubmissionCurrent.survey_id,
-                    func.count(),
-                    func.max(SubmissionCurrent._submission_time),
-                )
-                .filter(SubmissionCurrent.survey_id.in_(ids))
-                .group_by(SubmissionCurrent.survey_id)
-                .all()
-            ):
-                counts[survey_id] = count
-                if last is not None:
-                    latest[survey_id] = last
+        surveys = _visible_surveys(db, user)
+        counts, latest = _submission_counts(db, [s.survey_id for s, _ in surveys])
         return {
             "surveys": [
                 {
                     "survey_id": str(s.survey_id),
                     "name": s.survey_name,
-                    "your_access": "owner"
-                    if s.user_id == user.user_id
-                    else shared_levels[s.survey_id],
+                    "your_access": level,
                     "submissions": counts.get(s.survey_id, 0),
                     "last_submission": latest[s.survey_id].isoformat()
                     if s.survey_id in latest
                     else None,
                 }
-                for s in surveys
+                for s, level in surveys
             ]
         }
 
@@ -521,9 +534,38 @@ def delete_check(
 
 
 def register(server: MCPServer) -> None:
-    for fn in (list_surveys, get_form, get_data_summary, list_checks, test_check):
-        server.tool(annotations=READ_ONLY)(fn)
-    server.tool(annotations=READ_ONLY, structured_output=False)(get_check_syntax)
-    for fn in (create_checks, update_check, set_check_active):
-        server.tool(annotations=WRITES)(fn)
-    server.tool(annotations=DELETES)(delete_check)
+    """Every tool has a title and says whether it reads, writes or deletes: Claude's
+    connectors directory requires both."""
+    # They build on the helpers here.
+    from mcp_server.setup_tools import (
+        KOBO_READ,
+        KOBO_WRITES,
+        add_survey,
+        get_setup,
+        list_kobo_projects,
+        turn_on_suggested_checks,
+    )
+
+    tools = (
+        (get_setup, "Check what's set up", READ_ONLY),
+        (list_kobo_projects, "List your Kobo projects", KOBO_READ),
+        (add_survey, "Add a Kobo project as a survey", KOBO_WRITES),
+        (turn_on_suggested_checks, "Turn on suggested checks", WRITES),
+        (list_surveys, "List surveys", READ_ONLY),
+        (get_form, "Read a survey's form", READ_ONLY),
+        (get_data_summary, "Summarize a survey's answers", READ_ONLY),
+        (list_checks, "List a survey's checks", READ_ONLY),
+        (test_check, "Test a check", READ_ONLY),
+        (get_check_syntax, "Read the check formula guide", READ_ONLY),
+        (create_checks, "Add checks", WRITES),
+        (update_check, "Change a check", WRITES),
+        (set_check_active, "Turn a check on or off", WRITES),
+        (delete_check, "Delete a check", DELETES),
+    )
+    for fn, title, hints in tools:
+        server.tool(
+            title=title,
+            # Clients that predate a tool's own title read it from its annotations.
+            annotations=hints.model_copy(update={"title": title}),
+            structured_output=False if fn is get_check_syntax else None,
+        )(fn)

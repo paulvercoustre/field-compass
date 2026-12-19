@@ -101,8 +101,8 @@ def _get(client, uid=ASSET, **params):
 class TestKoboAssetForm:
     def test_returns_the_form_as_a_survey_stores_it(self, client):
         with (
-            patch("routers.kobo.get_user_kobo_token", return_value="tok"),
-            patch("routers.kobo.KoboFetcher.get_asset_info", return_value=ASSET_PAYLOAD),
+            patch("services.kobo_projects.get_user_kobo_token", return_value="tok"),
+            patch("services.kobo_projects.KoboFetcher.get_asset_info", return_value=ASSET_PAYLOAD),
         ):
             response = _get(client)
 
@@ -134,8 +134,8 @@ class TestKoboAssetForm:
 
     def test_questions_are_rows_with_every_translation(self, client):
         with (
-            patch("routers.kobo.get_user_kobo_token", return_value="tok"),
-            patch("routers.kobo.KoboFetcher.get_asset_info", return_value=ASSET_PAYLOAD),
+            patch("services.kobo_projects.get_user_kobo_token", return_value="tok"),
+            patch("services.kobo_projects.KoboFetcher.get_asset_info", return_value=ASSET_PAYLOAD),
         ):
             by_name = {row["name"]: row for row in _get(client).json()["survey"]}
 
@@ -160,8 +160,8 @@ class TestKoboAssetForm:
         payload = deepcopy(ASSET_PAYLOAD)
         payload["content"]["survey"][1]["relevant"] = "${consent} = 'yes'"
         with (
-            patch("routers.kobo.get_user_kobo_token", return_value="tok"),
-            patch("routers.kobo.KoboFetcher.get_asset_info", return_value=payload),
+            patch("services.kobo_projects.get_user_kobo_token", return_value="tok"),
+            patch("services.kobo_projects.KoboFetcher.get_asset_info", return_value=payload),
         ):
             by_name = {row["name"]: row for row in _get(client).json()["survey"]}
 
@@ -171,8 +171,8 @@ class TestKoboAssetForm:
     def test_group_rows_are_left_out_and_notes_kept(self, client):
         """Group markers travel on each question; notes are shown with a submission's answers."""
         with (
-            patch("routers.kobo.get_user_kobo_token", return_value="tok"),
-            patch("routers.kobo.KoboFetcher.get_asset_info", return_value=ASSET_PAYLOAD),
+            patch("services.kobo_projects.get_user_kobo_token", return_value="tok"),
+            patch("services.kobo_projects.KoboFetcher.get_asset_info", return_value=ASSET_PAYLOAD),
         ):
             survey = _get(client).json()["survey"]
 
@@ -183,7 +183,7 @@ class TestKoboAssetForm:
         assert note["group_path"] == "intro"
 
     def test_missing_kobo_token_is_actionable(self, client):
-        with patch("routers.kobo.get_user_kobo_token", return_value=None):
+        with patch("services.kobo_projects.get_user_kobo_token", return_value=None):
             response = _get(client)
 
         assert response.status_code == 400
@@ -193,8 +193,8 @@ class TestKoboAssetForm:
     def test_malformed_asset_id_is_rejected_before_calling_kobo(self, client, uid):
         """The uid is interpolated into the upstream path, so it is validated."""
         with (
-            patch("routers.kobo.get_user_kobo_token", return_value="tok"),
-            patch("routers.kobo.KoboFetcher.get_asset_info") as fetch,
+            patch("services.kobo_projects.get_user_kobo_token", return_value="tok"),
+            patch("services.kobo_projects.KoboFetcher.get_asset_info") as fetch,
         ):
             response = _get(client, uid=uid)
 
@@ -203,9 +203,9 @@ class TestKoboAssetForm:
 
     def test_kobo_failure_becomes_a_502_without_leaking_internals(self, client):
         with (
-            patch("routers.kobo.get_user_kobo_token", return_value="tok"),
+            patch("services.kobo_projects.get_user_kobo_token", return_value="tok"),
             patch(
-                "routers.kobo.KoboFetcher.get_asset_info",
+                "services.kobo_projects.KoboFetcher.get_asset_info",
                 side_effect=RuntimeError("token=secret123 connection refused"),
             ),
         ):
@@ -216,9 +216,9 @@ class TestKoboAssetForm:
 
     def test_project_with_no_form_is_reported_clearly(self, client):
         with (
-            patch("routers.kobo.get_user_kobo_token", return_value="tok"),
+            patch("services.kobo_projects.get_user_kobo_token", return_value="tok"),
             patch(
-                "routers.kobo.KoboFetcher.get_asset_info",
+                "services.kobo_projects.KoboFetcher.get_asset_info",
                 return_value={"uid": ASSET, "content": {}},
             ),
         ):

@@ -19,7 +19,7 @@ from linter.dk import dont_know_codes
 from linter.engine import run_lint
 from linter.form_source import SurveyForm, load_survey_form, schema_from_payload
 from linter.models import LintContext, language_from_label_column, survey_label_language
-from services import app_events
+from services import app_events, identifier_suggestions
 from services.auth import CurrentUser, get_user_kobo_token
 from services.database import DbSession
 from services.kobo_servers import on_survey_server, survey_server
@@ -43,6 +43,10 @@ class LintFormRequest(BaseModel):
 
 class DkValuesRequest(BaseModel):
     form: dict[str, Any] = Field(..., description="kobo_tool: survey rows and choices")
+
+
+class IdentifierSuggestionsRequest(BaseModel):
+    form: dict[str, Any] = Field(..., description="kobo_tool: its survey rows")
 
 
 class AdoptItem(BaseModel):
@@ -141,6 +145,23 @@ def dk_values_for_form(
             for code in dont_know_codes(schema)
         ]
     }
+
+
+@router.post("/lint/identifier-suggestions")
+def identifier_suggestions_for_form(
+    payload: IdentifierSuggestionsRequest,
+    current_user: CurrentUser,
+):
+    """
+    Which questions are likely the form's enumerator ID, interview date, start
+    and end times, and consent, for the survey screens' dropdowns: for each,
+    every conventional name the form has, and the one filled in on a new
+    survey. The same guess an assistant's new survey gets
+    (services/identifier_suggestions.py).
+    """
+    del current_user
+    rows = payload.form.get("survey")
+    return {"identifiers": identifier_suggestions.suggest(rows if isinstance(rows, list) else [])}
 
 
 @router.get("/surveys/{survey_id}/lint")
