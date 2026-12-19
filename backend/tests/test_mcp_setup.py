@@ -179,6 +179,31 @@ class TestKoboProjects:
             listed = call(client, token, "list_kobo_projects")
         assert listed["projects"][0]["already_a_survey"] == "Household survey"
 
+    def test_sends_only_what_the_privacy_notice_says(self, client):  # noqa: F811
+        """
+        What reaches the assistant goes to its AI provider, and the privacy notice
+        (site/privacy/, sub-processors) says exactly what that is: the Kobo server,
+        and each project's name and ID, status, submission count and when it was
+        last changed. A field added here is one to add there too.
+        """
+        _connect_kobo()
+        token = _token()
+        assets = [{**PROJECTS[0], "owner__username": "field_team", "settings": {"country": "AF"}}]
+        with patch("services.kobo_projects.KoboFetcher.list_survey_assets", return_value=assets):
+            listed = call(client, token, "list_kobo_projects")
+        assert set(listed) == {"projects", "more_projects"}
+        assert set(listed["projects"][0]) == {
+            "project_id",
+            "name",
+            "status",
+            "submissions",
+            "last_changed",
+            # The name of a survey of yours that reads it, not Kobo's.
+            "already_a_survey",
+        }
+        assert "field_team" not in str(listed) and "AF" not in str(listed)
+        assert set(call(client, token, "get_setup")["kobo"]) == {"connected", "server"}
+
     def test_not_before_kobo_is_connected(self, client):  # noqa: F811
         assert "/account/kobo" in _error(call(client, _token(), "list_kobo_projects"))
 

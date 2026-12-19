@@ -184,6 +184,8 @@ def list_kobo_projects() -> dict[str, Any]:
         except kobo_projects.KoboProjectError as exc:
             raise ToolError(exc.message) from exc
         shown = projects[:_MAX_PROJECTS]
+        # Exactly what the privacy notice says an assistant receives (site/privacy/):
+        # a field added here is one to add there.
         return {
             "projects": [
                 {
