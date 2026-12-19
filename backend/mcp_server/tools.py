@@ -521,9 +521,24 @@ def delete_check(
 
 
 def register(server: MCPServer) -> None:
-    for fn in (list_surveys, get_form, get_data_summary, list_checks, test_check):
-        server.tool(annotations=READ_ONLY)(fn)
-    server.tool(annotations=READ_ONLY, structured_output=False)(get_check_syntax)
-    for fn in (create_checks, update_check, set_check_active):
-        server.tool(annotations=WRITES)(fn)
-    server.tool(annotations=DELETES)(delete_check)
+    """Every tool has a title and says whether it reads, writes or deletes: Claude's
+    connectors directory requires both."""
+    tools = (
+        (list_surveys, "List surveys", READ_ONLY),
+        (get_form, "Read a survey's form", READ_ONLY),
+        (get_data_summary, "Summarize a survey's answers", READ_ONLY),
+        (list_checks, "List a survey's checks", READ_ONLY),
+        (test_check, "Test a check", READ_ONLY),
+        (get_check_syntax, "Read the check formula guide", READ_ONLY),
+        (create_checks, "Add checks", WRITES),
+        (update_check, "Change a check", WRITES),
+        (set_check_active, "Turn a check on or off", WRITES),
+        (delete_check, "Delete a check", DELETES),
+    )
+    for fn, title, hints in tools:
+        server.tool(
+            title=title,
+            # Clients that predate a tool's own title read it from its annotations.
+            annotations=hints.model_copy(update={"title": title}),
+            structured_output=False if fn is get_check_syntax else None,
+        )(fn)

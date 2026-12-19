@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
+from limits import parse
 
 from database.models import Base, User
 from tests.test_api_endpoints import (
@@ -663,3 +664,78 @@ def test_offline_access_scope_is_accepted(client):
     body = tokens.json()
     assert "checks" in body["scope"].split()
     assert _tools(client, body["access_token"]).json()["result"]["tools"]
+
+
+class TestRateLimits:
+    """Connectors call from their providers' servers: one address carries many people."""
+
+    @pytest.fixture(autouse=True)
+    def addresses(self, monkeypatch):
+        """The caller's address, from a header, so a test can call from two."""
+        import mcp_server.server as server
+
+        monkeypatch.setattr(
+            server, "_client_key", lambda request: request.headers.get("x-test-address", "a")
+        )
+        return server
+
+    def test_each_token_has_its_own_allowance(self, client, addresses, monkeypatch):
+        monkeypatch.setattr(addresses, "_MCP_TOKEN_LIMIT", parse("2/minute"))
+        first = _connect(client)[3]["access_token"]
+        second = _connect(client)[3]["access_token"]
+        _tools(client, first)
+        _tools(client, first)
+        _tools(client, first, expect=429)
+        _tools(client, second)
+
+    def test_calls_without_a_token_count_against_the_address(self, client, addresses, monkeypatch):
+        monkeypatch.setattr(addresses, "_MCP_IP_LIMIT", parse("2/minute"))
+        token = _connect(client)[3]["access_token"]
+
+        def anonymous(address="a"):
+            return client.post(
+                "/api/mcp",
+                json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                headers={**HEADERS, "x-test-address": address},
+            ).status_code
+
+        assert [anonymous(), anonymous(), anonymous()] == [401, 401, 429]
+        assert anonymous("b") == 401
+        _tools(client, token)
+
+    def test_an_address_that_keeps_sending_bad_tokens_is_stopped(
+        self, client, addresses, monkeypatch
+    ):
+        monkeypatch.setattr(addresses, "_FAILED_IP_LIMIT", parse("2/minute"))
+        token = _connect(client)[3]["access_token"]
+        _tools(client, "fc_oat_wrong-1", expect=401)
+        _tools(client, "fc_oat_wrong-2", expect=401)
+        _tools(client, "fc_oat_wrong-3", expect=429)
+        _tools(client, token, expect=429)
+        response = client.post(
+            "/api/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            headers={**HEADERS, "Authorization": f"Bearer {token}", "x-test-address": "b"},
+        )
+        assert response.status_code == 200, response.text
+
+    def test_each_client_has_its_own_allowance_for_tokens(self, client, addresses, monkeypatch):
+        monkeypatch.setattr(addresses, "_OAUTH_CLIENT_LIMIT", parse("2/minute"))
+        first_id, _, _, first = _connect(client)
+        second_id, _, _, second = _connect(client)
+        refreshed = _refresh(client, first_id, first["refresh_token"])
+        assert refreshed.status_code == 200, refreshed.text
+        again = _refresh(client, first_id, refreshed.json()["refresh_token"])
+        assert again.status_code == 429
+        assert _refresh(client, second_id, second["refresh_token"]).status_code == 200
+
+    def test_failed_token_requests_count_against_the_address(self, client, addresses, monkeypatch):
+        monkeypatch.setattr(addresses, "_FAILED_IP_LIMIT", parse("2/minute"))
+        client_id = _register(client).json()["client_id"]
+        assert _refresh(client, client_id, "not-a-refresh-token").status_code == 400
+        assert _refresh(client, "not-a-client", "not-a-refresh-token").status_code == 401
+        assert _refresh(client, client_id, "not-a-refresh-token").status_code == 429
+
+    def test_many_people_can_connect_through_one_assistant_in_an_hour(self, client):
+        for _ in range(25):
+            assert _register(client).status_code == 201

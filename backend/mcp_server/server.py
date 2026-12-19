@@ -65,9 +65,23 @@ RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource" + MCP_PATH
 ROOT_RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource"
 SERVER_METADATA_PATH = "/.well-known/oauth-authorization-server"
 
-_MCP_IP_LIMIT = parse("300/minute")
+# Web connectors (Claude, ChatGPT, Gemini) call from their providers' servers, so one
+# address carries every user of that assistant. A call that names its caller -- an
+# access token, an OAuth client -- is counted against that caller. The limits by
+# address are for calls that name nobody, and for failures: an address that keeps
+# sending tokens or clients that don't work is stopped, so guessing them doesn't pay.
+_MCP_TOKEN_LIMIT = parse("300/minute")
+_OAUTH_CLIENT_LIMIT = parse("600/minute")
+_FAILED_IP_LIMIT = parse("120/minute")
+_MCP_FAILURES = frozenset({401, 403})
+_OAUTH_FAILURES = frozenset({400, 401})
+# Calls without a token: the first call of a connection, and discovery.
+_MCP_IP_LIMIT = parse("600/minute")
+# The consent page: the person's own browser.
 _OAUTH_IP_LIMIT = parse("60/minute")
-_REGISTER_IP_LIMIT = parse("20/hour")
+# A connector can register a client for each person who connects, all from its
+# provider's address; unused ones are deleted every night (oauth.delete_abandoned_clients).
+_REGISTER_IP_LIMIT = parse("300/hour")
 _MAX_REGISTER_BYTES = 32_768
 _MAX_TOKEN_BODY_BYTES = 65_536
 
@@ -199,22 +213,22 @@ def _decode_basic_client_id(auth_header: str) -> str:
         return ""
 
 
-async def _with_basic_client_id(
+async def _with_client_id(
     scope: Scope, receive: Receive
-) -> tuple[Scope, Receive] | JSONResponse:
+) -> tuple[Scope, Receive, str | None] | JSONResponse:
     """
-    Inject ``client_id`` from ``Authorization: Basic`` into urlencoded form bodies
-    when omitted so the MCP SDK's ``ClientAuthenticator`` matches RFC 6749/7009.
+    The client a token or revocation request names, from its urlencoded form or
+    ``Authorization: Basic``, with the request to pass on. The ``client_id`` from
+    Basic is added to a form that omits it, so the MCP SDK's ``ClientAuthenticator``
+    matches RFC 6749/7009.
     """
     if scope.get("method") != "POST":
-        return scope, receive
+        return scope, receive, None
     request = StarletteRequest(scope)
     basic_cid = _decode_basic_client_id(request.headers.get("authorization", ""))
-    if not basic_cid:
-        return scope, receive
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type and content_type != "application/x-www-form-urlencoded":
-        return scope, receive
+        return scope, receive, basic_cid or None
     body = await _read_body_limited(receive, _MAX_TOKEN_BODY_BYTES)
     if body is None:
         return JSONResponse(
@@ -222,10 +236,66 @@ async def _with_basic_client_id(
             status_code=413,
         )
     params = parse_qs(body.decode("latin-1"), keep_blank_values=True)
-    if "client_id" not in params:
+    client_id = (params.get("client_id") or [""])[0] or basic_cid
+    if basic_cid and "client_id" not in params:
         suffix = urlencode({"client_id": basic_cid}).encode()
         body = body + (b"&" if body else b"") + suffix
-    return _replay_scope_and_receive(scope, receive, body)
+    next_scope, next_receive = _replay_scope_and_receive(scope, receive, body)
+    return next_scope, next_receive, client_id or None
+
+
+def _bearer(scope: Scope) -> str | None:
+    scheme, _, token = StarletteRequest(scope).headers.get("authorization", "").partition(" ")
+    token = token.strip()
+    return token if scheme.lower() == "bearer" and token else None
+
+
+async def _too_many(scope: Scope, receive: Receive, send: Send) -> None:
+    await JSONResponse({"detail": "Too many requests"}, status_code=429)(scope, receive, send)
+
+
+async def _forward_limited(
+    app: ASGIApp,
+    scope: Scope,
+    receive: Receive,
+    send: Send,
+    *,
+    ip_limit: Any,
+    ip_namespace: str,
+    caller: str | None = None,
+    caller_limit: Any = None,
+    caller_namespace: str = "",
+    failures: frozenset[int] = frozenset(),
+) -> None:
+    """
+    Pass the request to ``app`` within its limits. One that names a caller is
+    counted against that caller, and against its address when it fails; one
+    that names nobody is counted against its address.
+    """
+    limiter = ENDPOINT.ip_limiter
+    if scope["type"] != "http" or limiter is None:
+        await app(scope, receive, send)
+        return
+    address = _client_key(StarletteRequest(scope))
+    if caller is None:
+        allowed = limiter.hit(ip_limit, ip_namespace, address)
+    else:
+        allowed = limiter.test(_FAILED_IP_LIMIT, "failed_ip", address) and limiter.hit(
+            caller_limit, caller_namespace, caller[:200]
+        )
+    if not allowed:
+        await _too_many(scope, receive, send)
+        return
+    if caller is None or not failures:
+        await app(scope, receive, send)
+        return
+
+    async def send_counting_failures(message: Message) -> None:
+        if message["type"] == "http.response.start" and message["status"] in failures:
+            limiter.hit(_FAILED_IP_LIMIT, "failed_ip", address)
+        await send(message)
+
+    await app(scope, receive, send_counting_failures)
 
 
 class _Endpoint:
@@ -237,22 +307,24 @@ class _Endpoint:
         self.__name__ = "mcp_endpoint"  # slowapi names every route's handler
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        await self.forward(scope, receive, send, limit=_MCP_IP_LIMIT, namespace="mcp_ip")
-
-    async def forward(
-        self, scope: Scope, receive: Receive, send: Send, *, limit: Any, namespace: str
-    ) -> None:
         if self.app is None:
             response = JSONResponse({"detail": "MCP is starting"}, status_code=503)
             await response(scope, receive, send)
             return
-        if scope["type"] == "http" and self.ip_limiter is not None:
-            key = _client_key(StarletteRequest(scope))
-            if not self.ip_limiter.hit(limit, namespace, key):
-                response = JSONResponse({"detail": "Too many requests"}, status_code=429)
-                await response(scope, receive, send)
-                return
-        await self.app(scope, receive, send)
+        token = _bearer(scope) if scope["type"] == "http" else None
+        await _forward_limited(
+            self.app,
+            scope,
+            receive,
+            send,
+            ip_limit=_MCP_IP_LIMIT,
+            ip_namespace="mcp_ip",
+            # Hashed as the tokens are stored, so the limiter's storage holds none.
+            caller=api_tokens.hash_token(token) if token else None,
+            caller_limit=_MCP_TOKEN_LIMIT,
+            caller_namespace="mcp_token",
+            failures=_MCP_FAILURES,
+        )
 
 
 ENDPOINT = _Endpoint()
@@ -281,7 +353,7 @@ def _oauth_disabled_response() -> JSONResponse:
 
 
 class _OAuthEndpoint:
-    """Routes OAuth endpoints with per-IP rate limits, registration body cap, and Basic injection."""
+    """Routes OAuth endpoints with their rate limits, registration body cap, and Basic injection."""
 
     def __init__(self, path: str) -> None:
         self.path = path
@@ -291,44 +363,64 @@ class _OAuthEndpoint:
         if not oauth_enabled():
             await _oauth_disabled_response()(scope, receive, send)
             return
-        next_scope, next_receive = scope, receive
-        if self.path == "/register":
-            limit, namespace = _REGISTER_IP_LIMIT, "oauth_register_ip"
-        else:
-            limit, namespace = _OAUTH_IP_LIMIT, "oauth_ip"
-        if scope["type"] == "http" and ENDPOINT.ip_limiter is not None:
-            key = _client_key(StarletteRequest(scope))
-            if not ENDPOINT.ip_limiter.hit(limit, namespace, key):
-                response = JSONResponse({"detail": "Too many requests"}, status_code=429)
-                await response(scope, receive, send)
-                return
-        if self.path == "/register" and scope.get("method") == "POST":
-            body = await _read_body_limited(receive, _MAX_REGISTER_BYTES)
-            if body is None:
-                response = JSONResponse(
-                    {
-                        "error": "invalid_request",
-                        "error_description": "Registration body too large",
-                    },
-                    status_code=413,
-                )
-                await response(scope, receive, send)
-                return
-            next_scope, next_receive = _replay_scope_and_receive(scope, receive, body)
-        elif self.path == "/token" and scope.get("method") == "POST":
-            prepared = await _with_basic_client_id(scope, receive)
+        if self.path == "/token":
+            prepared = await _with_client_id(scope, receive)
             if isinstance(prepared, JSONResponse):
                 await prepared(scope, receive, send)
                 return
-            next_scope, next_receive = prepared
+            next_scope, next_receive, client_id = prepared
+            await _forward_limited(
+                self._pass_on,
+                next_scope,
+                next_receive,
+                send,
+                ip_limit=_OAUTH_IP_LIMIT,
+                ip_namespace="oauth_ip",
+                caller=client_id,
+                caller_limit=_OAUTH_CLIENT_LIMIT,
+                caller_namespace="oauth_client",
+                failures=_OAUTH_FAILURES,
+            )
+            return
+        if self.path == "/register":
+            limit, namespace = _REGISTER_IP_LIMIT, "oauth_register_ip"
+        elif self.path == SERVER_METADATA_PATH:
+            limit, namespace = _MCP_IP_LIMIT, "oauth_metadata_ip"
+        else:
+            limit, namespace = _OAUTH_IP_LIMIT, "oauth_ip"
+        await _forward_limited(
+            self._read_registration if self.path == "/register" else self._pass_on,
+            scope,
+            receive,
+            send,
+            ip_limit=limit,
+            ip_namespace=namespace,
+        )
+
+    async def _read_registration(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope.get("method") != "POST":
+            await self._pass_on(scope, receive, send)
+            return
+        body = await _read_body_limited(receive, _MAX_REGISTER_BYTES)
+        if body is None:
+            response = JSONResponse(
+                {
+                    "error": "invalid_request",
+                    "error_description": "Registration body too large",
+                },
+                status_code=413,
+            )
+            await response(scope, receive, send)
+            return
+        await self._pass_on(*_replay_scope_and_receive(scope, receive, body), send)
+
+    async def _pass_on(self, scope: Scope, receive: Receive, send: Send) -> None:
         if ENDPOINT.app is None:
             response = JSONResponse({"detail": "MCP is starting"}, status_code=503)
-            await response(next_scope, next_receive, send)
+            await response(scope, receive, send)
             return
         await ENDPOINT.app(
-            {**next_scope, "path": self.path, "raw_path": self.path.encode()},
-            next_receive,
-            send,
+            {**scope, "path": self.path, "raw_path": self.path.encode()}, receive, send
         )
 
 
@@ -346,17 +438,25 @@ class _RevokeEndpoint:
         if not oauth_enabled():
             await _oauth_disabled_response()(scope, receive, send)
             return
-        if ENDPOINT.ip_limiter is not None:
-            key = _client_key(StarletteRequest(scope))
-            if not ENDPOINT.ip_limiter.hit(_OAUTH_IP_LIMIT, "oauth_ip", key):
-                response = JSONResponse({"detail": "Too many requests"}, status_code=429)
-                await response(scope, receive, send)
-                return
-        prepared = await _with_basic_client_id(scope, receive)
+        prepared = await _with_client_id(scope, receive)
         if isinstance(prepared, JSONResponse):
             await prepared(scope, receive, send)
             return
-        next_scope, next_receive = prepared
+        next_scope, next_receive, client_id = prepared
+        await _forward_limited(
+            self._revoke,
+            next_scope,
+            next_receive,
+            send,
+            ip_limit=_OAUTH_IP_LIMIT,
+            ip_namespace="oauth_ip",
+            caller=client_id,
+            caller_limit=_OAUTH_CLIENT_LIMIT,
+            caller_namespace="oauth_client",
+            failures=_OAUTH_FAILURES,
+        )
+
+    async def _revoke(self, next_scope: Scope, next_receive: Receive, send: Send) -> None:
         request = StarletteRequest(next_scope, next_receive)
         try:
             client = await ClientAuthenticator(FieldCompassOAuth()).authenticate_request(request)
