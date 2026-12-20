@@ -7,7 +7,8 @@ import AISuggestedRules from './AISuggestedRules';
 import AssistantPanel from './AssistantPanel';
 import ErrorMessage from '../ui/ErrorMessage';
 import { Spinner } from '../Spinner';
-import { ChatIcon, SparkleIcon } from '../ui/icons';
+import { SparkleIcon } from '../ui/icons';
+import { AssistantLogos } from '../ui/AssistantLogo';
 
 interface CustomChecksProps {
   surveyId: string;
@@ -224,7 +225,7 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
                 disabled={!canCompose}
                 className={`${ghostButton} gap-1.5`}
               >
-                <ChatIcon className="h-3.5 w-3.5" />
+                <AssistantLogos />
                 Use Claude, ChatGPT or Gemini
               </button>
             )}

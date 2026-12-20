@@ -51,6 +51,7 @@ Setting up, when the user is new or list_surveys has nothing:
 1. get_setup says what is done and what is still to do, with the page for each step.
 2. Connecting Kobo happens in Field Compass, on the page get_setup links to. Never ask the user for their Kobo API key or password in the chat: send them to that page.
 3. list_kobo_projects, then add_survey for the project the user picks. Its submissions start coming in from Kobo on their own, and its suggested checks turn on by themselves once enough are in; turn_on_suggested_checks does it now.
+4. get_survey_settings shows a survey's identifiers, "don't know" codes, collection period, interview length and built-in checks; its owner can change them with update_survey_settings.
 
 Writing checks:
 1. list_surveys, then get_form for the survey: question names, types and choice codes.
@@ -62,8 +63,10 @@ Writing checks:
 Prefer checks of consistency between answers. Single-answer ranges belong in the form's own constraints. Use list_checks to see what exists before adding."""
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+# Adds something new and leaves what is there as it was.
 WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
-DELETES = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False)
+# Changes or deletes what is there: clients may ask the user first.
+DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False)
 
 _limiter_storage = storage_from_string(get_settings().ratelimit_storage_uri)
 _limiter = MovingWindowRateLimiter(_limiter_storage)
@@ -117,9 +120,10 @@ def _survey(db: Session, user: User, survey_id: str, level: str = "viewer") -> S
         raise ToolError("AI assistant access is turned off for this survey.")
     if _LEVEL_RANK.get(own_level, -1) < _LEVEL_RANK[level]:
         raise ToolError(
-            "You can read this survey but not change its checks: that needs editor access."
-            if level == "editor"
-            else "You don't have access to this survey."
+            {
+                "editor": "You can read this survey but not change its checks: that needs editor access.",
+                "owner": "Only the survey's owner can change its settings.",
+            }.get(level, "You don't have access to this survey.")
         )
     return survey
 
@@ -534,23 +538,27 @@ def delete_check(
 
 
 def register(server: MCPServer) -> None:
-    """Every tool has a title and says whether it reads, writes or deletes: Claude's
-    connectors directory requires both."""
+    """Every tool has a title and says whether it only reads, only adds, or changes or
+    deletes what is there: Claude's connectors directory requires both."""
     # They build on the helpers here.
     from mcp_server.setup_tools import (
         KOBO_READ,
         KOBO_WRITES,
         add_survey,
         get_setup,
+        get_survey_settings,
         list_kobo_projects,
         turn_on_suggested_checks,
+        update_survey_settings,
     )
 
     tools = (
         (get_setup, "Check what's set up", READ_ONLY),
         (list_kobo_projects, "List your Kobo projects", KOBO_READ),
         (add_survey, "Add a Kobo project as a survey", KOBO_WRITES),
-        (turn_on_suggested_checks, "Turn on suggested checks", WRITES),
+        (turn_on_suggested_checks, "Turn on suggested checks", DESTRUCTIVE),
+        (get_survey_settings, "Read a survey's settings", READ_ONLY),
+        (update_survey_settings, "Change a survey's settings", DESTRUCTIVE),
         (list_surveys, "List surveys", READ_ONLY),
         (get_form, "Read a survey's form", READ_ONLY),
         (get_data_summary, "Summarize a survey's answers", READ_ONLY),
@@ -558,9 +566,9 @@ def register(server: MCPServer) -> None:
         (test_check, "Test a check", READ_ONLY),
         (get_check_syntax, "Read the check formula guide", READ_ONLY),
         (create_checks, "Add checks", WRITES),
-        (update_check, "Change a check", WRITES),
-        (set_check_active, "Turn a check on or off", WRITES),
-        (delete_check, "Delete a check", DELETES),
+        (update_check, "Change a check", DESTRUCTIVE),
+        (set_check_active, "Turn a check on or off", DESTRUCTIVE),
+        (delete_check, "Delete a check", DESTRUCTIVE),
     )
     for fn, title, hints in tools:
         server.tool(

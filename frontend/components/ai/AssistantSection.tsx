@@ -5,6 +5,7 @@ import Button from '../ui/Button';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import AssistantTokens, { FreshToken } from './AssistantTokens';
 import ConnectSteps from './ConnectSteps';
+import { AssistantLogos } from '../ui/AssistantLogo';
 
 const date = (iso: string | null): string =>
   iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -91,7 +92,8 @@ const AssistantSection: React.FC = () => {
 
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-card dark:border-gray-800 dark:bg-gray-900">
-      <h2 className="text-base font-semibold tracking-tight text-gray-900 dark:text-white">
+      <h2 className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-gray-900 dark:text-white">
+        <AssistantLogos className="h-4 w-4" />
         Connect Claude, ChatGPT or Gemini
       </h2>
       <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">

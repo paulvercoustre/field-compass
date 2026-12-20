@@ -16,13 +16,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Field Compass — Data quality for KoboToolbox surveys</title>
-  <meta name="description" content="Field Compass turns KoboToolbox submissions and audit logs into a live view of your data quality: validation rules, flagged submissions, enumerator performance, and collection progress.">
+  <meta name="description" content="Field Compass checks KoboToolbox submissions while data collection is under way: quality checks set from your own data, AI review of open answers, a review queue synced to Kobo, and your AI assistant (Claude, ChatGPT or Gemini) to set it all up.">
   <meta name="theme-color" content="#070b16">
   <link rel="canonical" href="https://fieldcompass.org/">
 
   <meta property="og:type" content="website">
   <meta property="og:title" content="Field Compass — Data quality for KoboToolbox surveys">
-  <meta property="og:description" content="Catch bad field data while the team is still in the field. Validation rules, quality dashboards, and enumerator insight on top of KoboToolbox.">
+  <meta property="og:description" content="Catch bad field data while the team is still in the field. Quality checks, AI review of open answers and enumerator insight on top of KoboToolbox, set up from the app or your AI assistant.">
   <meta property="og:url" content="https://fieldcompass.org/">
   <meta name="twitter:card" content="summary_large_image">
 
@@ -51,7 +51,7 @@
         <a href="#features">Features</a>
         <a href="#how">How it works</a>
         <a href="#flow">Quality loop</a>
-        <a href="#ai">AI agents</a>
+        <a href="/assistant/">AI assistants</a>
       </nav>
 
       <div class="nav__actions">
@@ -70,7 +70,7 @@
 
           <p class="hero__sub">
             Field Compass pulls your KoboToolbox submissions and audit logs, runs your
-            validation rules against every record, and shows you exactly which
+            quality checks on every record, and shows you exactly which
             submissions, which questions, and which enumerators need a second look.
           </p>
 
@@ -162,8 +162,8 @@
         <p>Point Field Compass at your existing KoboToolbox project. Nothing about your forms or workflow changes.</p>
       </div>
       <div class="strip__item">
-        <h3>Rules in plain English</h3>
-        <p>Describe a check the way you'd say it out loud. Field Compass turns it into a rule that runs on every submission.</p>
+        <h3>Checks set from your data</h3>
+        <p>Interview length, weekends and outliers are read from your first submissions, and the checks turn on by themselves.</p>
       </div>
       <div class="strip__item">
         <h3>Evidence, not hunches</h3>
@@ -280,24 +280,32 @@
             <div class="card__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h6"/><circle cx="18" cy="17" r="3"/></svg>
             </div>
-            <h3>Validation rule builder</h3>
-            <p>Compose range checks, required fields, skip-logic and cross-question conditions without writing code — then reuse them across rounds.</p>
+            <h3>Checks set from your data</h3>
+            <p>Interview length, weekends, office hours, the collection period, outliers, and “don’t know” and empty answers. Field Compass reads the limits from your first submissions and turns the checks on; you adjust them.</p>
           </article>
 
           <article class="card">
             <div class="card__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5 13.9 11.4 12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg>
             </div>
-            <h3>AI that writes your rules</h3>
-            <p>Write “flag any survey completed in under 10 minutes” and get a structured rule back. Or let Field Compass read your form and propose the checks itself.</p>
+            <h3>Your own checks, tested first</h3>
+            <p>Describe a check in plain words, or let AI propose checks from your form. Each is tested on your data before it’s saved, then checks every submission within seconds.</p>
           </article>
 
           <article class="card">
             <div class="card__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l3.5-4 3 2.5L21 6"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 12.3a7.6 7.6 0 01-10.9 6.9L4 20.6l1.4-5.4a7.6 7.6 0 1115-2.9z"/><path d="M9 12h.01M12 12h.01M15 12h.01"/></svg>
             </div>
-            <h3>Quality overview</h3>
-            <p>Pass rates, issue trends over time, and validation status at a glance — and which questions attract the most flags, so a wording problem doesn't get mistaken for a field problem.</p>
+            <h3>Open answers, read for you</h3>
+            <p>AI review flags open answers that are unreadable, off-topic or too vague. Recordings are transcribed and answers translated, and both can go back to Kobo.</p>
+          </article>
+
+          <article class="card">
+            <div class="card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 3v5.7c0 4.3-3 8-7.5 9.3-4.5-1.3-7.5-5-7.5-9.3V6z"/><path d="M8.9 12.2l2.1 2.1 4.1-4.3"/></svg>
+            </div>
+            <h3>A review queue that syncs</h3>
+            <p>Approve or flag each submission. The decision goes back to Kobo’s validation status, so the field team sees it where they already work.</p>
           </article>
 
           <article class="card">
@@ -310,10 +318,26 @@
 
           <article class="card">
             <div class="card__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2"/><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4v4h4"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l3.5-4 3 2.5L21 6"/></svg>
             </div>
-            <h3>Edit &amp; history tracking</h3>
-            <p>See which answers changed after a submission was first sent, when, and by whom — the audit trail your funder will ask about.</p>
+            <h3>Quality overview and report</h3>
+            <p>Pass rates, issue trends and the questions that draw the most flags — and a report of the round to share, with a cleaning log of every edit and decision.</p>
+          </article>
+
+          <article class="card">
+            <div class="card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M9 14l2 2 4-4"/></svg>
+            </div>
+            <h3>Form check and form changes</h3>
+            <p>Before fieldwork, find the form issues that would switch checks off. During it, see when the form changes in Kobo, and what changed.</p>
+          </article>
+
+          <article class="card">
+            <div class="card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+            </div>
+            <h3>Built for teams</h3>
+            <p>Share a survey with editors and viewers by email; someone without an account is sent an invitation.</p>
           </article>
         </div>
       </div>
@@ -334,12 +358,12 @@
           <div class="step">
             <div class="step__num">1</div>
             <h3>Connect KoboToolbox</h3>
-            <p>Add your Kobo API token — stored encrypted, per user — and pick the form you want to watch. Field Compass reads submissions and audit logs from there.</p>
+            <p>Paste your Kobo API key — stored encrypted, per user — and pick your project from the list. Its submissions and audit logs start coming in straight away.</p>
           </div>
           <div class="step">
             <div class="step__num">2</div>
-            <h3>Set your quality rules</h3>
-            <p>Build checks in the rule editor, describe them in plain English, or start from the set the AI suggests after reading your form.</p>
+            <h3>Turn your checks on</h3>
+            <p>Suggested checks turn on by themselves once enough submissions are in, with limits read from your data. Add your own in the app, or ask your AI assistant to write them.</p>
           </div>
           <div class="step">
             <div class="step__num">3</div>
@@ -413,50 +437,61 @@
     </section>
 
     <!-- ========================================================== ai === -->
+    <!--
+      Assistants are named in words, not logos: OpenAI, Anthropic and Google
+      each require permission to use theirs. The chat is an illustration.
+    -->
     <section class="section" id="ai">
       <div class="container split">
         <div>
-          <span class="eyebrow">AI agents</span>
-          <h2>Put AI to work on your data</h2>
-          <p style="margin-top:16px;color:var(--text-muted);font-size:17px">
-            Writing validation logic is the part that stalls a quality plan. Hand it
-            over: Field Compass reads your questionnaire, drafts the rules, and keeps
-            working through incoming answers while you get on with the survey.
+          <span class="eyebrow">AI assistants</span>
+          <h2>Set it all up from a chat</h2>
+          <p class="split__lead">
+            Connect Claude, ChatGPT or Gemini to Field Compass, and ask. Your assistant
+            adds your Kobo project, changes its settings, and writes checks that fit
+            your data, testing each one before it’s saved.
           </p>
 
           <div class="list">
             <div class="list__item">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-              <p><strong>It writes the rules.</strong> “Flag if respondent age is greater than 100” becomes a structured rule that runs on every submission from then on.</p>
+              <p><strong>It sets you up.</strong> It lists the projects in your Kobo account and adds the one you pick, with the settings Field Compass recognises in the form.</p>
             </div>
             <div class="list__item">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-              <p><strong>It reads your form first.</strong> Field Compass analyses your questionnaire and proposes the range, consistency and required-field checks it expects you'll need — before you've written a line of logic.</p>
+              <p><strong>It writes checks that fit.</strong> It reads your form and summaries of the answers, then tests each check on your submissions and shows what it would flag before you agree.</p>
             </div>
             <div class="list__item">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-              <p><strong>It keeps working in the background.</strong> Qualitative checks run on their own queue, reading open-ended responses for empty, off-topic or copy-pasted answers while you do something else.</p>
+              <p><strong>It changes settings when you ask.</strong> The code for “don’t know”, the collection period, the interview length, the weekend: say it in a sentence.</p>
             </div>
             <div class="list__item">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-              <p><strong>It reports back before it acts.</strong> Every rule it drafts arrives as a plain condition you can edit, test or discard. It proposes; you approve.</p>
+              <p><strong>It never sees whole submissions.</strong> Forms and answer summaries only. Your Kobo key stays in Field Compass, and a survey’s owner can turn assistant access off.</p>
             </div>
+          </div>
+
+          <div class="split__actions">
+            <a class="btn btn--primary" href="/assistant/">Connect your assistant</a>
+            <span>Works with Claude, ChatGPT and Gemini, and other apps that connect to MCP servers.</span>
           </div>
         </div>
 
-        <div class="demo">
-          <div class="demo__label">You describe it</div>
-          <div class="demo__prompt">Flag any survey completed in under 10 minutes</div>
+        <div class="demo" role="img" aria-label="Illustration of a chat: asked to add a Kobo project and suggest checks, the assistant adds the survey, tests three checks on its 214 submissions, says how many each flags, and asks whether to add them.">
+          <div class="demo__label" aria-hidden="true">In your AI assistant</div>
+          <div class="demo__prompt" aria-hidden="true">Add my Kobo project “Household survey 2026” and suggest checks for it.</div>
           <div class="demo__arrow" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
           </div>
-          <pre><code>{
-  <span class="tok-key">"name"</span>: <span class="tok-str">"Interview too short"</span>,
-  <span class="tok-key">"field"</span>: <span class="tok-str">"active_interview_time"</span>,
-  <span class="tok-key">"operator"</span>: <span class="tok-str">"less_than"</span>,
-  <span class="tok-key">"value"</span>: <span class="tok-num">600</span>,
-  <span class="tok-key">"severity"</span>: <span class="tok-str">"high"</span>
-}</code></pre>
+          <div class="demo__reply" aria-hidden="true">
+            <p>Added <strong>Household survey 2026</strong>: its 214 submissions are coming in from Kobo. I tested three checks on them:</p>
+            <ul>
+              <li><span>Head of household younger than 15</span><span class="tag tag--warn">3 flagged</span></li>
+              <li><span>More children than people in the household</span><span class="tag tag--warn">7 flagged</span></li>
+              <li><span>More harvest sold than harvested</span><span class="tag tag--warn">2 flagged</span></li>
+            </ul>
+            <p>Add all three?</p>
+          </div>
         </div>
       </div>
     </section>
@@ -466,7 +501,7 @@
       <div class="container">
         <div class="cta">
           <h2>Start watching your data quality today</h2>
-          <p>Create an account and connect your first Kobo form in minutes.</p>
+          <p>Create an account and connect your first Kobo form in minutes — in the app, or <a href="/assistant/">from your AI assistant</a>.</p>
           <div class="cta__actions">
             <a class="btn btn--primary btn--lg" href="https://app.fieldcompass.org/#register">Create an account</a>
             <a class="btn btn--ghost btn--lg" href="https://app.fieldcompass.org/">Log in</a>
@@ -492,6 +527,7 @@
       <nav class="footer__links" aria-label="Footer">
         <a href="#features">Features</a>
         <a href="#how">How it works</a>
+        <a href="/assistant/">AI assistants</a>
         <a href="/privacy/">Privacy</a>
         <a href="/terms/">Terms</a>
         <a href="https://app.fieldcompass.org">Log in</a>

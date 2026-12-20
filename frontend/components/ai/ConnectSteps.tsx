@@ -4,6 +4,7 @@ import { IMPROVE_CHECKS_PROMPT, suggestChecksPrompt } from '../../utils/assistan
 import CopyBlock from '../ui/CopyBlock';
 import { ExternalLinkIcon } from '../ui/icons';
 import { SubTabButton } from '../ui/SubTabButton';
+import { AssistantName } from '../ui/AssistantLogo';
 
 type App = 'claude' | 'chatgpt' | 'gemini';
 
@@ -63,13 +64,13 @@ const ConnectSteps: React.FC = () => {
         className="inline-flex gap-0.5 rounded-lg bg-gray-100 p-0.5 dark:bg-gray-950"
       >
         <SubTabButton<App> tabId="claude" activeTab={app} onClick={setApp}>
-          Claude
+          <AssistantName assistant="claude" />
         </SubTabButton>
         <SubTabButton<App> tabId="chatgpt" activeTab={app} onClick={setApp}>
-          ChatGPT
+          <AssistantName assistant="chatgpt" />
         </SubTabButton>
         <SubTabButton<App> tabId="gemini" activeTab={app} onClick={setApp}>
-          Gemini
+          <AssistantName assistant="gemini" />
         </SubTabButton>
       </div>
 

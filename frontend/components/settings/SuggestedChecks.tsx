@@ -12,7 +12,8 @@ import {
 } from '../../services/suggestedChecksApi';
 import Button from '../ui/Button';
 import { Spinner } from '../Spinner';
-import { ChatIcon, PencilIcon } from '../ui/icons';
+import { PencilIcon } from '../ui/icons';
+import { AssistantLogos } from '../ui/AssistantLogo';
 
 interface SuggestedChecksProps {
   surveyId: string;
@@ -61,7 +62,7 @@ const OtherWays: React.FC<Pick<SuggestedChecksProps, 'assistantAllowed' | 'onDes
       Describe a check
     </Button>
     {assistantAllowed && (
-      <Button variant="ghost" icon={<ChatIcon className="h-3.5 w-3.5" />} onClick={onUseAssistant}>
+      <Button variant="ghost" icon={<AssistantLogos />} onClick={onUseAssistant}>
         Use Claude, ChatGPT or Gemini
       </Button>
     )}

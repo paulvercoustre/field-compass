@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<!--
+  Using Field Compass from an AI assistant (MCP): what it can do, how to
+  connect each assistant, what to ask, and what it sees.
+
+  ADDING AN ASSISTANT: copy one <section class="provider"> inside
+  [data-providers], give it a unique id (the #link to it) and a data-name (its
+  tab). providers.js builds the tabs from these sections; without JavaScript
+  they show one after another. Keep the steps in step with the app's own
+  (frontend/components/ai/ConnectSteps.tsx).
+
+  Assistants are named in words, not logos: OpenAI, Anthropic and Google each
+  require permission to use their logos.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Use Field Compass from your AI assistant — Field Compass</title>
+  <meta name="description" content="Connect Claude, ChatGPT or Gemini to Field Compass to set up KoboToolbox surveys, change their settings, and write and test data quality checks from a chat.">
+  <meta name="theme-color" content="#070b16">
+  <link rel="canonical" href="https://fieldcompass.org/assistant/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Use Field Compass from your AI assistant">
+  <meta property="og:description" content="Connect Claude, ChatGPT or Gemini to Field Compass and set up data quality checks for your KoboToolbox surveys from a chat.">
+  <meta property="og:url" content="https://fieldcompass.org/assistant/">
+
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23818cf8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z'/%3E%3C/svg%3E">
+
+  <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="nav" id="nav">
+    <div class="container nav__inner">
+      <a class="brand" href="/" aria-label="Field Compass, home">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/>
+          </svg>
+        </span>
+        Field Compass
+      </a>
+
+      <nav class="nav__links" aria-label="Main">
+        <a href="/#features">Features</a>
+        <a href="/#how">How it works</a>
+        <a href="/#flow">Quality loop</a>
+        <a href="/assistant/" aria-current="page">AI assistants</a>
+      </nav>
+
+      <div class="nav__actions">
+        <a class="btn btn--quiet" href="https://app.fieldcompass.org">Log in</a>
+        <a class="btn btn--primary" href="https://app.fieldcompass.org/#register">Get started</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="legal assistant">
+    <div class="container">
+      <article class="legal__body">
+        <p class="eyebrow">AI assistants</p>
+        <h1>Use Field Compass from your AI assistant</h1>
+        <p class="legal__lead">
+          Connect Claude, ChatGPT or Gemini to Field Compass, then set your KoboToolbox surveys up,
+          change their settings, and write and test their quality checks by asking for it in a chat.
+        </p>
+
+        <div class="address" id="address">
+          <span class="address__label">Connector address</span>
+          <code class="address__url">https://app.fieldcompass.org/api/mcp</code>
+          <button class="btn btn--quiet address__copy" type="button" data-copy="https://app.fieldcompass.org/api/mcp" hidden>Copy</button>
+        </div>
+        <p class="legal__meta">You need a Field Compass account: <a href="https://app.fieldcompass.org/#register">create one</a>, or sign in when your assistant asks.</p>
+
+        <h2 id="what-it-can-do">What it can do</h2>
+        <ul>
+          <li><strong>Set you up.</strong> It says what is done and what is still to do, lists the projects in your Kobo account, and adds the one you pick as a survey. Its submissions start coming in from Kobo on their own.</li>
+          <li><strong>Change a survey's settings.</strong> Which questions are the enumerator ID and the interview date, the codes that mean “don't know”, the collection period, the interview length that is flagged, and the built-in checks with their limits. Only a survey's owner can.</li>
+          <li><strong>Write checks that fit your data.</strong> It reads the form and summaries of the answers, writes consistency checks in the XLSForm expression language, tests each one on your submissions to show what it would flag, and saves the ones you agree to. They run on your submissions within seconds.</li>
+          <li><strong>Turn on suggested checks.</strong> Interview length, weekends, outliers and more, with limits read from the survey's own data.</li>
+          <li><strong>Improve what you have.</strong> Which checks flag the most submissions, and how to make them more accurate.</li>
+        </ul>
+
+        <h2 id="connect">Connect your assistant</h2>
+        <p>Pick yours. Each connects once, then works in every chat.</p>
+
+        <div class="providers" data-providers>
+          <section class="provider" id="claude" data-name="Claude">
+            <h3>Claude</h3>
+            <p class="provider__needs">Works on every Claude plan, including the free one.</p>
+            <ol class="provider__steps">
+              <li>Copy the connector address above.</li>
+              <li>Open <a href="https://claude.ai/customize/connectors">Connectors in Claude</a> and choose <strong>Add</strong>, then <strong>Add custom connector</strong>.</li>
+              <li>Paste the address, choose <strong>Continue</strong>, then <strong>Add</strong>. Leave the rest as it is.</li>
+              <li>Choose <strong>Connect</strong>, sign in to Field Compass if it asks, and choose <strong>Allow</strong>.</li>
+            </ol>
+            <p class="provider__note">On Claude Team or Enterprise, an owner of your organisation adds it first, under Organization settings › Connectors. You then open Connectors in Claude and do step 4.</p>
+            <p class="provider__note">In a chat, if Claude can't find your surveys, choose <strong>+</strong>, then <strong>Connectors</strong>, and switch Field Compass on.</p>
+          </section>
+
+          <section class="provider" id="chatgpt" data-name="ChatGPT">
+            <h3>ChatGPT</h3>
+            <p class="provider__needs">Needs ChatGPT Business, Enterprise or Edu, in a web browser. On another ChatGPT plan, use Claude instead: its free plan is enough.</p>
+            <ol class="provider__steps">
+              <li>Copy the connector address above.</li>
+              <li>Open <a href="https://chatgpt.com/plugins">Plugins in ChatGPT</a> and choose <strong>+</strong>, then <strong>Add custom MCP server</strong>.</li>
+              <li>Name it Field Compass and paste the address. If it asks how to sign in, choose <strong>OAuth</strong>.</li>
+              <li>Tick <strong>I understand and want to continue</strong>, choose <strong>Create as a plugin</strong> and install it. Sign in to Field Compass if it asks, and choose <strong>Allow</strong>.</li>
+            </ol>
+            <p class="provider__note">If you can't see these choices, ask the person who manages your ChatGPT workspace.</p>
+            <p class="provider__note">In a chat, type <strong>@</strong> and choose Field Compass.</p>
+          </section>
+
+          <section class="provider" id="gemini" data-name="Gemini">
+            <h3>Gemini</h3>
+            <p class="provider__needs">Needs a personal Google account in the US, in English, with Gemini History on, in a web browser. On a work account or outside the US, use Claude instead (its free plan is enough), or Gemini CLI under Other apps.</p>
+            <ol class="provider__steps">
+              <li>Copy the connector address above.</li>
+              <li>Open <a href="https://gemini.google.com/apps">Connected Apps in Gemini</a> (or choose <strong>Settings</strong>, then <strong>Connected Apps</strong>).</li>
+              <li>Under <strong>Custom apps</strong>, choose <strong>Add a custom app</strong>, paste the address, and choose <strong>Next</strong>. Leave Advanced features as they are.</li>
+              <li>Sign in to Field Compass if it asks, and choose <strong>Allow</strong>.</li>
+            </ol>
+            <p class="provider__note">Once connected on the web, it works in the Gemini mobile app too. On Gemini Enterprise, an administrator adds it under Library › Connectors.</p>
+            <p class="provider__note">In a chat, type <strong>@</strong> and choose Field Compass.</p>
+          </section>
+
+          <section class="provider" id="other-apps" data-name="Other apps">
+            <h3>Other apps</h3>
+            <p class="provider__needs">Claude Code, Gemini CLI, Cursor, VS Code and other apps that connect to an MCP server with a token.</p>
+            <ol class="provider__steps">
+              <li>In Field Compass, open <a href="https://app.fieldcompass.org/account/ai">Account settings › AI integration</a>, then <strong>Other apps</strong>.</li>
+              <li>Make a token for the app and choose how long it lasts. It is shown once.</li>
+              <li>Copy the command or configuration shown for your app, with the token in it, and run or paste it there.</li>
+            </ol>
+            <p class="provider__note">A token works until it expires, you revoke it, or you change your password.</p>
+          </section>
+        </div>
+
+        <h2 id="ask">Then ask it</h2>
+        <p>Start a new chat and ask in your own words, or begin with one of these.</p>
+        <ul class="prompts">
+          <li class="prompt"><span class="prompt__text">Help me set up Field Compass for my Kobo project.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Help me set up Field Compass for my Kobo project." hidden>Copy</button></li>
+          <li class="prompt"><span class="prompt__text">Look at my survey in Field Compass and suggest consistency checks. Test them on the data, show me what each one flags, and add only the ones I agree to.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Look at my survey in Field Compass and suggest consistency checks. Test them on the data, show me what each one flags, and add only the ones I agree to." hidden>Copy</button></li>
+          <li class="prompt"><span class="prompt__text">Which of my Field Compass checks flag the most submissions? Suggest how to make them more accurate.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Which of my Field Compass checks flag the most submissions? Suggest how to make them more accurate." hidden>Copy</button></li>
+          <li class="prompt"><span class="prompt__text">In my survey, “don't know” is -98 in number answers, not -99. Change it.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="In my survey, “don't know” is -98 in number answers, not -99. Change it." hidden>Copy</button></li>
+        </ul>
+        <p>The checks it adds appear in the survey's custom checks, marked Assistant.</p>
+
+        <h2 id="tools">Its tools</h2>
+        <p>What your assistant can call, and who can use each. Tools that change or delete what is there say so, so your assistant can ask you first.</p>
+        <div class="legal__table">
+          <table>
+            <thead>
+              <tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Who</th><th scope="col">Kind</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>get_setup</code></td><td>What is set up and what is still to do, with the page for each step</td><td>Anyone</td><td>Reads</td></tr>
+              <tr><td><code>list_kobo_projects</code></td><td>The projects in your Kobo account</td><td>Anyone with Kobo connected</td><td>Reads</td></tr>
+              <tr><td><code>add_survey</code></td><td>Adds a Kobo project as a survey</td><td>Anyone with Kobo connected</td><td>Adds</td></tr>
+              <tr><td><code>get_survey_settings</code></td><td>A survey's identifiers, “don't know” codes, collection period, interview length and built-in checks</td><td>Anyone with access</td><td>Reads</td></tr>
+              <tr><td><code>update_survey_settings</code></td><td>Changes those settings</td><td>Owner</td><td>Changes</td></tr>
+              <tr><td><code>turn_on_suggested_checks</code></td><td>Turns on the built-in checks the data supports</td><td>Editor, owner</td><td>Changes</td></tr>
+              <tr><td><code>list_surveys</code></td><td>The surveys you can open</td><td>Anyone</td><td>Reads</td></tr>
+              <tr><td><code>get_form</code></td><td>A survey's questions, types and answer options</td><td>Anyone with access</td><td>Reads</td></tr>
+              <tr><td><code>get_data_summary</code></td><td>Summaries of the answers: counts and ranges, never text answers</td><td>Anyone with access</td><td>Reads</td></tr>
+              <tr><td><code>get_check_syntax</code></td><td>The formula language checks are written in</td><td>Anyone</td><td>Reads</td></tr>
+              <tr><td><code>list_checks</code></td><td>A survey's checks</td><td>Anyone with access</td><td>Reads</td></tr>
+              <tr><td><code>test_check</code></td><td>What a check would flag, with a few examples</td><td>Editor, owner</td><td>Reads</td></tr>
+              <tr><td><code>create_checks</code></td><td>Saves new checks</td><td>Editor, owner</td><td>Adds</td></tr>
+              <tr><td><code>update_check</code></td><td>Changes a check</td><td>Editor, owner</td><td>Changes</td></tr>
+              <tr><td><code>set_check_active</code></td><td>Turns a check on or off</td><td>Editor, owner</td><td>Changes</td></tr>
+              <tr><td><code>delete_check</code></td><td>Deletes a check</td><td>Editor, owner</td><td>Deletes</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="what-it-sees">What your assistant sees</h2>
+        <p>What your assistant reads goes to its AI provider, under your own agreement with them. It reads as you, on the surveys you can open whose owner has AI assistant access on.</p>
+        <ul>
+          <li>The forms of those surveys, and summaries of their answers: counts and ranges, never text answers.</li>
+          <li>When it tests a check, the values of the questions that check reads for a few submissions, with text shown only as its length.</li>
+          <li>When it sets a survey up, which Kobo server your account is on and, for each project in your Kobo account, its name and ID, status, submission count and when it last changed.</li>
+          <li>When it reads or changes a survey's settings, those settings: which questions identify the enumerator, consent and the interview's date and times, the codes that mean “don't know”, the collection period, the interview length that is flagged, and the built-in checks with their limits.</li>
+          <li><strong>Never whole submissions, and never your Kobo API key.</strong> You connect Kobo in Field Compass, not in the chat.</li>
+        </ul>
+        <p>A survey's owner can turn AI assistant access off in the survey's settings. You can disconnect an assistant any time in <a href="https://app.fieldcompass.org/account/ai">Account settings › AI integration</a>. More in the <a href="/privacy/">privacy notice</a>.</p>
+
+        <h2 id="troubleshooting">If something doesn't work</h2>
+        <ul>
+          <li><strong>It can't find your surveys.</strong> Switch Field Compass on in the chat (see your assistant's steps above), and check the survey's owner hasn't turned AI assistant access off.</li>
+          <li><strong>It can't see your Kobo projects.</strong> Connect Kobo in Field Compass first, in <a href="https://app.fieldcompass.org/account/kobo">Account settings › Kobo connection</a>. Your assistant can tell you where with “What's left to set up in Field Compass?”</li>
+          <li><strong>It can't change a survey's settings.</strong> Only its owner can. Editors can add, change and turn checks on and off.</li>
+          <li><strong>It asks you to sign in again.</strong> Connections last 30 days without use; signing in again picks up where you were.</li>
+        </ul>
+      </article>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <a class="brand" href="/">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/>
+          </svg>
+        </span>
+        Field Compass
+      </a>
+
+      <nav class="footer__links" aria-label="Footer">
+        <a href="/#features">Features</a>
+        <a href="/assistant/">AI assistants</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://app.fieldcompass.org">Log in</a>
+      </nav>
+
+      <p class="footer__note">© 2026 Field Compass · MIT licensed</p>
+    </div>
+  </footer>
+
+  <script src="/main.js" defer></script>
+  <script src="/providers.js" defer></script>
+</body>
+</html>
