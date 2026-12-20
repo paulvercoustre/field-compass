@@ -222,3 +222,20 @@ def test_invites_are_counted(client, monkeypatch):
     # Joined to review, not to set up: counted apart from activation
     assert usage["activation"][-1]["signups"] == 1
     assert usage["activation"][-1]["invited"] == 1
+
+
+def test_a_sample_survey_counts_nowhere(client, monkeypatch):
+    """Someone trying the app on made-up data is not using it (services/sample_survey.py)."""
+    _allow_usage(monkeypatch)
+    register(client)
+    headers = _login(client)
+    added = client.post("/api/surveys/sample", headers=headers)
+    assert added.status_code == 200, added.text
+
+    usage = client.get("/api/admin/usage", headers=headers).json()
+    assert usage["totals"]["surveys"] == 0
+    assert usage["totals"]["submissions"] == 0
+    assert usage["last_7_days"]["surveys_created"] == 0
+    steps = {step["step"]: step["users"] for step in usage["funnel"]}
+    assert steps["Added a survey"] == 0
+    assert steps["Turned on a check"] == 0

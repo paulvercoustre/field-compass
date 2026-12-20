@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from database.models import Run
 from schemas import BaseResponse
+from services import sample_survey
 from services.auth import CurrentUser, get_user_kobo_token
 from services.database import DbSession
 from services.permissions import EditableSurvey
@@ -88,6 +89,11 @@ def run_etl_pipeline(
                 status_code=400, detail=f"Invalid date format: {start_date}. Use YYYY-MM-DD"
             ) from None
 
+    if sample_survey.is_sample(survey):
+        raise HTTPException(
+            status_code=400,
+            detail="This is a sample survey: its submissions are made up, so there is nothing to bring in from Kobo.",
+        )
     if not get_user_kobo_token(current_user):
         raise HTTPException(
             status_code=400,

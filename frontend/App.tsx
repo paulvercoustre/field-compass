@@ -17,6 +17,7 @@ import ConnectAssistantPage, { connectRequestFrom } from './pages/ConnectAssista
 import Sidebar from './components/Sidebar';
 import { Spinner } from './components/Spinner';
 import SetupChecklist from './components/onboarding/SetupChecklist';
+import SampleSurveyBanner from './components/onboarding/SampleSurveyBanner';
 import SetupSteps from './components/onboarding/SetupSteps';
 import AutomaticChecksNotice from './components/onboarding/AutomaticChecksNotice';
 import FormChangeBanner from './components/form/FormChangeBanner';
@@ -224,6 +225,7 @@ const Shell: React.FC = () => {
           </header>
 
           <VerifyEmailBanner />
+          {SURVEY_SCOPED_VIEWS.includes(view) && <SampleSurveyBanner />}
           {SURVEY_SCOPED_VIEWS.includes(view) && <SetupSteps />}
           {SURVEY_SCOPED_VIEWS.includes(view) && view !== 'form' && <FormChangeBanner />}
           {/* Where people look first: the checks a new survey turned on by itself. */}

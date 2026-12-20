@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import KoboConnection from '../kobo/KoboConnection';
+import TrySampleSurvey from './TrySampleSurvey';
 import { ArriveIcon, CheckCircleIcon, CheckIcon, FlagIcon, PhoneIcon } from '../ui/icons';
 
 type StepState = 'done' | 'current' | 'upcoming';
@@ -141,6 +142,7 @@ const SetupChecklist: React.FC<{ onAddSurvey: () => void }> = ({ onAddSurvey }) 
               text="See what looks wrong, and decide."
             />
           </ol>
+          <TrySampleSurvey />
         </section>
         <HowItWorks />
       </div>
