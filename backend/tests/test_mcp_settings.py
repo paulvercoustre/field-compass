@@ -151,6 +151,47 @@ def test_checks_are_stored_with_their_values(client):  # noqa: F811
     assert _config(survey_id)["quality_checks"]["weekend_days"] == [4, 5]
 
 
+def test_limits_given_for_a_check_that_is_off_are_kept(client):  # noqa: F811
+    survey_id = _survey()
+    _change(client, survey_id, checks={"outliers": {"on": False, "method": "mad", "threshold": 4}})
+    stored = _config(survey_id)["quality_checks"]
+    assert stored["flag_outliers"] is False
+    assert (stored["outlier_method"], stored["outlier_threshold"]) == ("mad", 4)
+    # Turned on later, it uses them.
+    result = _change(
+        client, survey_id, checks={"outliers": {"on": True, "questions": ["years_active"]}}
+    )
+    assert result["checks"]["outliers"] == {
+        "on": True,
+        "questions": ["years_active"],
+        "method": "mad",
+        "threshold": 4,
+    }
+
+
+def test_settings_sent_are_what_the_privacy_notice_says(client):  # noqa: F811
+    """
+    What reaches the assistant goes to its AI provider, and the privacy notice
+    (site/privacy/, sub-processors) and the assistant page (site/assistant/)
+    say what that is: a survey's identifiers, don't-know codes, collection
+    period, interview length and checks with their limits. A section added
+    here is one to add there too.
+    """
+    settings = call(client, _token(), "get_survey_settings", survey_id=_survey())
+    assert set(settings) == {
+        "survey_id",
+        "name",
+        "you_can_change_them",
+        "identifiers",
+        "dont_know",
+        "collection_period",
+        "interview_length",
+        "checks",
+        "also_on",
+        "settings_page",
+    }
+
+
 @pytest.mark.parametrize(
     ("checks", "says"),
     [

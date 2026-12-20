@@ -434,12 +434,15 @@ def _change_checks(
         if not _number(threshold, 0, 100):
             problems.append("The outlier threshold must be more than 0, at most 100.")
         stored["flag_outliers"] = outliers.on
+        # Turned on, it is stored with all its values; off, what was given is kept for later.
         if outliers.on or outliers.questions is not None:
             stored["outlier_variables"] = questions
             stored["outlier_log_transform_variables"] = [
                 q for q in effective.outlier_log_transform_variables or [] if q in questions
             ]
+        if outliers.on or outliers.method is not None:
             stored["outlier_method"] = outliers.method or effective.outlier_method or "iqr"
+        if outliers.on or outliers.threshold is not None:
             stored["outlier_threshold"] = threshold
 
     new["quality_checks"] = stored
