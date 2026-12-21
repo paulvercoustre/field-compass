@@ -112,7 +112,8 @@ def _to_do(
     if not reviewed:
         return {
             "step": "Review a submission",
-            "how": "Approve or flag one in the review queue: the decision goes back to Kobo.",
+            "how": "Approve or flag one in the review queue, or here with list_flagged_submissions "
+            "and review_submission: the decision goes back to Kobo.",
             "link": _survey_page(survey.survey_id) + "?review=needs_review",
         }
     return None

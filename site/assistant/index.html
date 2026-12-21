@@ -148,6 +148,7 @@
           <li class="prompt"><span class="prompt__text">Show me what Field Compass finds, on its sample survey.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Show me what Field Compass finds, on its sample survey." hidden>Copy</button></li>
           <li class="prompt"><span class="prompt__text">Look at my survey in Field Compass and suggest consistency checks. Test them on the data, show me what each one flags, and add only the ones I agree to.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Look at my survey in Field Compass and suggest consistency checks. Test them on the data, show me what each one flags, and add only the ones I agree to." hidden>Copy</button></li>
           <li class="prompt"><span class="prompt__text">Which of my Field Compass checks flag the most submissions? Suggest how to make them more accurate.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Which of my Field Compass checks flag the most submissions? Suggest how to make them more accurate." hidden>Copy</button></li>
+          <li class="prompt"><span class="prompt__text">Which submissions need review in Field Compass today? Go through them with me one by one, and record what I decide.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Which submissions need review in Field Compass today? Go through them with me one by one, and record what I decide." hidden>Copy</button></li>
           <li class="prompt"><span class="prompt__text">In my survey, “don't know” is -98 in number answers, not -99. Change it.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="In my survey, “don't know” is -98 in number answers, not -99. Change it." hidden>Copy</button></li>
         </ul>
         <p>The checks it adds appear in the survey's custom checks, marked Assistant.</p>
@@ -171,6 +172,9 @@
               <tr><td><code>get_form</code></td><td>A survey's questions, types and answer options</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>get_data_summary</code></td><td>Summaries of the answers: counts and ranges, never text answers</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>get_check_syntax</code></td><td>The formula language checks are written in</td><td>Anyone</td><td>Reads</td></tr>
+              <tr><td><code>list_flagged_submissions</code></td><td>The submissions waiting for a reviewer, with what the checks found</td><td>Anyone with access</td><td>Reads</td></tr>
+              <tr><td><code>get_enumerator_results</code></td><td>Each enumerator's results, beside the team's</td><td>Anyone with access</td><td>Reads</td></tr>
+              <tr><td><code>review_submission</code></td><td>Approves a submission, or marks it not approved or on hold, here and in Kobo</td><td>Editor, owner</td><td>Changes</td></tr>
               <tr><td><code>list_checks</code></td><td>A survey's checks</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>test_check</code></td><td>What a check would flag, with a few examples</td><td>Editor, owner</td><td>Reads</td></tr>
               <tr><td><code>create_checks</code></td><td>Saves new checks</td><td>Editor, owner</td><td>Adds</td></tr>
@@ -186,6 +190,7 @@
         <ul>
           <li>The forms of those surveys, and summaries of their answers: counts and ranges, never text answers.</li>
           <li>When it tests a check, the values of the questions that check reads for a few submissions, with text shown only as its length.</li>
+          <li>When it reviews submissions with you, each flagged submission's number, when it was sent, its enumerator as the form records them, and what the checks found, with the answers those checks read and text shown only as its length. And each enumerator's results: counts, interview length and “don't know” rate.</li>
           <li>When it sets a survey up, which Kobo server your account is on and, for each project in your Kobo account, its name and ID, status, submission count and when it last changed.</li>
           <li>When it reads or changes a survey's settings, those settings: which questions identify the enumerator, consent and the interview's date and times, the codes that mean “don't know”, the collection period, the interview length that is flagged, and the built-in checks with their limits.</li>
           <li><strong>Never whole submissions, and never your Kobo API key.</strong> You connect Kobo in Field Compass, not in the chat.</li>
@@ -196,7 +201,7 @@
         <ul>
           <li><strong>It can't find your surveys.</strong> Switch Field Compass on in the chat (see your assistant's steps above), and check the survey's owner hasn't turned AI assistant access off.</li>
           <li><strong>It can't see your Kobo projects.</strong> Connect Kobo in Field Compass first, in <a href="https://app.fieldcompass.org/account/kobo">Account settings › Kobo connection</a>. Your assistant can tell you where with “What's left to set up in Field Compass?”</li>
-          <li><strong>It can't change a survey's settings.</strong> Only its owner can. Editors can add, change and turn checks on and off.</li>
+          <li><strong>It can't change a survey's settings.</strong> Only its owner can. Editors can add, change and turn checks on and off, and review submissions.</li>
           <li><strong>It asks you to sign in again.</strong> Connections last 30 days without use; signing in again picks up where you were.</li>
         </ul>
       </article>
