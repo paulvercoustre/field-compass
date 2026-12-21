@@ -264,6 +264,25 @@ class TestFlagged:
         assert found["outlier_revenue_2026"]["value"] == "4000000"
         assert found["outlier_revenue_2026"]["message"] == "Value 4000000 is an outlier"
 
+    def test_a_question_no_longer_in_the_form(self, client):  # noqa: F811
+        """Its answer can't be told from a text one, even when it is a number."""
+        survey_id = _survey(submissions=[BASE])
+        number = 712345678
+        rule = {"rule_id": str(uuid4()), "values": {"old_phone": number}}
+        issue = {"field": "old_phone", "value": number, "message": f"Call {number}"}
+        _flag(
+            survey_id,
+            1,
+            {"check": "rule_gone", **issue, "metadata": rule},
+            {"check": "outlier_old_phone", **issue},
+            {**SHORT, "field": "old_end"},
+        )
+        result = _list(client, survey_id)
+        assert str(number) not in json.dumps(result)
+        [submission] = result["submissions"]
+        # Minutes the engine measured are not an answer.
+        assert submission["findings"][2]["value"] == 7.5
+
     def test_without_an_enumerator_question(self, client, team):  # noqa: F811
         with TestingSessionLocal() as db:
             survey = db.get(SurveyConfig, UUID(team))

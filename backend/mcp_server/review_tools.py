@@ -59,6 +59,10 @@ _STATUSES: dict[str, str | None] = {
 # Checks whose messages hold only what the engine worked out: dates, times,
 # lengths and percentages. Outliers, sampling and AI review quote answers.
 _QUOTES_ANSWERS = frozenset({"outliers", "sampling", "ai_review"})
+# Their value is a length or a percentage, not an answer.
+_MEASURED = frozenset(
+    {"duration_too_short", "duration_too_long", "dk_percentage_high", "empty_percentage_high"}
+)
 _ALWAYS_ON = frozenset({"missing_uuid", "missing_enumerator"})
 
 StartDate = Annotated[
@@ -110,19 +114,22 @@ class _Findings:
         return all(v is None or _is_safe(self.schema, self.repeats, name, v) for v in values)
 
     def _shown(self, name: str, value: Any) -> Any:
-        if self.schema.get(name) is None and isinstance(value, int | float):
-            return value  # worked out by a check: a percentage, minutes
         return _redact_value(self.schema, self.repeats, name, value)
 
     def read(self, issue: dict[str, Any]) -> dict[str, Any]:
         check = str(issue.get("check") or "unknown")
         # Answers are keyed by their path in the form, group/question.
         question = str(issue.get("field") or "").rsplit("/", 1)[-1]
+        value = issue.get("value")
+        # A custom check can have a built-in one's key: its value is an answer.
+        measured = check in _MEASURED and check not in self._by_check
+        if not (measured and isinstance(value, int | float)):
+            value = self._shown(question, value)
         values = (issue.get("metadata") or {}).get("values")
         finding = {
             "check": self.name(check),
             "question": question,
-            "value": self._shown(question, issue.get("value")),
+            "value": value,
             "message": self._message(check, question, issue),
         }
         if isinstance(values, dict):
