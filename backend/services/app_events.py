@@ -45,6 +45,9 @@ AI_BUDGET_ALERT = "ai_budget_alert"
 MCP_TOKEN_CREATED = "mcp_token_created"
 MCP_FIRST_USE = "mcp_first_use"
 MCP_CHECKS_CREATED = "mcp_checks_created"
+# Someone added the sample survey, to try Field Compass without Kobo
+# (services/sample_survey.py)
+SAMPLE_SURVEY_ADDED = "sample_survey_added"
 
 # The campaign tags the marketing site forwards to the signup form. Anything
 # else in the payload is dropped, and values are cut short, so a crafted

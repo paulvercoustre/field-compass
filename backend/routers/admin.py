@@ -32,7 +32,7 @@ from database.models import (
     User,
     ValidationRule,
 )
-from services import ai_budget, app_events
+from services import ai_budget, app_events, sample_survey
 from services.auth import CurrentUser
 from services.database import DbSession
 from services.runs import PULL
@@ -193,7 +193,14 @@ def get_usage(
 
     users = db.query(User).all()
     signups = [_naive_utc(u.created_at) for u in users if u.created_at]
-    surveys = db.query(SurveyConfig.survey_id, SurveyConfig.user_id, SurveyConfig.created_at).all()
+    # Sample surveys are someone trying the app, not using it (services/sample_survey.py):
+    # they count nowhere here.
+    samples = sample_survey.sample_ids(db)
+    surveys = [
+        s
+        for s in db.query(SurveyConfig.survey_id, SurveyConfig.user_id, SurveyConfig.created_at)
+        if s.survey_id not in samples
+    ]
     # Pulls people asked for: automatic updates (services/kobo_updates.py) say
     # nothing about whether anyone uses the app.
     pulls = (
@@ -217,11 +224,13 @@ def get_usage(
     # Checks turned on and review decisions, all time: few rows (one per
     # survey, and one per reviewer, survey and day), and the first of each is
     # what the funnel and activation are counted from.
-    review_events = (
-        db.query(AppEvent.kind, AppEvent.user_id, AppEvent.survey_id, AppEvent.created_at)
-        .filter(AppEvent.kind.in_((app_events.CHECKS_ON, app_events.REVIEW_DECISION)))
-        .all()
-    )
+    review_events = [
+        e
+        for e in db.query(
+            AppEvent.kind, AppEvent.user_id, AppEvent.survey_id, AppEvent.created_at
+        ).filter(AppEvent.kind.in_((app_events.CHECKS_ON, app_events.REVIEW_DECISION)))
+        if e.survey_id not in samples
+    ]
     decisions = [
         (e.survey_id, e.user_id, _naive_utc(e.created_at))
         for e in review_events
@@ -246,7 +255,9 @@ def get_usage(
 
     submissions_30 = (
         db.query(func.count(SubmissionCurrent._id))
-        .filter(SubmissionCurrent.created_at >= since_30)
+        .filter(
+            SubmissionCurrent.created_at >= since_30, SubmissionCurrent.survey_id.notin_(samples)
+        )
         .scalar()
     )
     ai_30 = (
@@ -339,7 +350,7 @@ def get_usage(
     surveys_with_checks = {
         survey_id
         for (survey_id,) in db.query(ValidationRule.survey_id)
-        .filter(ValidationRule.is_active.is_(True))
+        .filter(ValidationRule.is_active.is_(True), ValidationRule.survey_id.notin_(samples))
         .distinct()
     } | {e.survey_id for e in review_events if e.kind == app_events.CHECKS_ON}
     check_owners = {owner_of[s] for s in surveys_with_checks if owner_of.get(s)}
@@ -437,7 +448,9 @@ def get_usage(
             "users": len(users),
             "kobo_connected": len(kobo_connected),
             "surveys": len(surveys),
-            "submissions": db.query(func.count(SubmissionCurrent._id)).scalar(),
+            "submissions": db.query(func.count(SubmissionCurrent._id))
+            .filter(SubmissionCurrent.survey_id.notin_(samples))
+            .scalar(),
         },
         "last_7_days": {
             "signups": count_since(signups, since_7),

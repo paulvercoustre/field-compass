@@ -344,9 +344,10 @@ class TestTurnOnSuggestedChecks:
 
 def test_tools_are_listed_with_setup_first(client):  # noqa: F811
     names = [t["name"] for t in rpc(client, _token(), "tools/list")["result"]["tools"]]
-    assert names[:4] == [
+    assert names[:5] == [
         "get_setup",
         "list_kobo_projects",
         "add_survey",
+        "add_sample_survey",
         "turn_on_suggested_checks",
     ]

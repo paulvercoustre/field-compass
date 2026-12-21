@@ -79,7 +79,7 @@
 
         <h2 id="what-it-can-do">What it can do</h2>
         <ul>
-          <li><strong>Set you up.</strong> It says what is done and what is still to do, lists the projects in your Kobo account, and adds the one you pick as a survey. Its submissions start coming in from Kobo on their own.</li>
+          <li><strong>Set you up.</strong> It says what is done and what is still to do, lists the projects in your Kobo account, and adds the one you pick as a survey. Its submissions start coming in from Kobo on their own. No Kobo project at hand? It adds a sample survey of made-up submissions to try everything on.</li>
           <li><strong>Change a survey's settings.</strong> Which questions are the enumerator ID and the interview date, the codes that mean “don't know”, the collection period, the interview length that is flagged, and the built-in checks with their limits. Only a survey's owner can.</li>
           <li><strong>Write checks that fit your data.</strong> It reads the form and summaries of the answers, writes consistency checks in the XLSForm expression language, tests each one on your submissions to show what it would flag, and saves the ones you agree to. They run on your submissions within seconds.</li>
           <li><strong>Turn on suggested checks.</strong> Interview length, weekends, outliers and more, with limits read from the survey's own data.</li>
@@ -145,6 +145,7 @@
         <p>Start a new chat and ask in your own words, or begin with one of these.</p>
         <ul class="prompts">
           <li class="prompt"><span class="prompt__text">Help me set up Field Compass for my Kobo project.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Help me set up Field Compass for my Kobo project." hidden>Copy</button></li>
+          <li class="prompt"><span class="prompt__text">Show me what Field Compass finds, on its sample survey.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Show me what Field Compass finds, on its sample survey." hidden>Copy</button></li>
           <li class="prompt"><span class="prompt__text">Look at my survey in Field Compass and suggest consistency checks. Test them on the data, show me what each one flags, and add only the ones I agree to.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Look at my survey in Field Compass and suggest consistency checks. Test them on the data, show me what each one flags, and add only the ones I agree to." hidden>Copy</button></li>
           <li class="prompt"><span class="prompt__text">Which of my Field Compass checks flag the most submissions? Suggest how to make them more accurate.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Which of my Field Compass checks flag the most submissions? Suggest how to make them more accurate." hidden>Copy</button></li>
           <li class="prompt"><span class="prompt__text">In my survey, “don't know” is -98 in number answers, not -99. Change it.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="In my survey, “don't know” is -98 in number answers, not -99. Change it." hidden>Copy</button></li>
@@ -162,6 +163,7 @@
               <tr><td><code>get_setup</code></td><td>What is set up and what is still to do, with the page for each step</td><td>Anyone</td><td>Reads</td></tr>
               <tr><td><code>list_kobo_projects</code></td><td>The projects in your Kobo account</td><td>Anyone with Kobo connected</td><td>Reads</td></tr>
               <tr><td><code>add_survey</code></td><td>Adds a Kobo project as a survey</td><td>Anyone with Kobo connected</td><td>Adds</td></tr>
+              <tr><td><code>add_sample_survey</code></td><td>Adds a sample survey of made-up submissions, to try everything without Kobo</td><td>Anyone</td><td>Adds</td></tr>
               <tr><td><code>get_survey_settings</code></td><td>A survey's identifiers, “don't know” codes, collection period, interview length and built-in checks</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>update_survey_settings</code></td><td>Changes those settings</td><td>Owner</td><td>Changes</td></tr>
               <tr><td><code>turn_on_suggested_checks</code></td><td>Turns on the built-in checks the data supports</td><td>Editor, owner</td><td>Changes</td></tr>

@@ -12,6 +12,8 @@ export interface Survey {
   permission?: 'owner' | 'editor' | 'viewer' | 'admin';
   owner_id?: string | null;
   is_owner?: boolean;
+  /** A sample survey: made-up submissions, to try the app (backend/services/sample_survey.py). */
+  is_sample?: boolean;
 }
 
 export interface SurveyAccessEntry {
@@ -162,6 +164,10 @@ export type CreatedSurvey = SurveyConfig & { first_pull?: RunSummary | null };
 
 export const createSurvey = (surveyData: SurveyCreate) =>
   request<CreatedSurvey>('/api/surveys', { method: 'POST', body: JSON.stringify(surveyData) });
+
+/** The user's sample survey, made now if they have none: no Kobo project needed. */
+export const addSampleSurvey = () =>
+  request<{ survey_id: string; survey_name: string; created: boolean }>('/api/surveys/sample', { method: 'POST' });
 
 export const updateSurvey = (surveyId: string, updates: Partial<SurveyCreate>) =>
   request<SurveyConfig>(`/api/surveys/${surveyId}`, { method: 'PUT', body: JSON.stringify(updates) });

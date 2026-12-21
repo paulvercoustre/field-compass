@@ -30,6 +30,7 @@ from services import (
     mailer,
     new_surveys,
     open_answers,
+    sample_survey,
     suggested_checks,
     survey_settings,
 )
@@ -60,7 +61,7 @@ router = APIRouter()
 # config_data keys saved through their own endpoint (and validated there).
 OWN_ENDPOINT_KEYS = ("audio_transcription", "translation", "mcp_access_enabled")
 # config_data keys only the server writes: a save keeps them as they are.
-SERVER_KEYS = (suggested_checks.CONFIG_KEY, open_answers.SETTINGS_KEY)
+SERVER_KEYS = (suggested_checks.CONFIG_KEY, open_answers.SETTINGS_KEY, sample_survey.CONFIG_KEY)
 
 
 def mcp_access_enabled(survey: SurveyConfig) -> bool:
@@ -135,6 +136,8 @@ def get_surveys(
                 "permission": permission,
                 "owner_id": str(survey.user_id) if survey.user_id else None,
                 "is_owner": survey.user_id == current_user.user_id,
+                # Made-up submissions, to try the app (services/sample_survey.py).
+                "is_sample": sample_survey.is_sample(survey),
             }
         )
 
@@ -212,7 +215,8 @@ def create_survey(
             current_user,
             survey_data.survey_name,
             survey_data.kobo_asset_id,
-            survey_data.config_data,
+            # Keys only the server writes are not the caller's to set, here as on a save.
+            {k: v for k, v in survey_data.config_data.items() if k not in SERVER_KEYS},
         )
     except new_surveys.SurveyNameTaken as exc:
         raise HTTPException(status_code=400, detail=exc.message) from exc
@@ -227,6 +231,26 @@ def create_survey(
         "is_owner": True,
         "created_at": survey.created_at.isoformat() if survey.created_at else None,
         "first_pull": run_summary(db, first_pull, survey) if first_pull else None,
+    }
+
+
+@router.post("/surveys/sample")
+def add_sample_survey(db: DbSession, current_user: CurrentUser):
+    """
+    The user's sample survey, a household survey with made-up submissions,
+    made now if they have none (services/sample_survey.py). No Kobo needed.
+    """
+    survey, created = sample_survey.add(db, current_user)
+    return {
+        "survey_id": str(survey.survey_id),
+        "survey_name": survey.survey_name,
+        "kobo_asset_id": None,
+        "config_data": survey.config_data,
+        "permission": "owner",
+        "owner_id": str(survey.user_id),
+        "is_owner": True,
+        "created_at": survey.created_at.isoformat() if survey.created_at else None,
+        "created": created,
     }
 
 
@@ -262,6 +286,12 @@ def update_survey(
         survey.survey_name = survey_update.survey_name
 
     other_project = False
+    if survey_update.kobo_asset_id and sample_survey.is_sample(survey):
+        raise HTTPException(
+            status_code=400,
+            detail="A sample survey can't be linked to Kobo: its submissions are made up. "
+            "Add a survey for your Kobo project instead.",
+        )
     if survey_update.kobo_asset_id is not None:
         other_project = survey_update.kobo_asset_id != survey.kobo_asset_id
         if other_project:

@@ -39,7 +39,7 @@ from rules.formula import FormulaError
 from rules.guide import syntax_guide
 from rules.preview import preview_check
 from rules.service import RuleInvalid, RuleNameTaken, check_formula, create_rule, update_rule
-from services import app_events, kobo_updates
+from services import app_events, kobo_updates, sample_survey
 from services.database import SessionLocal
 from services.form_context import describe_form, repeats_of, stored_form, summarize_answers
 from services.permissions import get_own_permission
@@ -50,8 +50,9 @@ INSTRUCTIONS = """Field Compass runs data quality checks on KoboToolbox surveys.
 Setting up, when the user is new or list_surveys has nothing:
 1. get_setup says what is done and what is still to do, with the page for each step.
 2. Connecting Kobo happens in Field Compass, on the page get_setup links to. Never ask the user for their Kobo API key or password in the chat: send them to that page.
-3. list_kobo_projects, then add_survey for the project the user picks. Its submissions start coming in from Kobo on their own, and its suggested checks turn on by themselves once enough are in; turn_on_suggested_checks does it now.
-4. get_survey_settings shows a survey's identifiers, "don't know" codes, collection period, interview length and built-in checks; its owner can change them with update_survey_settings.
+3. Without a Kobo project at hand, add_sample_survey adds a survey of made-up submissions to try everything on.
+4. list_kobo_projects, then add_survey for the project the user picks. Its submissions start coming in from Kobo on their own, and its suggested checks turn on by themselves once enough are in; turn_on_suggested_checks does it now.
+5. get_survey_settings shows a survey's identifiers, "don't know" codes, collection period, interview length and built-in checks; its owner can change them with update_survey_settings.
 
 Writing checks:
 1. list_surveys, then get_form for the survey: question names, types and choice codes.
@@ -237,6 +238,8 @@ def list_surveys() -> dict[str, Any]:
                     "survey_id": str(s.survey_id),
                     "name": s.survey_name,
                     "your_access": level,
+                    # Made-up submissions, to try the app.
+                    "sample": sample_survey.is_sample(s),
                     "submissions": counts.get(s.survey_id, 0),
                     "last_submission": latest[s.survey_id].isoformat()
                     if s.survey_id in latest
@@ -544,6 +547,7 @@ def register(server: MCPServer) -> None:
     from mcp_server.setup_tools import (
         KOBO_READ,
         KOBO_WRITES,
+        add_sample_survey,
         add_survey,
         get_setup,
         get_survey_settings,
@@ -556,6 +560,7 @@ def register(server: MCPServer) -> None:
         (get_setup, "Check what's set up", READ_ONLY),
         (list_kobo_projects, "List your Kobo projects", KOBO_READ),
         (add_survey, "Add a Kobo project as a survey", KOBO_WRITES),
+        (add_sample_survey, "Add a sample survey", WRITES),
         (turn_on_suggested_checks, "Turn on suggested checks", DESTRUCTIVE),
         (get_survey_settings, "Read a survey's settings", READ_ONLY),
         (update_survey_settings, "Change a survey's settings", DESTRUCTIVE),

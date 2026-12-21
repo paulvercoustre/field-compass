@@ -19,6 +19,7 @@ from limits import parse
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 from pydantic import Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from database.models import SubmissionCurrent, SurveyConfig
@@ -31,7 +32,14 @@ from mcp_server.tools import (
     _survey,
     _visible_surveys,
 )
-from services import kobo_projects, kobo_updates, new_surveys, suggested_checks, survey_settings
+from services import (
+    kobo_projects,
+    kobo_updates,
+    new_surveys,
+    sample_survey,
+    suggested_checks,
+    survey_settings,
+)
 from services.kobo_servers import user_server
 from services.permissions import get_accessible_surveys
 from services.survey_config import has_checks_on
@@ -145,6 +153,8 @@ def get_setup() -> dict[str, Any]:
                     "submissions": submissions,
                     "checks_on": has_checks_on(survey),
                     "first_review_done": survey.survey_id in reviewed,
+                    # Made-up submissions, to try the app (add_sample_survey).
+                    "sample": sample_survey.is_sample(survey),
                     "to_do": _to_do(
                         survey, level, submissions, survey.survey_id in reviewed, connected
                     ),
@@ -169,6 +179,11 @@ def get_setup() -> dict[str, Any]:
             "surveys": surveys,
             "more_surveys": len(visible) - len(shown),
             "next_step": next_step,
+            # Before any survey: everything can be tried on made-up data first.
+            "try_without_kobo": None
+            if visible
+            else "add_sample_survey adds a household survey with made-up submissions, "
+            "to try the checks and the review queue without a Kobo project.",
         }
 
 
@@ -373,4 +388,29 @@ def update_survey_settings(
             if saved
             else "Nothing changed: the settings were already these.",
             **survey_settings.read(survey.config_data),
+        }
+
+
+def add_sample_survey() -> dict[str, Any]:
+    """Add a sample survey: a household survey with made-up submissions and problems planted in them, with its checks on, to try Field Compass without a Kobo project. Each account has one; asking again gives the same survey."""
+    with _session() as db:
+        user = _caller(db)
+        survey, created = sample_survey.add(db, user)
+        count = (
+            db.query(func.count(SubmissionCurrent._id))
+            .filter(SubmissionCurrent.survey_id == survey.survey_id)
+            .scalar()
+        )
+        return {
+            "survey_id": str(survey.survey_id),
+            "name": survey.survey_name,
+            "added_now": created,
+            "submissions": count,
+            "about": "Its submissions are made up, with problems planted in them: rushed interviews, "
+            "a Saturday, incomes typed with extra zeros, impossible household answers. Its checks "
+            "run on them within seconds. It has no Kobo project: nothing is pulled from Kobo or sent there.",
+            "links": {
+                "submissions": _survey_page(survey.survey_id),
+                "data_quality": _survey_page(survey.survey_id, "quality"),
+            },
         }

@@ -40,7 +40,7 @@ from schemas import (
     TabCounts,
     ValidationStatusUpdate,
 )
-from services import app_events, suggested_checks
+from services import app_events, sample_survey, suggested_checks
 from services.auth import CurrentUser, get_user_kobo_token
 from services.database import DbSession
 from services.kobo_servers import KoboAccessError, require_survey_server, survey_server
@@ -448,7 +448,9 @@ def approve_clean_submissions(db: DbSession, current_user: CurrentUser, params: 
             detail="No checks are on, so these submissions haven't been checked. Turn on checks first.",
         )
     queue = _review_queue(db, survey_config, params)
-    if not survey_config.kobo_asset_id:
+    # A sample survey's decisions stay here: it has no Kobo project to send them to.
+    sample = sample_survey.is_sample(survey_config)
+    if not survey_config.kobo_asset_id and not sample:
         raise HTTPException(
             status_code=400,
             detail=f"Survey {survey_config.survey_id} does not have a kobo_asset_id configured",
@@ -458,11 +460,14 @@ def approve_clean_submissions(db: DbSession, current_user: CurrentUser, params: 
         return ApproveCleanResult(approved=0, failed=0)
 
     ready = whole(db, survey_config.survey_id, ready)
-    fetcher = _kobo_fetcher_for(survey_config, current_user)
     try:
-        approved = set(
-            fetcher.update_validation_statuses(
-                survey_config.kobo_asset_id, [sub._id for sub in ready], "Approved"
+        approved = (
+            {sub._id for sub in ready}
+            if sample or not survey_config.kobo_asset_id
+            else set(
+                _kobo_fetcher_for(survey_config, current_user).update_validation_statuses(
+                    survey_config.kobo_asset_id, [sub._id for sub in ready], "Approved"
+                )
             )
         )
     except requests.RequestException as e:
@@ -566,6 +571,11 @@ def get_kobo_edit_url(
         db, current_user, survey_id, kobo_id, min_level="editor"
     )
 
+    if sample_survey.is_sample(survey_config):
+        raise HTTPException(
+            status_code=400,
+            detail="This is a sample survey: its submissions are made up, so they can't be edited in Kobo.",
+        )
     if not survey_config.kobo_asset_id:
         raise HTTPException(
             status_code=400, detail=f"Survey {survey_id} does not have a kobo_asset_id configured"
@@ -611,12 +621,12 @@ def update_submission_validation_status(
         db, current_user, survey_id, kobo_id, min_level="editor"
     )
 
-    if not survey_config.kobo_asset_id:
+    # A sample survey's decisions stay here: it has no Kobo project to send them to.
+    sample = sample_survey.is_sample(survey_config)
+    if not survey_config.kobo_asset_id and not sample:
         raise HTTPException(
             status_code=400, detail=f"Survey {survey_id} does not have a kobo_asset_id configured"
         )
-
-    fetcher = _kobo_fetcher_for(survey_config, current_user)
 
     # Validate status value
     valid_statuses = ["Approved", "Not Approved", "On Hold", None]
@@ -626,11 +636,12 @@ def update_submission_validation_status(
         )
 
     try:
-        fetcher.update_validation_status(
-            asset_uid=survey_config.kobo_asset_id,
-            submission_id=kobo_id,
-            validation_status=status_update.validation_status,
-        )
+        if not sample and survey_config.kobo_asset_id:
+            _kobo_fetcher_for(survey_config, current_user).update_validation_status(
+                asset_uid=survey_config.kobo_asset_id,
+                submission_id=kobo_id,
+                validation_status=status_update.validation_status,
+            )
     except requests.RequestException as e:
         logger.error(f"Kobo API error updating validation status: {e}")
         if e.response is not None:
