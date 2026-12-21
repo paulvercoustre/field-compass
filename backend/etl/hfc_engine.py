@@ -694,6 +694,7 @@ class HFCEngine:
             llm_fields=self.llm_qualitative_fields,
             dk_string_value=self.dk_string_value,
             text_answers=self.dk_text_answers,
+            text_questions=self.text_questions,
         )
 
     def needs_llm_qualitative_check(

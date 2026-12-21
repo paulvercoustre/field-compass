@@ -169,7 +169,7 @@ def run_qualitative_check_job(
                 None,
                 engine.dk_tokens,
                 split_multiple=False,
-                text_answers=engine.dk_text_answers,
+                text_answers=engine.dk_text_answers if field in engine.text_questions else (),
             ):
                 continue
             field_values[field] = text

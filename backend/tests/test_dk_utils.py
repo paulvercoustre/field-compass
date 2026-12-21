@@ -269,6 +269,8 @@ class TestTextAnswers:
 
     def test_other_scripts_keep_their_marks(self):
         # Hindi "din" (day) and "dan" differ only by a vowel sign.
+        for one, other in (("мой", "мои"), ("πού", "που")):
+            assert normalize_text_answer(one) != normalize_text_answer(other)
         assert normalize_text_answer("\u0926\u0941\u0928") != normalize_text_answer("\u0926\u0928")
 
     def test_count_in_text_questions_only(self):

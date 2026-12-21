@@ -47,9 +47,9 @@ def dk_string_tokens(special_values: dict[str, Any] | None) -> set[str]:
     return {_normalize_token(v) for v in values if v is not None and str(v).strip()}
 
 
-# Accents on Latin letters. Only these are dropped: in other scripts, combining
-# marks are vowels, and dropping them would make different words equal.
-_ACCENTS = re.compile("[\u0300-\u036f]")
+# Accents on Latin letters. Only these are dropped: in other scripts a mark can
+# make another letter or word (Russian й and и, Greek πού and που).
+_ACCENTS = re.compile("([A-Za-z])[\u0300-\u036f]+")
 
 
 def normalize_text_answer(value: Any) -> str:
@@ -59,7 +59,7 @@ def normalize_text_answer(value: Any) -> str:
     `ne sait pas`. An answer that is all punctuation (`?`, `-`) is kept as is.
     """
     text = unicodedata.normalize("NFKD", str(value)).replace("\u2019", "'")
-    text = unicodedata.normalize("NFC", _ACCENTS.sub("", text)).casefold()
+    text = unicodedata.normalize("NFC", _ACCENTS.sub(r"\1", text)).casefold()
     text = " ".join(text.split())
     start, end = 0, len(text)
     while start < end and unicodedata.category(text[start])[0] == "P":
