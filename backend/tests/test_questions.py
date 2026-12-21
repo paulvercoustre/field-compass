@@ -158,6 +158,18 @@ def test_dont_know_out_of_answers_and_who_records_it():
     assert rows["water"].dk_allowed is False
 
 
+def test_a_typed_dont_know_counts_in_text_questions():
+    config = {
+        **CONFIG,
+        "special_values": {"dk_value": [], "dk_string_value": [], "dk_text_values": ["River"]},
+    }
+    survey = SurveyConfig(survey_id=uuid4(), config_data=config)
+    rows = {row.name: row for row in by_question(_subs(), survey, _history()).questions}
+    assert (rows["water_other"].dk_allowed, rows["water_other"].dk) == (True, 1)
+    # Nothing set means don't know in the other questions.
+    assert rows["hh_size"].dk_allowed is False
+
+
 def test_other_and_the_question_that_specifies_it():
     _, rows = _rows()
     water = rows["water"]

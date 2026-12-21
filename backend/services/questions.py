@@ -28,6 +28,7 @@ from etl.dk_utils import (
     build_eligible_dk_question_index,
     dk_numeric_codes,
     dk_string_tokens,
+    dk_text_answers,
     is_dk_value,
 )
 from etl.relevance import all_hold
@@ -311,6 +312,7 @@ class _Form:
     groups: dict[str, str]
     dk_codes: list[int | float]
     dk_tokens: set[str]
+    dk_text: set[str]
     dk_names: set[str]
     other_of: dict[str, str | None]
     specifies: dict[str, str | None]
@@ -328,6 +330,14 @@ class _Form:
         ]
         special = config.get("special_values") or {}
         dk_codes, dk_tokens = dk_numeric_codes(special), dk_string_tokens(special)
+        dk_text = dk_text_answers(special)
+        # No don't-know code configured: no answer can be read as one. With
+        # typed answers alone, only a text question's can.
+        eligible = build_eligible_dk_question_index(config)
+        if dk_codes or dk_tokens:
+            dk_names = eligible.eligible_question_names
+        else:
+            dk_names = eligible.text_names if dk_text else set()
         return cls(
             schema=schema,
             language=language,
@@ -339,10 +349,8 @@ class _Form:
             groups=_group_labels(schema, language),
             dk_codes=dk_codes,
             dk_tokens=dk_tokens,
-            # No don't-know code configured: no answer can be read as one.
-            dk_names=build_eligible_dk_question_index(config).eligible_question_names
-            if dk_codes or dk_tokens
-            else set(),
+            dk_text=dk_text,
+            dk_names=dk_names,
             other_of={q.name: _other_choice(schema, q, language) for q in questions},
             specifies={q.name: _specifies(schema, q, language) for q in questions},
             enumerator_field=get_enumerator_field(config),
@@ -481,7 +489,11 @@ class _Tally:
         multiple = q.type == "select_multiple"
         self.answered[name] += 1
         is_dk = name in form.dk_names and is_dk_value(
-            value, form.dk_codes, form.dk_tokens, split_multiple=multiple
+            value,
+            form.dk_codes,
+            form.dk_tokens,
+            split_multiple=multiple,
+            text_answers=form.dk_text if q.type == "text" else (),
         )
         if is_dk:
             self.dk[name].add(submission)

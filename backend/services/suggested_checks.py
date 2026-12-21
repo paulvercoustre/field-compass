@@ -52,7 +52,12 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from database.models import SubmissionCurrent, SurveyConfig, User, ValidationRule
-from etl.dk_utils import build_eligible_dk_question_index, dk_numeric_codes, dk_string_tokens
+from etl.dk_utils import (
+    build_eligible_dk_question_index,
+    dk_numeric_codes,
+    dk_string_tokens,
+    dk_text_answers,
+)
 from etl.duration import interview_minutes, interview_time_fields
 from etl.hfc_engine import MIN_OUTLIER_ANSWERS, HFCEngine, _parse_date, _parse_time
 from forms.answers import find_answer
@@ -322,9 +327,10 @@ def _too_short(rows: list[_Row], config_data: dict[str, Any]) -> Suggestion | No
 
 def _has_dk_codes(config_data: dict[str, Any]) -> bool:
     special_values = config_data.get("special_values") or {}
-    if not dk_string_tokens(special_values) and not dk_numeric_codes(special_values):
-        return False
-    return bool(build_eligible_dk_question_index(config_data).eligible_question_names)
+    eligible = build_eligible_dk_question_index(config_data)
+    if dk_string_tokens(special_values) or dk_numeric_codes(special_values):
+        return bool(eligible.eligible_question_names)
+    return bool(dk_text_answers(special_values) and eligible.text_names)
 
 
 def _dk() -> Suggestion:

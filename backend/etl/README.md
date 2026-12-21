@@ -121,6 +121,7 @@ Survey configuration is stored in the `survey_configs` table with the following 
   "end_time": "end",
   "dk_value": -99,
   "dk_string_value": "dk",
+  "dk_text_values": ["ne sait pas"],
   "data_collection_start_date": "2023-01-01",
   "data_collection_end_date": "2023-12-31",
   "min_survey_duration_minutes": 10,

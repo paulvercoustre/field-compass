@@ -33,7 +33,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database.models import SubmissionCurrent, SurveyAccess, SurveyConfig, User, ValidationRule
-from etl.dk_utils import dk_numeric_codes, dk_string_tokens
+from etl.dk_utils import dk_numeric_codes, dk_string_tokens, dk_text_answers
 from routers.surveys import mcp_access_enabled
 from rules.formula import FormulaError
 from rules.guide import syntax_guide
@@ -275,6 +275,7 @@ def get_form(
             "dont_know_codes": {
                 "numeric": dk_numeric_codes(special),
                 "text": sorted(dk_string_tokens(special)),
+                "typed_in_text_questions": sorted(dk_text_answers(special)),
                 "note": "Answers with these codes never make a check fire; test them with dont-know(${q}).",
             },
             "repeats": repeats_of(survey),

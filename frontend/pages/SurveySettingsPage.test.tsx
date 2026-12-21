@@ -187,3 +187,32 @@ describe('SurveySettingsPage, while no check is on', () => {
     expect(await view.findByRole('textbox', { name: 'Describe the check' })).toBeTruthy();
   });
 });
+
+describe("SurveySettingsPage don't-know text answers", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.getSurveyConfig.mockResolvedValue(config('Household 2026'));
+  });
+  afterEach(cleanup);
+
+  it('adds a typed answer once and saves it with the survey', async () => {
+    api.updateSurvey.mockImplementation(
+      async (_id, update) => ({ ...config('Household 2026'), config_data: update.config_data }) as SurveyConfig
+    );
+    const view = await renderPage();
+    const input = view.getByLabelText("Add a don't-know text answer");
+
+    fireEvent.change(input, { target: { value: ' ne sait pas ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.change(input, { target: { value: 'Ne sait pas' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(view.getAllByRole('button', { name: /^Remove ne sait pas$/i })).toHaveLength(1);
+
+    fireEvent.click(view.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(api.updateSurvey).toHaveBeenCalled());
+    expect(api.updateSurvey.mock.calls[0][1].config_data?.special_values).toMatchObject({
+      dk_text_values: ['ne sait pas'],
+    });
+    await waitFor(() => expect(view.queryByRole('button', { name: 'Save changes' })).toBeNull());
+  });
+});

@@ -15,6 +15,7 @@ from etl.dk_utils import (
     describe_dk_strings,
     dk_numeric_codes,
     dk_string_tokens,
+    dk_text_answers,
 )
 from rules.guide import syntax_guide
 from services.ai_client import AIClient, ResolvedProvider, UsageRecorder, operator_provider
@@ -321,6 +322,11 @@ class AIService:
                 "\nDON'T KNOW CODES (already excluded from checks): numeric "
                 f"{describe_dk_codes(dk_numeric_codes(sv))}, text "
                 f"{describe_dk_strings(sv.get('dk_string_value', 'dk'))}"
+                + (
+                    f", typed in text questions {describe_dk_strings(sorted(typed))}"
+                    if (typed := dk_text_answers(sv))
+                    else ""
+                )
             )
         gp = survey_context.get("global_parameters") or {}
         if gp.get("data_collection_start_date"):

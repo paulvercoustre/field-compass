@@ -21,7 +21,9 @@ from etl.dk_utils import (
     build_eligible_dk_question_index,
     dk_numeric_codes,
     dk_string_tokens,
+    dk_text_answers,
     is_dk_value,
+    text_question_names,
 )
 from etl.dk_utils import (
     compute_dk_metrics as compute_submission_dk_metrics,
@@ -302,6 +304,9 @@ class HFCEngine:
         self.dk_string_value = special_values.get("dk_string_value", "dk")
         # `dk_string_value` may be one string or a list; compare against this.
         self.dk_tokens = dk_string_tokens({"dk_string_value": self.dk_string_value})
+        # What means don't know when typed in a text question, and those questions.
+        self.dk_text_answers = dk_text_answers(special_values)
+        self.text_questions = text_question_names(self.config_data)
 
         # Defaults and types: services/survey_config.py.
         gp = get_global_parameters(self.config_data)
@@ -688,6 +693,7 @@ class HFCEngine:
             submission_data=submission_data,
             llm_fields=self.llm_qualitative_fields,
             dk_string_value=self.dk_string_value,
+            text_answers=self.dk_text_answers,
         )
 
     def needs_llm_qualitative_check(
@@ -1503,6 +1509,8 @@ class HFCEngine:
         return FormulaContext(
             dk_codes=list(self.dk_codes or []),
             dk_tokens=set(self.dk_tokens),
+            dk_text_answers=self.dk_text_answers,
+            text_questions=self.text_questions,
             shown=lambda name: self._question_shown(name, submission_data),
             repeat_questions=repeat_questions,
             question_repeats=question_repeats,
@@ -1620,7 +1628,13 @@ class HFCEngine:
             # Skip DK answers. Kobo sends numbers as text, so `"-99"` has to
             # match the numeric codes too. Whole answers only: `"dk rice"` is what a
             # dk_not_exclusive rule exists to flag.
-            if is_dk_value(value, self.dk_codes, self.dk_tokens, split_multiple=False):
+            if is_dk_value(
+                value,
+                self.dk_codes,
+                self.dk_tokens,
+                split_multiple=False,
+                text_answers=self.dk_text_answers if var in self.text_questions else (),
+            ):
                 return issues
 
         # Evaluate the check expression

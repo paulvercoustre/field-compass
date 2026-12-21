@@ -2,7 +2,9 @@
 Utilities for computing "Don't know" (DK) metrics on submissions.
 """
 
-from collections.abc import Iterator
+import re
+import unicodedata
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -15,6 +17,9 @@ class EligibleDKIndex:
     # The eligible questions whose answers are space-delimited lists, and so
     # the only ones a DK code may be found inside of.
     select_multiple_names: set[str] = field(default_factory=set)
+    # The eligible questions answered in free text, and so the only ones the
+    # survey's free-text don't-know answers are read in.
+    text_names: set[str] = field(default_factory=set)
 
 
 def _normalize_token(value: Any) -> str:
@@ -40,6 +45,54 @@ def dk_string_tokens(special_values: dict[str, Any] | None) -> set[str]:
 
     values = raw if isinstance(raw, list) else [raw]
     return {_normalize_token(v) for v in values if v is not None and str(v).strip()}
+
+
+# Accents on Latin letters. Only these are dropped: in other scripts, combining
+# marks are vowels, and dropping them would make different words equal.
+_ACCENTS = re.compile("[\u0300-\u036f]")
+
+
+def normalize_text_answer(value: Any) -> str:
+    """
+    A free-text answer as don't-know answers are compared: capitals, accents,
+    spacing and punctuation around it don't matter, so `Ne sait pas.` is
+    `ne sait pas`. An answer that is all punctuation (`?`, `-`) is kept as is.
+    """
+    text = unicodedata.normalize("NFKD", str(value)).replace("\u2019", "'")
+    text = unicodedata.normalize("NFC", _ACCENTS.sub("", text)).casefold()
+    text = " ".join(text.split())
+    start, end = 0, len(text)
+    while start < end and unicodedata.category(text[start])[0] == "P":
+        start += 1
+    while end > start and unicodedata.category(text[end - 1])[0] == "P":
+        end -= 1
+    return text[start:end].strip() or text
+
+
+def dk_text_answers(special_values: dict[str, Any] | None) -> set[str]:
+    """
+    The whole answers that mean "don't know" in text questions, normalised.
+
+    Kept apart from `dk_string_value`, which names the form's answer options:
+    what an enumerator types ("ne sait pas") is not an option's code, and a
+    word like "none" may be one with another meaning. A survey that never set
+    them has none.
+    """
+    raw = (special_values or {}).get("dk_text_values")
+    values = raw if isinstance(raw, list) else [raw]
+    answers = {normalize_text_answer(v) for v in values if isinstance(v, str)}
+    answers.discard("")
+    return answers
+
+
+def text_question_names(config_data: dict[str, Any] | None) -> frozenset[str]:
+    """The names of the stored form's text questions."""
+    survey = ((config_data or {}).get("kobo_tool") or {}).get("survey") or []
+    return frozenset(
+        str(row["name"])
+        for row in survey
+        if row.get("name") and str(row.get("type") or "").split()[:1] == ["text"]
+    )
 
 
 # What a survey whose config never set `dk_value` has always been read as.
@@ -115,6 +168,7 @@ def is_dk_value(
     dk_tokens: set[str],
     *,
     split_multiple: bool = True,
+    text_answers: Collection[str] = (),
 ) -> bool:
     """
     Whether one submitted value means "don't know".
@@ -127,9 +181,15 @@ def is_dk_value(
     `select_multiple` answer, so `"rice dk"` counts. Pass False when the value
     is known to be free text or a single choice: there, "call the dk office"
     is a real answer.
+
+    `text_answers` are the survey's free-text don't-know answers
+    (`dk_text_answers`). Pass them only for an answer to a text question.
     """
     if value is None:
         return False
+
+    if text_answers and isinstance(value, str) and normalize_text_answer(value) in text_answers:
+        return True
 
     codes = dk_codes or []
 
@@ -155,7 +215,14 @@ def is_dk_value(
     # Defensive handling if list values appear.
     if isinstance(value, list):
         return any(
-            is_dk_value(item, codes, dk_tokens, split_multiple=split_multiple) for item in value
+            is_dk_value(
+                item,
+                codes,
+                dk_tokens,
+                split_multiple=split_multiple,
+                text_answers=text_answers,
+            )
+            for item in value
         )
 
     return False
@@ -236,6 +303,7 @@ def build_eligible_dk_question_index(config_data: dict[str, Any]) -> EligibleDKI
     return EligibleDKIndex(
         eligible_question_names=eligible_question_names,
         select_multiple_names=select_multiple_names,
+        text_names=eligible_question_names & text_question_names(config_data),
     )
 
 
@@ -299,6 +367,7 @@ def compute_dk_metrics(
     special_values = special_values or {}
     dk_codes = dk_numeric_codes(special_values)
     dk_tokens = dk_string_tokens(special_values)
+    text_answers = dk_text_answers(special_values)
 
     dk_count = 0
     dk_eligible_count = 0
@@ -312,7 +381,11 @@ def compute_dk_metrics(
 
         dk_eligible_count += 1
         if is_dk_value(
-            value, dk_codes, dk_tokens, split_multiple=field_name in select_multiple_names
+            value,
+            dk_codes,
+            dk_tokens,
+            split_multiple=field_name in select_multiple_names,
+            text_answers=text_answers if field_name in eligible_index.text_names else (),
         ):
             dk_count += 1
 

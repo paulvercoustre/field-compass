@@ -64,6 +64,8 @@ export interface SurveyConfig {
       // A list since #59. Configs written before that hold a single string and
       // are not rewritten, so both shapes are read.
       dk_string_value?: string | string[];
+      // Whole answers that mean don't know in text questions; none if never set.
+      dk_text_values?: string[];
     };
     pii_cols?: string[] | null;
     roster_processing?: {

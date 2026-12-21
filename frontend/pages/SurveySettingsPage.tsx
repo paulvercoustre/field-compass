@@ -28,6 +28,7 @@ import {
 import VariableDropdown from '../components/ui/VariableDropdown';
 import { useIdentifierSuggestions } from '../utils/identifierSuggestions';
 import DkStringValues from '../components/ui/DkStringValues';
+import DkTextAnswers from '../components/ui/DkTextAnswers';
 import DkNumericCodes from '../components/ui/DkNumericCodes';
 import { readDkCodes, readDkValues, sameDkCodes, sameDkValues } from '../utils/dkSuggestions';
 import OpenAnswersTab from '../components/openAnswers/OpenAnswersTab';
@@ -158,6 +159,8 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
     // Nothing pre-selected here, for the reason the identifiers beside it are
     // empty: the stored config is the source of truth after creation.
     dk_string_value: [] as string[],
+    // Typed answers follow no convention a form shows, so none is filled in.
+    dk_text_values: [] as string[],
   });
   const [globalParameters, setGlobalParameters] = useState({
     data_collection_start_date: '',
@@ -194,7 +197,8 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
     coreIdentifiers.end_time !== (savedCoreIdentifiers.end_time ?? '') ||
     coreIdentifiers.consent !== (savedCoreIdentifiers.consent ?? '') ||
     !sameDkCodes(specialValues.dk_value, readDkCodes(config?.config_data?.special_values?.dk_value)) ||
-    !sameDkValues(specialValues.dk_string_value, readDkValues(config?.config_data?.special_values?.dk_string_value));
+    !sameDkValues(specialValues.dk_string_value, readDkValues(config?.config_data?.special_values?.dk_string_value)) ||
+    !sameDkValues(specialValues.dk_text_values, readDkValues(config?.config_data?.special_values?.dk_text_values));
 
   // Quality Checks State
   const [qualityChecks, setQualityChecks] = useState(DEFAULT_QUALITY_CHECKS);
@@ -356,6 +360,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
           ...cd.special_values,
           dk_value: readDkCodes(cd.special_values.dk_value),
           dk_string_value: readDkValues(cd.special_values.dk_string_value),
+          dk_text_values: readDkValues(cd.special_values.dk_text_values),
         });
       }
       if (cd.global_parameters) {
@@ -516,6 +521,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
             ...savedSpecialValues,
             dk_value: readDkCodes(savedSpecialValues.dk_value),
             dk_string_value: readDkValues(savedSpecialValues.dk_string_value),
+            dk_text_values: readDkValues(savedSpecialValues.dk_text_values),
           }));
         }
         break;
@@ -826,6 +832,11 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
               onChange={(values) => setSpecialValues({ ...specialValues, dk_string_value: values })}
               survey={surveyRows}
               choices={choiceRows}
+              readOnly={!canEditSurvey}
+            />
+            <DkTextAnswers
+              answers={specialValues.dk_text_values}
+              onChange={(answers) => setSpecialValues({ ...specialValues, dk_text_values: answers })}
               readOnly={!canEditSurvey}
             />
           </div>

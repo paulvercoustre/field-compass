@@ -17,7 +17,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from database.models import SubmissionCurrent, SurveyConfig
-from etl.dk_utils import dk_numeric_codes, dk_string_tokens, is_dk_value
+from etl.dk_utils import dk_numeric_codes, dk_string_tokens, dk_text_answers, is_dk_value
 from forms.answers import find_answer
 from forms.schema import FormSchema, Question
 from linter.form_source import schema_from_payload
@@ -167,6 +167,7 @@ def summarize_answers(
     special = (survey.config_data or {}).get("special_values") or {}
     dk_codes = dk_numeric_codes(special)
     dk_tokens = dk_string_tokens(special)
+    dk_text = dk_text_answers(special)
 
     raw_rows = (
         db.query(SubmissionCurrent.submission_data)
@@ -184,11 +185,14 @@ def summarize_answers(
         picks: Counter[str] = Counter()
         lengths: list[int] = []
         not_numeric = 0
+        text_answers = dk_text if question.type == "text" else ()
         for data in rows:
             for value in _values_in(data, question) or [None]:
                 if value is None or (isinstance(value, str) and not value.strip()):
                     continue
-                if is_dk_value(value, dk_codes, dk_tokens, split_multiple=False):
+                if is_dk_value(
+                    value, dk_codes, dk_tokens, split_multiple=False, text_answers=text_answers
+                ):
                     dk += 1
                     continue
                 answered += 1

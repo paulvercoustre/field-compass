@@ -348,7 +348,7 @@ def turn_on_suggested_checks(survey_id: SurveyId) -> dict[str, Any]:
 
 
 def get_survey_settings(survey_id: SurveyId) -> dict[str, Any]:
-    """A survey's settings, as its checks read them: which questions are the enumerator ID, consent, interview date and start and end times; the numbers and answer options that mean "don't know"; the collection period; the interview length that is flagged; and which built-in checks are on, with their limits."""
+    """A survey's settings, as its checks read them: which questions are the enumerator ID, consent, interview date and start and end times; the numbers, answer options and typed answers that mean "don't know"; the collection period; the interview length that is flagged; and which built-in checks are on, with their limits."""
     with _session() as db:
         user = _caller(db)
         survey = _survey(db, user, survey_id)
@@ -369,7 +369,7 @@ def update_survey_settings(
         Field(description="Only what to change: anything left out stays as it is"),
     ],
 ) -> dict[str, Any]:
-    """Change a survey's settings: its identifiers, the numbers and answer options that mean "don't know", the collection period, the interview length that is flagged, and its built-in checks with their limits. Only the survey's owner can. Everything is checked against the form first; if anything is wrong, nothing is saved. The submissions already in are checked again with the new settings."""
+    """Change a survey's settings: its identifiers, the numbers, answer options and typed answers that mean "don't know", the collection period, the interview length that is flagged, and its built-in checks with their limits. Only the survey's owner can. Everything is checked against the form first; if anything is wrong, nothing is saved. The submissions already in are checked again with the new settings."""
     with _session() as db:
         user = _caller(db)
         survey = _survey(db, user, survey_id, "owner")

@@ -124,6 +124,9 @@ class Context:
 
     dk_codes: list[Any] = field(default_factory=list)
     dk_tokens: set[str] = field(default_factory=set)
+    # Typed answers that mean don't know, and the text questions they are read in.
+    dk_text_answers: set[str] = field(default_factory=set)
+    text_questions: frozenset[str] = frozenset()
     # Whether a question was shown by skip logic; None when it can't be told.
     shown: Callable[[str], bool | None] | None = None
     # Names of the questions that live inside a repeat, from the form.
@@ -902,7 +905,13 @@ def make_answer(name: str, raw: Any, context: Context) -> Answer:
     if raw is None or isinstance(raw, dict | list):
         return Answer(name=name, raw=raw, text="")
     text = ("true" if raw else "false") if isinstance(raw, bool) else str(raw).strip()
-    if text and is_dk_value(raw, context.dk_codes, context.dk_tokens, split_multiple=False):
+    if text and is_dk_value(
+        raw,
+        context.dk_codes,
+        context.dk_tokens,
+        split_multiple=False,
+        text_answers=context.dk_text_answers if name in context.text_questions else (),
+    ):
         return Answer(name=name, raw=raw, text="", dk=True)
     return Answer(name=name, raw=raw, text=text)
 

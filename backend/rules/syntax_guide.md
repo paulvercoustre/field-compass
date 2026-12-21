@@ -34,7 +34,7 @@ ${sampling_category} = 'processor' and not(selected(${activities}, 'distil'))
 | `min(a, b, …)` `max(a, b, …)` | smallest and largest |
 | `string-length()` `contains(a, b)` `starts-with(a, b)` `ends-with(a, b)` `regex(${q}, 'pattern')` | text |
 | `today()` `date('2026-01-31')` | dates; date answers compare as dates, and `today() - ${d}` is a number of days |
-| `dont-know(${q})` | the answer is a don't-know code set in the survey's settings (e.g. -99 or `dont_know`) |
+| `dont-know(${q})` | the answer is a don't-know code set in the survey's settings (e.g. -99, `dont_know`, or `ne sait pas` typed in a text question) |
 | `is-blank(${q})` | the question was shown (by its skip logic) and left empty |
 
 ## Answers nobody gave

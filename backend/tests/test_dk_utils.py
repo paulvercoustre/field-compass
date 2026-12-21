@@ -14,7 +14,9 @@ from etl.dk_utils import (
     dk_codes_fingerprint,
     dk_numeric_codes,
     dk_string_tokens,
+    dk_text_answers,
     is_dk_value,
+    normalize_text_answer,
 )
 
 
@@ -229,3 +231,52 @@ class TestQuestionTypes:
             {"q_crops": "maize dk"}, index, self.config["special_values"]
         )
         assert (dk_count, eligible) == (1, 1)
+
+
+class TestTextAnswers:
+    """What an enumerator types for "don't know" in a text question."""
+
+    special = {"dk_value": [], "dk_string_value": [], "dk_text_values": ["Ne sait pas", "dk", "?"]}
+    config = {
+        "special_values": special,
+        "kobo_tool": {
+            "survey": [
+                {"type": "text", "name": "why"},
+                {"type": "select_one src", "name": "source"},
+                {"type": "integer", "name": "age"},
+            ],
+            "choices": [{"list_name": "src", "name": "dk"}],
+        },
+    }
+
+    def test_none_unless_set(self):
+        for unset in (None, {}, {"dk_text_values": None}, {"dk_text_values": ["", "  "]}):
+            assert dk_text_answers(unset) == set()
+
+    def test_capitals_accents_spacing_and_punctuation_do_not_matter(self):
+        answers = dk_text_answers({"dk_text_values": ["no sé", "don't know"]})
+        for typed in ("No se", " NO  SÉ. ", "¿no sé?", "Don\u2019t know!"):
+            assert is_dk_value(typed, [], set(), split_multiple=False, text_answers=answers), typed
+
+    def test_only_the_whole_answer_counts(self):
+        answers = dk_text_answers(self.special)
+        for typed in ("ne sait pas lire", "ask the dk office", "", "!"):
+            assert not is_dk_value(typed, [], set(), split_multiple=False, text_answers=answers)
+
+    def test_an_answer_of_punctuation_only_is_itself(self):
+        assert normalize_text_answer(" ? ") == "?"
+        assert normalize_text_answer("-") != normalize_text_answer("?")
+
+    def test_other_scripts_keep_their_marks(self):
+        # Hindi "din" (day) and "dan" differ only by a vowel sign.
+        assert normalize_text_answer("\u0926\u0941\u0928") != normalize_text_answer("\u0926\u0928")
+
+    def test_count_in_text_questions_only(self):
+        index = build_eligible_dk_question_index(self.config)
+        assert index.text_names == {"why"}
+        assert compute_dk_metrics(
+            {"grp/why": "NE SAIT PAS.", "age": "dk"}, index, self.special
+        ) == (1, 2, 50.0)
+        # In a repeat too.
+        rows = {"r": [{"r/why": "dk"}, {"r/why": "drought"}]}
+        assert compute_dk_metrics(rows, index, self.special)[:2] == (1, 2)
