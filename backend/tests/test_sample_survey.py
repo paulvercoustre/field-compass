@@ -181,3 +181,26 @@ class TestFromTheAssistant:
         assert setup["try_without_kobo"] is None
         assert setup["surveys"][0]["sample"] is True
         assert call(client, token, "list_surveys")["surveys"][0]["sample"] is True
+
+
+class TestOnlyTheServerMakesOne:
+    def test_a_survey_cannot_be_created_as_a_sample(self, client):  # noqa: F811
+        created = client.post(
+            "/api/surveys",
+            json={
+                "survey_name": "Baseline",
+                "kobo_asset_id": "aRealProject1",
+                "config_data": {"sample": True},
+            },
+        )
+        assert created.status_code == 201, created.text
+        assert "sample" not in created.json()["config_data"]
+        listed = {s["survey_id"]: s for s in client.get("/api/surveys").json()}
+        assert listed[created.json()["survey_id"]]["is_sample"] is False
+
+    def test_a_survey_reading_kobo_is_never_one(self):
+        survey = SurveyConfig(kobo_asset_id="aRealProject1", config_data={"sample": True})
+        assert sample_survey.is_sample(survey) is False
+        assert sample_survey.is_sample(
+            SurveyConfig(kobo_asset_id=None, config_data={"sample": True})
+        )

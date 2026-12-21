@@ -421,7 +421,8 @@ def submissions(today: date) -> list[dict[str, Any]]:
 
 
 def is_sample(survey: SurveyConfig) -> bool:
-    return bool((survey.config_data or {}).get(CONFIG_KEY))
+    """Marked a sample, and without a Kobo project: a survey reading Kobo is never one."""
+    return not survey.kobo_asset_id and bool((survey.config_data or {}).get(CONFIG_KEY))
 
 
 def sample_ids(db: Session) -> set[Any]:

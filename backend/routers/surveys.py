@@ -215,7 +215,8 @@ def create_survey(
             current_user,
             survey_data.survey_name,
             survey_data.kobo_asset_id,
-            survey_data.config_data,
+            # Keys only the server writes are not the caller's to set, here as on a save.
+            {k: v for k, v in survey_data.config_data.items() if k not in SERVER_KEYS},
         )
     except new_surveys.SurveyNameTaken as exc:
         raise HTTPException(status_code=400, detail=exc.message) from exc
