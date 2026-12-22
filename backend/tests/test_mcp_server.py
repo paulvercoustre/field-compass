@@ -209,6 +209,32 @@ class TestReading:
             assert tool["title"] and tool["annotations"]["title"] == tool["title"], tool["name"]
         assert tools["set_check_active"]["title"] == "Turn a check on or off"
 
+    def test_every_parameter_says_its_type(self, client):
+        """
+        In its own place, not only where a $ref leads: Claude's connectors
+        directory asks for it. Walks into sections, lists and alternatives.
+        """
+
+        def untyped(schema, path):
+            found = []
+            if "anyOf" in schema:
+                for option in schema["anyOf"]:
+                    found += untyped(option, path)
+            elif "type" not in schema:
+                found.append(path)
+            if "items" in schema:
+                found += untyped(schema["items"], f"{path}[]")
+            for name, part in schema.get("properties", {}).items():
+                found += untyped(part, f"{path}.{name}")
+            return found
+
+        for tool in rpc(client, _token(), "tools/list")["result"]["tools"]:
+            schema = tool["inputSchema"]
+            missing = untyped(schema, tool["name"])
+            for name, part in schema.get("$defs", {}).items():
+                missing += untyped(part, f"{tool['name']}:{name}")
+            assert missing == []
+
     def test_only_surveys_you_can_open(self, client):
         mine, shared, other = _survey(), _survey("viewer"), _survey("none")
         surveys = call(client, _token(), "list_surveys")["surveys"]

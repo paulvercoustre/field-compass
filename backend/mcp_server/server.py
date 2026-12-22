@@ -41,6 +41,7 @@ from mcp.server.auth.provider import ProviderTokenVerifier
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp_types import Tool
 from pydantic import AnyHttpUrl
 from starlette.applications import Starlette
 from starlette.requests import Request as StarletteRequest
@@ -103,13 +104,45 @@ def oauth_enabled() -> bool:
     )
 
 
+def _with_types(schema: Any, definitions: dict[str, Any]) -> Any:
+    """
+    The schema with each ``$ref`` saying its type beside it, not only where it
+    leads: Claude's connectors directory asks every parameter for its own.
+    """
+    if isinstance(schema, list):
+        return [_with_types(part, definitions) for part in schema]
+    if not isinstance(schema, dict):
+        return schema
+    typed = {key: _with_types(part, definitions) for key, part in schema.items()}
+    ref = schema.get("$ref")
+    if isinstance(ref, str) and "type" not in typed:
+        target = definitions.get(ref.removeprefix("#/$defs/"), {})
+        if "type" in target:
+            typed["type"] = target["type"]
+    return typed
+
+
+class FieldCompassServer(MCPServer):
+    async def list_tools(self) -> list[Tool]:
+        return [
+            tool.model_copy(
+                update={
+                    "input_schema": _with_types(
+                        tool.input_schema, tool.input_schema.get("$defs", {})
+                    )
+                }
+            )
+            for tool in await super().list_tools()
+        ]
+
+
 def build_server() -> MCPServer:
     settings = get_settings()
     provider = FieldCompassOAuth()
     resource_url = AnyHttpUrl(settings.public_api_url + MCP_PATH)
     issuer = AnyHttpUrl(issuer_url())
     if oauth_enabled():
-        server = MCPServer(
+        server = FieldCompassServer(
             name="field-compass",
             title="Field Compass",
             instructions=INSTRUCTIONS,
@@ -136,7 +169,7 @@ def build_server() -> MCPServer:
             settings.public_api_url,
             settings.public_app_url,
         )
-        server = MCPServer(
+        server = FieldCompassServer(
             name="field-compass",
             title="Field Compass",
             instructions=INSTRUCTIONS,
