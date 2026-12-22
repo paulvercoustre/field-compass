@@ -1,8 +1,9 @@
 import React from 'react';
 import { useOutlierLimits } from '../../hooks/useOutlierLimits';
-import { QuestionLimits } from '../../services/outlierLimitsApi';
+import { OutlierLimits, QuestionLimits } from '../../services/outlierLimitsApi';
 import { number } from '../../utils/findings';
 import { QualityChecksForm } from '../../utils/qualityCheckSettings';
+import OutlierAdvanced, { METHODS } from './OutlierAdvanced';
 import { SavedNote, SectionActions, SectionControls } from './SectionControls';
 
 interface OutlierChecksSectionProps {
@@ -17,30 +18,11 @@ interface OutlierChecksSectionProps {
   savedAt?: Date;
 }
 
-type Method = QualityChecksForm['outlier_method'];
+const CHECKBOX =
+  'h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600 dark:border-gray-600 dark:bg-gray-700';
+const LINK = 'font-medium text-indigo-700 hover:underline dark:text-indigo-300';
 
-// IQR × 3, "far out": 1.5 flags a few percent of any skewed answer.
-const METHODS: Record<Exclude<Method, 'auto'>, { name: string; short: string; threshold: number; help: string }> = {
-  iqr: {
-    name: 'IQR (Interquartile Range)',
-    short: 'IQR',
-    threshold: 3,
-    help: 'Multiplier of the interquartile range. 3 flags numbers far out; 1.5 flags more.',
-  },
-  mad: {
-    name: 'MAD (Median Absolute Deviation)',
-    short: 'MAD',
-    threshold: 3,
-    help: 'Distance from the median, in median absolute deviations. 3 is standard.',
-  },
-  zscore: {
-    name: 'Z-Score',
-    short: 'Z-score',
-    threshold: 2,
-    help: 'Distance from the mean, in standard deviations. 2 is moderate, 3 flags fewer.',
-  },
-};
-const AUTOMATIC = 'Automatic (recommended)';
+const submissions = (count: number) => `${number(count)} submission${count === 1 ? '' : 's'}`;
 
 /** A question's limits in a line: "Flags below 2,232 (except 0) or above 8,355,421 · 9 submissions". */
 const limitsText = (limits: QuestionLimits, truncated: boolean): string => {
@@ -50,13 +32,14 @@ const limitsText = (limits: QuestionLimits, truncated: boolean): string => {
     limits.lower !== null && `below ${number(limits.lower)}${limits.zero_allowed ? ' (except 0)' : ''}`,
     limits.upper !== null && `above ${number(limits.upper)}`,
   ].filter(Boolean);
-  return `Flags ${sides.join(' or ')} · ${truncated ? 'at least ' : ''}${number(limits.flagged)} submission${limits.flagged === 1 ? '' : 's'}`;
+  const count = `${truncated ? 'at least ' : ''}${submissions(limits.flagged)}`;
+  const early = limits.early ? ' · early estimate, may still move' : '';
+  return `Flags ${sides.join(' or ')} · ${count}${early}`;
 };
 
-const LimitsLine: React.FC<{ limits: QuestionLimits | undefined; truncated: boolean }> = ({ limits, truncated }) =>
-  limits ? (
-    <span className="block text-xs text-gray-500 dark:text-gray-400">{limitsText(limits, truncated)}</span>
-  ) : null;
+/** How much the check flags in all, to compare settings by. */
+const totalText = (found: OutlierLimits): string =>
+  `${found.truncated ? 'At least ' : ''}${number(found.submissions_flagged)} of ${submissions(found.submissions)} flagged with these settings.`;
 
 /** Which numeric answers are flagged as outliers, with each question's limits. */
 const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
@@ -69,13 +52,44 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
   controls,
   savedAt,
 }) => {
-  const limits = useOutlierLimits(surveyId, checks.flag_outliers, {
-    outlier_variables: checks.outlier_variables,
+  const ticked = checks.outlier_variables;
+  const onLogScale = checks.outlier_log_transform_variables;
+  const found = useOutlierLimits(surveyId, checks.flag_outliers, {
+    outlier_variables: ticked,
     outlier_method: checks.outlier_method,
     outlier_threshold: checks.outlier_threshold,
-    outlier_log_transform_variables: checks.outlier_log_transform_variables,
+    outlier_log_transform_variables: onLogScale,
   });
+  const limitsOf = (name: string) => found?.questions.find((q) => q.name === name);
   const method = checks.outlier_method === 'auto' ? null : METHODS[checks.outlier_method];
+
+  const tick = (name: string, on: boolean) =>
+    setChecks({
+      ...checks,
+      outlier_variables: on ? [...ticked, name] : ticked.filter((v) => v !== name),
+      outlier_log_transform_variables: on ? onLogScale : onLogScale.filter((v) => v !== name),
+    });
+  const setLogScale = (name: string, on: boolean) =>
+    setChecks({
+      ...checks,
+      outlier_log_transform_variables: on ? [...onLogScale, name] : onLogScale.filter((v) => v !== name),
+    });
+
+  const question = (name: string) => {
+    const label = questionLabel(name);
+    const limits = ticked.includes(name) ? limitsOf(name) : undefined;
+    return (
+      <span className="min-w-0 flex-1">
+        <span className="text-sm text-gray-700 dark:text-gray-300">{label || name}</span>
+        {label && <span className="text-xs text-gray-500"> ({name})</span>}
+        {limits && (
+          <span className="block text-xs text-gray-500 dark:text-gray-400">
+            {limitsText(limits, found?.truncated ?? false)}
+          </span>
+        )}
+      </span>
+    );
+  };
 
   return (
     <section className="bg-white dark:bg-gray-900 p-5 rounded-xl border border-gray-200 dark:border-gray-800 shadow-card">
@@ -84,52 +98,43 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
         {!controls.dirty && <SavedNote at={savedAt} className="ml-auto" />}
       </div>
       <div className="space-y-6">
-        {/* Outlier Checks Flag */}
         <div className="space-y-2">
-          <div className="flex items-start">
-            <div className="flex h-5 items-center">
-              <input
-                id="outlier-enabled"
-                type="checkbox"
-                disabled={!canEdit}
-                checked={checks.flag_outliers}
-                onChange={(e) => setChecks({ ...checks, flag_outliers: e.target.checked })}
-                className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600 dark:border-gray-600 dark:bg-gray-700"
-              />
-            </div>
-            <div className="ml-3">
-              <label htmlFor="outlier-enabled" className="text-sm font-medium text-gray-900 dark:text-white">
-                Flag outlier values
-              </label>
-            </div>
-          </div>
+          <label className="flex items-center gap-3 text-sm font-medium text-gray-900 dark:text-white">
+            <input
+              type="checkbox"
+              disabled={!canEdit}
+              checked={checks.flag_outliers}
+              onChange={(e) => setChecks({ ...checks, flag_outliers: e.target.checked })}
+              className={CHECKBOX}
+            />
+            Flag outlier values
+          </label>
 
           {checks.flag_outliers && (
             <div className="ml-7 p-3 bg-white dark:bg-gray-800 rounded border border-gray-200 dark:border-gray-700 space-y-4">
-              {/* Variable Selection */}
               <div>
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <p id="outlier-variables" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  <p id="outlier-variables" className="text-sm font-medium text-gray-700 dark:text-gray-300">
                     Questions to check
                   </p>
                   {canEdit && numericVariables.length > 1 && (
                     <div className="flex items-center gap-2 text-xs">
-                      {checks.outlier_variables.length < numericVariables.length && (
+                      {ticked.length < numericVariables.length && (
                         <button
                           type="button"
                           onClick={() => setChecks({ ...checks, outlier_variables: [...numericVariables] })}
-                          className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                          className={LINK}
                         >
                           Select all
                         </button>
                       )}
-                      {checks.outlier_variables.length > 0 && (
+                      {ticked.length > 0 && (
                         <button
                           type="button"
                           onClick={() =>
                             setChecks({ ...checks, outlier_variables: [], outlier_log_transform_variables: [] })
                           }
-                          className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                          className={LINK}
                         >
                           Unselect all
                         </button>
@@ -143,45 +148,35 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
                     aria-labelledby="outlier-variables"
                     className="space-y-2 max-h-72 overflow-y-auto border border-gray-200 dark:border-gray-600 rounded p-2"
                   >
-                    {numericVariables.length > 0 ? (
-                      numericVariables.map((variable) => (
-                        <label
-                          key={variable}
-                          className="flex items-center space-x-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 p-1 rounded"
-                        >
+                    {numericVariables.map((name) => (
+                      <div
+                        key={name}
+                        className="flex items-center gap-3 rounded p-1 hover:bg-gray-50 dark:hover:bg-gray-700"
+                      >
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                           <input
                             type="checkbox"
-                            checked={checks.outlier_variables.includes(variable)}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setChecks({
-                                  ...checks,
-                                  outlier_variables: [...checks.outlier_variables, variable],
-                                });
-                              } else {
-                                setChecks({
-                                  ...checks,
-                                  outlier_variables: checks.outlier_variables.filter((v) => v !== variable),
-                                  outlier_log_transform_variables: checks.outlier_log_transform_variables.filter(
-                                    (v) => v !== variable
-                                  ),
-                                });
-                              }
-                            }}
-                            className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600 dark:border-gray-600 dark:bg-gray-700"
+                            checked={ticked.includes(name)}
+                            onChange={(e) => tick(name, e.target.checked)}
+                            className={CHECKBOX}
                           />
-                          <span>
-                            <span className="text-sm text-gray-700 dark:text-gray-300">
-                              {questionLabel(variable) || variable}
-                            </span>{' '}
-                            {questionLabel(variable) && <span className="text-xs text-gray-500">({variable})</span>}
-                            {checks.outlier_variables.includes(variable) && (
-                              <LimitsLine limits={limits.byName[variable]} truncated={limits.truncated} />
-                            )}
-                          </span>
+                          {question(name)}
                         </label>
-                      ))
-                    ) : (
+                        {method && ticked.includes(name) && (
+                          <label className="flex flex-shrink-0 cursor-pointer items-center gap-1.5 text-xs text-gray-600 dark:text-gray-400">
+                            <input
+                              type="checkbox"
+                              aria-label={`Log scale for ${questionLabel(name) || name}`}
+                              checked={onLogScale.includes(name)}
+                              onChange={(e) => setLogScale(name, e.target.checked)}
+                              className={CHECKBOX}
+                            />
+                            Log scale
+                          </label>
+                        )}
+                      </div>
+                    ))}
+                    {numericVariables.length === 0 && (
                       <p className="text-xs text-gray-500 dark:text-gray-400">
                         No number questions in this survey's form.
                       </p>
@@ -189,203 +184,52 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-1">
-                    {checks.outlier_variables.length > 0 ? (
-                      checks.outlier_variables.map((variable) => (
-                        <div key={variable} className="text-sm text-gray-700 dark:text-gray-300">
-                          {questionLabel(variable) || variable}
-                          {questionLabel(variable) && <span className="text-xs text-gray-500"> ({variable})</span>}
-                          <LimitsLine limits={limits.byName[variable]} truncated={limits.truncated} />
-                        </div>
-                      ))
-                    ) : (
+                    {ticked.map((name) => (
+                      <div key={name} className="flex items-center gap-3">
+                        {question(name)}
+                        {method && onLogScale.includes(name) && (
+                          <span className="text-xs text-gray-500 dark:text-gray-400">Log scale</span>
+                        )}
+                      </div>
+                    ))}
+                    {ticked.length === 0 && (
                       <span className="text-xs text-gray-500 dark:text-gray-400">No questions selected</span>
                     )}
                   </div>
                 )}
               </div>
 
-              {method ? (
-                <p className="text-sm text-gray-700 dark:text-gray-300">
-                  Limits use {method.short} × {checks.outlier_threshold}.{' '}
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => setChecks({ ...checks, outlier_method: 'auto' })}
-                      className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
-                    >
-                      Use automatic limits
-                    </button>
-                  )}
-                </p>
-              ) : (
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Limits are set from each question's own answers, and follow them as more come in.
-                </p>
-              )}
+              <div className="space-y-1 text-sm text-gray-700 dark:text-gray-300">
+                {found && ticked.length > 0 && <p>{totalText(found)}</p>}
+                {method ? (
+                  <p>
+                    Limits use {method.short} × {checks.outlier_threshold}.{' '}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setChecks({ ...checks, outlier_method: 'auto' })}
+                        className={LINK}
+                      >
+                        Use automatic limits
+                      </button>
+                    )}
+                  </p>
+                ) : (
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Limits are set from each question's own answers. They follow them as more come in, and settle as the
+                    survey grows.
+                  </p>
+                )}
+              </div>
 
               <details className="border-t border-gray-100 pt-3 dark:border-gray-700">
                 <summary className="cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">
                   Advanced
+                  <span className="ml-2 font-normal text-gray-500 dark:text-gray-400">
+                    Choose the method and threshold yourself
+                  </span>
                 </summary>
-                <div className="mt-3 space-y-4">
-                  <div>
-                    <label
-                      htmlFor="outlier-method"
-                      className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-                    >
-                      Detection method
-                    </label>
-                    {canEdit ? (
-                      <select
-                        id="outlier-method"
-                        value={checks.outlier_method}
-                        onChange={(e) => {
-                          const chosen = e.target.value as Method;
-                          setChecks({
-                            ...checks,
-                            outlier_method: chosen,
-                            outlier_threshold: chosen === 'auto' ? checks.outlier_threshold : METHODS[chosen].threshold,
-                          });
-                        }}
-                        className="w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                      >
-                        <option value="auto">{AUTOMATIC}</option>
-                        {Object.entries(METHODS).map(([value, { name }]) => (
-                          <option key={value} value={value}>
-                            {name}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span className="text-sm text-gray-700 dark:text-gray-300">{method?.name ?? AUTOMATIC}</span>
-                    )}
-                  </div>
-
-                  {method && (
-                    <div>
-                      <label
-                        htmlFor="outlier-threshold"
-                        className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5"
-                      >
-                        Threshold
-                      </label>
-                      {canEdit ? (
-                        <input
-                          id="outlier-threshold"
-                          type="number"
-                          step="0.1"
-                          min="0.1"
-                          value={checks.outlier_threshold}
-                          onChange={(e) =>
-                            setChecks({
-                              ...checks,
-                              outlier_threshold: parseFloat(e.target.value) || 3,
-                            })
-                          }
-                          className="w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                        />
-                      ) : (
-                        <span className="text-sm text-gray-700 dark:text-gray-300">{checks.outlier_threshold}</span>
-                      )}
-                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{method.help}</p>
-                    </div>
-                  )}
-
-                  {/* Log transform per variable */}
-                  {method && checks.outlier_variables.length > 0 && (
-                    <div>
-                      <div className="mb-2 flex items-center justify-between gap-2">
-                        <p id="outlier-log" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                          Log transform (signed)
-                        </p>
-                        {canEdit && checks.outlier_variables.length > 1 && (
-                          <div className="flex items-center gap-2 text-xs">
-                            {checks.outlier_log_transform_variables.length < checks.outlier_variables.length && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setChecks({
-                                    ...checks,
-                                    outlier_log_transform_variables: [...checks.outlier_variables],
-                                  })
-                                }
-                                className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
-                              >
-                                Select all
-                              </button>
-                            )}
-                            {checks.outlier_log_transform_variables.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setChecks({ ...checks, outlier_log_transform_variables: [] })}
-                                className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
-                              >
-                                Unselect all
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
-                        For numbers with a long tail, such as incomes: sign(x) × log(1 + |x|)
-                      </p>
-                      {canEdit ? (
-                        <div role="group" aria-labelledby="outlier-log" className="space-y-2">
-                          {checks.outlier_variables.map((variable) => (
-                            <label
-                              key={variable}
-                              className="flex items-center space-x-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 p-1 rounded"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checks.outlier_log_transform_variables.includes(variable)}
-                                onChange={(e) => {
-                                  if (e.target.checked) {
-                                    setChecks({
-                                      ...checks,
-                                      outlier_log_transform_variables: [
-                                        ...checks.outlier_log_transform_variables,
-                                        variable,
-                                      ],
-                                    });
-                                  } else {
-                                    setChecks({
-                                      ...checks,
-                                      outlier_log_transform_variables: checks.outlier_log_transform_variables.filter(
-                                        (v) => v !== variable
-                                      ),
-                                    });
-                                  }
-                                }}
-                                className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600 dark:border-gray-600 dark:bg-gray-700"
-                              />
-                              <span className="text-sm text-gray-700 dark:text-gray-300">
-                                {questionLabel(variable) || variable}
-                              </span>
-                              {questionLabel(variable) && <span className="text-xs text-gray-500">({variable})</span>}
-                            </label>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="space-y-1">
-                          {checks.outlier_log_transform_variables.length > 0 ? (
-                            checks.outlier_log_transform_variables.map((variable) => (
-                              <span
-                                key={variable}
-                                className="inline-block mr-2 mb-1 px-2 py-1 text-xs bg-amber-100 text-amber-800 rounded dark:bg-amber-900 dark:text-amber-200"
-                              >
-                                {questionLabel(variable) || variable}
-                                {questionLabel(variable) && <span className="opacity-70"> ({variable})</span>} (log)
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-xs text-gray-500 dark:text-gray-400">None</span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
+                <OutlierAdvanced checks={checks} setChecks={setChecks} canEdit={canEdit} />
               </details>
             </div>
           )}

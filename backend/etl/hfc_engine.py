@@ -149,6 +149,16 @@ MIN_OUTLIER_ANSWERS = 30
 AUTO_IQR_MULTIPLIER = 3
 AUTO_MAX_SHARE = 0.03
 AUTO_LOG_IQR_MULTIPLIER = 2
+# Which of the two a question gets is looked at when it has 30 answers, 60, 120
+# and so on, in the order they came in, and a long tail found once is kept.
+# Looked at afresh on every pull, a question near 3% would go back and forth,
+# and its limit jump several-fold each time. Nothing is stored for it: the same
+# answers always give the same limits, on the settings page as in a pull. One
+# answer alone never makes a tail: at 30 answers it is over 3%.
+#
+# Limits from fewer answers than this can still move a lot: the settings page
+# says so.
+EARLY_OUTLIER_ANSWERS = 100
 
 
 @dataclass(frozen=True)
@@ -170,20 +180,38 @@ def _quartiles(values_sorted: list[float]) -> tuple[float, float]:
     return values_sorted[int(n * 0.25)], values_sorted[int(n * 0.75)]
 
 
-def automatic_outlier_limits(values: list[float]) -> OutlierLimits | None:
-    """
-    The limits of a question's answers; None when the middle half are all the
-    same, which leaves nothing to measure distance by.
-    """
-    if not values:
-        return None
+def _plain_limits(values: list[float]) -> OutlierLimits | None:
     q1, q3 = _quartiles(sorted(values))
     if q3 <= q1:
         return None
     reach = AUTO_IQR_MULTIPLIER * (q3 - q1)
-    plain = OutlierLimits(q1 - reach, q3 + reach)
-    if min(values) < 0 or sum(map(plain.flags, values)) <= AUTO_MAX_SHARE * len(values):
+    return OutlierLimits(q1 - reach, q3 + reach)
+
+
+def _has_long_tail(values: list[float]) -> bool:
+    """Whether the answers had a long tail at any of the counts it is looked at."""
+    count = MIN_OUTLIER_ANSWERS
+    while count <= len(values):
+        first = values[:count]
+        plain = _plain_limits(first)
+        far_out = sum(map(plain.flags, first)) if plain is not None and min(first) >= 0 else 0
+        if far_out > max(1, AUTO_MAX_SHARE * count):
+            return True
+        count *= 2
+    return False
+
+
+def automatic_outlier_limits(values: list[float]) -> OutlierLimits | None:
+    """
+    The limits of a question's answers, given oldest first; None when the middle half are all the
+    same, which leaves nothing to measure distance by.
+    """
+    if not values:
+        return None
+    plain = _plain_limits(values)
+    if plain is None or not _has_long_tail(values):
         return plain
+    q1, q3 = _quartiles(sorted(values))
     low, high = signed_log1p(q1), signed_log1p(q3)
     reach = AUTO_LOG_IQR_MULTIPLIER * (high - low)
     try:
@@ -429,8 +457,8 @@ class HFCEngine:
         This should be called once at the beginning of an ETL run to ensure
         consistent statistics across all submissions.
 
-        ``answers``: the submissions' answers to compute them from, already
-        read by the caller (suggested checks); by default every stored
+        ``answers``: the submissions' answers to compute them from, oldest
+        first, already read by the caller (suggested checks); by default every stored
         submission that is not Not Approved, as a pull reads them.
         """
         if not self.flag_outliers or not self.outlier_variables:
@@ -452,6 +480,7 @@ class HFCEngine:
                     SubmissionCurrent.kobo_validation_status != "Not Approved",
                 ),
             )
+            .order_by(SubmissionCurrent._submission_time, SubmissionCurrent._id)
             .all()
         )
         logger.debug(f"Outlier baseline: {len(submissions)} submissions (excluding Not Approved)")
@@ -1403,6 +1432,11 @@ class HFCEngine:
         if "note" in bounds:
             return None
         return OutlierLimits(bounds["lower_bound"], bounds["upper_bound"])
+
+    def outlier_answers(self, variable: str) -> int:
+        """How many answers the limits are drawn from; 0 before there are enough."""
+        stats = self._outlier_stats_cache.get(variable)
+        return int(stats["count"]) if stats else 0
 
     def smallest_answer(self, variable: str) -> float | None:
         """The smallest answer the limits are drawn from; None before there are enough."""

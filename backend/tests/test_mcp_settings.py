@@ -166,6 +166,7 @@ def test_limits_given_for_a_check_that_is_off_are_kept(client):  # noqa: F811
         "questions": ["years_active"],
         "method": "mad",
         "threshold": 4,
+        "log_scale_questions": [],
     }
 
 
@@ -181,6 +182,25 @@ def test_outliers_take_automatic_limits_unless_a_method_or_threshold_is_given(cl
     # It is on: its method is kept.
     assert method(questions=["years_active", "rose_area_jerib"]) == "iqr"
     assert method(method="auto") == "auto"
+
+
+def test_a_log_scale_for_some_of_the_outlier_questions(client):  # noqa: F811
+    survey_id = _survey()
+    outliers = {
+        "on": True,
+        "questions": ["years_active", "rose_area_jerib"],
+        "log_scale_questions": ["rose_area_jerib"],
+    }
+    result = _change(client, survey_id, checks={"outliers": outliers})["checks"]["outliers"]
+    # Asked for by hand, so not automatic limits.
+    assert (result["method"], result["log_scale_questions"]) == ("iqr", ["rose_area_jerib"])
+    # Left out, it stays, for the questions still checked.
+    result = _change(client, survey_id, checks={"outliers": {"on": True, "method": "mad"}})
+    assert result["checks"]["outliers"]["log_scale_questions"] == ["rose_area_jerib"]
+    result = _change(
+        client, survey_id, checks={"outliers": {"on": True, "questions": ["years_active"]}}
+    )
+    assert result["checks"]["outliers"]["log_scale_questions"] == []
 
 
 def test_settings_sent_are_what_the_privacy_notice_says(client):  # noqa: F811
@@ -211,6 +231,16 @@ def test_settings_sent_are_what_the_privacy_notice_says(client):  # noqa: F811
     [
         ({"out_of_period": True}, "Set the collection period"),
         ({"outliers": {"on": True, "questions": ["activities"]}}, "number questions only"),
+        (
+            {
+                "outliers": {
+                    "on": True,
+                    "questions": ["years_active"],
+                    "log_scale_questions": ["rose_area_jerib"],
+                }
+            },
+            "A log scale is for",
+        ),
         ({"outliers": {"on": True}}, "Say which number questions"),
         ({"office_hours": {"on": True, "start": "8am"}}, "HH:MM"),
         ({"dont_know_rate": {"on": True, "threshold": 150}}, "at most 100"),

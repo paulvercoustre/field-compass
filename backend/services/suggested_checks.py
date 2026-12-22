@@ -612,7 +612,7 @@ def _count(
     )
     engine = HFCEngine(db, shadow)
     # The baseline a pull uses (all but Not Approved), from the rows read already.
-    engine.precompute_outlier_statistics(row.data for row in rows if not row.rejected)
+    engine.precompute_outlier_statistics(row.data for row in reversed(rows) if not row.rejected)
     rules = _transient_rules(survey, items)
     engine.use_rules([rule for rule, _ in rules.values()])
     keys = {item.key for item in items}

@@ -13,8 +13,16 @@ const limitsOf = (name: string, more: Partial<QuestionLimits> = {}): QuestionLim
   upper: 80,
   zero_allowed: false,
   flagged: 1,
+  early: false,
   no_limits: null,
   ...more,
+});
+
+const found = (questions: QuestionLimits[], truncated = false) => ({
+  questions,
+  submissions: 512,
+  submissions_flagged: 42,
+  truncated,
 });
 
 const renderSection = (initial: Partial<QualityChecksForm> = {}) => {
@@ -40,19 +48,18 @@ const renderSection = (initial: Partial<QualityChecksForm> = {}) => {
 describe('OutlierChecksSection', () => {
   beforeEach(() => {
     vi.mocked(getOutlierLimits).mockReset();
-    vi.mocked(getOutlierLimits).mockResolvedValue({ questions: [], truncated: false });
+    vi.mocked(getOutlierLimits).mockResolvedValue(found([]));
   });
   afterEach(cleanup);
 
   it('shows the limits of each ticked question', async () => {
-    vi.mocked(getOutlierLimits).mockResolvedValue({
-      questions: [
+    vi.mocked(getOutlierLimits).mockResolvedValue(
+      found([
         limitsOf('age'),
         limitsOf('income', { lower: 2232, upper: 8355421, zero_allowed: true, flagged: 9 }),
         limitsOf('rooms', { upper: null, flagged: 0, no_limits: 'same_answers' }),
-      ],
-      truncated: false,
-    });
+      ])
+    );
     const { view } = renderSection({ outlier_variables: ['age', 'income', 'rooms'] });
     await waitFor(() => expect(view.getByText('Flags above 80 · 1 submission')).toBeTruthy());
     expect(view.getByText('Flags below 2,232 (except 0) or above 8,355,421 · 9 submissions')).toBeTruthy();
@@ -60,18 +67,28 @@ describe('OutlierChecksSection', () => {
   });
 
   it('says when not every submission was counted', async () => {
-    vi.mocked(getOutlierLimits).mockResolvedValue({ questions: [limitsOf('age', { flagged: 9 })], truncated: true });
+    vi.mocked(getOutlierLimits).mockResolvedValue(found([limitsOf('age', { flagged: 9 })], true));
     const { view } = renderSection({ outlier_variables: ['age'] });
     await waitFor(() => expect(view.getByText('Flags above 80 · at least 9 submissions')).toBeTruthy());
   });
 
-  it('asks for neither a threshold nor a log transform with automatic limits', () => {
+  it('says how much is flagged in all, and which limits are early', async () => {
+    vi.mocked(getOutlierLimits).mockResolvedValue(found([limitsOf('age', { early: true })]));
     const { view } = renderSection({ outlier_variables: ['age'] });
-    expect(view.queryByText('Threshold')).toBeNull();
-    expect(view.queryByText('Log transform (signed)')).toBeNull();
-    fireEvent.change(view.getByLabelText('Detection method'), { target: { value: 'mad' } });
-    expect(view.getByText('Threshold')).toBeTruthy();
-    expect(view.getByText('Log transform (signed)')).toBeTruthy();
+    await waitFor(() => expect(view.getByText('42 of 512 submissions flagged with these settings.')).toBeTruthy());
+    expect(view.getByText('Flags above 80 · 1 submission · early estimate, may still move')).toBeTruthy();
+  });
+
+  it('asks for a threshold and log scales only when a method is picked', () => {
+    const { view, checks } = renderSection({ outlier_variables: ['age'], outlier_threshold: 1.5 });
+    expect(view.queryByLabelText('Threshold')).toBeNull();
+    expect(view.queryByLabelText('Log scale for age')).toBeNull();
+    fireEvent.click(view.getByRole('radio', { name: /Z-score/ }));
+    expect((view.getByLabelText('Threshold') as HTMLInputElement).value).toBe('3');
+    fireEvent.click(view.getByLabelText('Log scale for age'));
+    expect(checks()).toMatchObject({ outlier_method: 'zscore', outlier_log_transform_variables: ['age'] });
+    // Only a question that is checked has a scale.
+    expect(view.queryByLabelText('Log scale for income')).toBeNull();
   });
 
   it('switches a survey with its own method to automatic limits', () => {

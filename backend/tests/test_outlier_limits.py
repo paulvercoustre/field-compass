@@ -2,6 +2,7 @@
 
 import math
 from datetime import datetime, timedelta
+from random import Random
 from statistics import NormalDist
 from uuid import uuid4
 
@@ -14,9 +15,11 @@ from services.survey_config import QualityChecks, outlier_method_to_turn_on
 
 AGES = [20 + n % 40 for n in range(200)]
 # Around 150,000, a few percent of them over a million: a long tail.
+# In a mixed order, as answers come in.
 INCOMES = [
     round(150_000 * math.exp(NormalDist(0, 1.2).inv_cdf((n + 0.5) / 200))) for n in range(200)
 ]
+Random(0).shuffle(INCOMES)
 
 
 def _store(db, answers, quality_checks, rejected=()):
@@ -79,6 +82,26 @@ class TestAutomaticLimits:
         assert not limits.long_tailed
         assert limits.flags(3645)
 
+    def test_a_long_tail_found_once_is_kept(self):
+        # A tail in the first answers, and then hundreds of ordinary ones.
+        first = [float(a) for a in AGES[:26]] + [400.0] * 4
+        later = [float(a) for a in AGES * 5]
+        assert automatic_outlier_limits(first).long_tailed
+        for count in range(30, 1000, 45):
+            assert automatic_outlier_limits((first + later)[:count]).long_tailed
+        # In the other order, there never was one.
+        assert not automatic_outlier_limits(later + first).long_tailed
+
+    def test_the_kind_of_limits_changes_at_most_once(self):
+        random = Random(1)
+        for _ in range(20):
+            values = [math.exp(random.gauss(11, 1)) for _ in range(500)]
+            kinds = [automatic_outlier_limits(values[:n]).long_tailed for n in range(30, 501, 10)]
+            assert kinds == sorted(kinds)
+
+    def test_one_answer_is_not_a_tail(self):
+        assert not automatic_outlier_limits([*map(float, AGES[:29]), 3645.0]).long_tailed
+
     def test_answers_under_zero_stay_off_the_log_scale(self):
         limits = automatic_outlier_limits([-5.0, *map(float, INCOMES)])
         assert limits is not None
@@ -126,8 +149,17 @@ class TestPreview:
         assert (found["age"]["lower"], found["age"]["flagged"]) == (None, 1)
         assert found["age"]["zero_allowed"] is False
         assert found["income"]["lower"] > 15
+        assert found["income"]["early"] is False
         assert (found["income"]["flagged"], found["income"]["zero_allowed"]) == (1, True)
         assert survey.config_data["quality_checks"] == {}
+
+    def test_how_many_submissions_in_all_and_early_limits(self, test_db):
+        answers = [{"age": a, "size": a} for a in AGES[:50]] + [{"age": 900, "size": 900}]
+        survey = _store(test_db, answers, {})
+        found = outlier_limits.preview(test_db, survey, _on("age", "size"))
+        # One submission, flagged on both questions.
+        assert (found["submissions_flagged"], found["submissions"]) == (1, 51)
+        assert all(q["early"] for q in found["questions"])
 
     def test_the_other_methods_as_they_run(self, test_db):
         survey = _store(test_db, [{"age": a} for a in AGES], {})

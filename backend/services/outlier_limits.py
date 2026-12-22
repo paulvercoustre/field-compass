@@ -1,7 +1,7 @@
 """
 What the outlier check would do on each question, for the settings page: the
-limits its answers give under these settings, saved or not, and how many of
-the stored submissions are outside them.
+limits its answers give under these settings, saved or not, how many of the
+stored submissions are outside them, and how many are flagged in all.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from database.models import SubmissionCurrent, SurveyConfig
-from etl.hfc_engine import HFCEngine
+from etl.hfc_engine import EARLY_OUTLIER_ANSWERS, HFCEngine
 
 # As suggested checks and "Test on my data": the newest 20,000 submissions,
 # and 8 seconds of counting.
@@ -47,18 +47,22 @@ def preview(db: Session, survey: SurveyConfig, settings: dict[str, Any]) -> dict
     truncated = len(rows) > MAX_ROWS
     rows = rows[:MAX_ROWS]
     engine = HFCEngine(db, shadow)
-    # The baseline a pull uses: all but Not Approved.
+    # The baseline a pull uses: all but Not Approved, oldest first.
     engine.precompute_outlier_statistics(
-        data or {} for data, status in rows if status != "Not Approved"
+        data or {} for data, status in reversed(rows) if status != "Not Approved"
     )
 
     flagged: Counter[str] = Counter()
     deadline = time.monotonic() + DEADLINE_SECONDS
-    for checked, (data, _) in enumerate(rows):
+    checked = submissions_flagged = 0
+    for data, _ in rows:
         if checked and time.monotonic() > deadline:
             truncated = True
             break
-        flagged.update(engine.outliers_in(data or {}))
+        checked += 1
+        outliers = engine.outliers_in(data or {})
+        flagged.update(outliers)
+        submissions_flagged += bool(outliers)
 
     questions = []
     for name in settings["outlier_variables"]:
@@ -76,10 +80,18 @@ def preview(db: Session, survey: SurveyConfig, settings: dict[str, Any]) -> dict
                 # 0 is never flagged, though it may be under the lower limit.
                 "zero_allowed": limits is not None and limits.long_tailed,
                 "flagged": flagged[name],
+                # From too few answers to have settled.
+                "early": limits is not None
+                and engine.outlier_answers(name) < EARLY_OUTLIER_ANSWERS,
                 # Why there are no limits: "few_answers" or "same_answers".
                 "no_limits": None
                 if limits is not None
                 else ("few_answers" if smallest is None else "same_answers"),
             }
         )
-    return {"questions": questions, "truncated": truncated}
+    return {
+        "questions": questions,
+        "submissions": checked,
+        "submissions_flagged": submissions_flagged,
+        "truncated": truncated,
+    }
