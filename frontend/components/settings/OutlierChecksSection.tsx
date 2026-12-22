@@ -43,18 +43,20 @@ const METHODS: Record<Exclude<Method, 'auto'>, { name: string; short: string; th
 const AUTOMATIC = 'Automatic (recommended)';
 
 /** A question's limits in a line: "Flags below 2,232 (except 0) or above 8,355,421 · 9 submissions". */
-const limitsText = (limits: QuestionLimits): string => {
+const limitsText = (limits: QuestionLimits, truncated: boolean): string => {
   if (limits.no_limits === 'few_answers') return 'Not checked yet: it needs at least 30 answers.';
   if (limits.no_limits === 'same_answers') return 'Not checked: most answers are the same number.';
   const sides = [
     limits.lower !== null && `below ${number(limits.lower)}${limits.zero_allowed ? ' (except 0)' : ''}`,
     limits.upper !== null && `above ${number(limits.upper)}`,
   ].filter(Boolean);
-  return `Flags ${sides.join(' or ')} · ${number(limits.flagged)} submission${limits.flagged === 1 ? '' : 's'}`;
+  return `Flags ${sides.join(' or ')} · ${truncated ? 'at least ' : ''}${number(limits.flagged)} submission${limits.flagged === 1 ? '' : 's'}`;
 };
 
-const LimitsLine: React.FC<{ limits: QuestionLimits | undefined }> = ({ limits }) =>
-  limits ? <span className="block text-xs text-gray-500 dark:text-gray-400">{limitsText(limits)}</span> : null;
+const LimitsLine: React.FC<{ limits: QuestionLimits | undefined; truncated: boolean }> = ({ limits, truncated }) =>
+  limits ? (
+    <span className="block text-xs text-gray-500 dark:text-gray-400">{limitsText(limits, truncated)}</span>
+  ) : null;
 
 /** Which numeric answers are flagged as outliers, with each question's limits. */
 const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
@@ -173,7 +175,9 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
                               {questionLabel(variable) || variable}
                             </span>{' '}
                             {questionLabel(variable) && <span className="text-xs text-gray-500">({variable})</span>}
-                            {checks.outlier_variables.includes(variable) && <LimitsLine limits={limits[variable]} />}
+                            {checks.outlier_variables.includes(variable) && (
+                              <LimitsLine limits={limits.byName[variable]} truncated={limits.truncated} />
+                            )}
                           </span>
                         </label>
                       ))
@@ -190,7 +194,7 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
                         <div key={variable} className="text-sm text-gray-700 dark:text-gray-300">
                           {questionLabel(variable) || variable}
                           {questionLabel(variable) && <span className="text-xs text-gray-500"> ({variable})</span>}
-                          <LimitsLine limits={limits[variable]} />
+                          <LimitsLine limits={limits.byName[variable]} truncated={limits.truncated} />
                         </div>
                       ))
                     ) : (

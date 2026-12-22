@@ -20,7 +20,10 @@ export type OutlierSettings = Pick<
   'outlier_variables' | 'outlier_method' | 'outlier_threshold' | 'outlier_log_transform_variables'
 >;
 
-/** Each question's limits under these settings, saved or not. Saves nothing. */
+/**
+ * Each question's limits under these settings, saved or not. Saves nothing.
+ * `truncated`: only the newest 20,000 submissions, or what 8 seconds allowed, were counted.
+ */
 export const getOutlierLimits = (surveyId: string, settings: OutlierSettings) =>
   request<{ questions: QuestionLimits[]; truncated: boolean }>(`/api/surveys/${surveyId}/outlier-limits`, {
     method: 'POST',

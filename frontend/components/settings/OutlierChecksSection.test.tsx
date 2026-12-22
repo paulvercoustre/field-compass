@@ -59,6 +59,12 @@ describe('OutlierChecksSection', () => {
     expect(view.getByText('Not checked: most answers are the same number.')).toBeTruthy();
   });
 
+  it('says when not every submission was counted', async () => {
+    vi.mocked(getOutlierLimits).mockResolvedValue({ questions: [limitsOf('age', { flagged: 9 })], truncated: true });
+    const { view } = renderSection({ outlier_variables: ['age'] });
+    await waitFor(() => expect(view.getByText('Flags above 80 · at least 9 submissions')).toBeTruthy());
+  });
+
   it('asks for neither a threshold nor a log transform with automatic limits', () => {
     const { view } = renderSection({ outlier_variables: ['age'] });
     expect(view.queryByText('Threshold')).toBeNull();
