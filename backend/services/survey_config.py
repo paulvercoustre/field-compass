@@ -284,7 +284,7 @@ class QualityChecks(_Section):
     flag_outliers: bool | None = False
     outlier_variables: list[str] | None = []
     outlier_log_transform_variables: list[str] | None = []
-    outlier_method: str | None = "iqr"  # 'iqr', 'mad' or 'zscore'
+    outlier_method: str | None = "iqr"  # 'auto', 'iqr', 'mad' or 'zscore'; new surveys: 'auto'
     outlier_threshold: Number | None = 1.5  # IQR/MAD multiplier, or z-score; new surveys: 3
     flag_dk_percentage: bool | None = False
     dk_percentage_threshold: Number | None = 50.0
@@ -305,12 +305,17 @@ def get_global_parameters(config_data: dict[str, Any] | None) -> GlobalParameter
 # Surveys made since suggested checks (services/suggested_checks.py) start
 # from these instead. No weekend until the data says which days are off: it is
 # Friday in Afghanistan, Friday and Saturday in much of the Middle East. And
-# IQR × 3, which flags far-out numbers rather than a few percent of any skewed
-# answer. Surveys made before keep reading what they always did, so none of
+# outlier limits set from each question's answers ("auto", etl/hfc_engine.py),
+# or IQR × 3 when someone picks a method: far-out numbers rather than a few
+# percent of any skewed answer. Surveys made before keep reading what they always did, so none of
 # them changes, nor the hash their submissions were checked under: the
 # settings page saves a check's values along with its switch, so one that is
 # on has them stored anyway.
-NEW_SURVEY_DEFAULTS: dict[str, Any] = {"weekend_days": [], "outlier_threshold": 3}
+NEW_SURVEY_DEFAULTS: dict[str, Any] = {
+    "weekend_days": [],
+    "outlier_method": "auto",
+    "outlier_threshold": 3,
+}
 
 
 def is_new_survey(config_data: dict[str, Any] | None) -> bool:
@@ -328,6 +333,22 @@ def get_quality_checks(config_data: dict[str, Any] | None) -> QualityChecks:
     return checks.model_copy(
         update={key: value for key, value in NEW_SURVEY_DEFAULTS.items() if key not in stored}
     )
+
+
+def outlier_method_to_turn_on(checks: QualityChecks) -> str:
+    """
+    The method the outlier check uses when it is turned on without naming one:
+    what was chosen before, or automatic limits when it is off and only has
+    the defaults of before them (IQR × 1.5, then × 3). One that is on keeps its
+    method. The settings page does the same (readQualityChecks).
+    """
+    method = checks.outlier_method or "iqr"
+    untouched = (
+        method == "iqr"
+        and checks.outlier_threshold in (None, 1.5, 3)
+        and not checks.outlier_log_transform_variables
+    )
+    return "auto" if untouched and not checks.flag_outliers else method
 
 
 def built_in_checks(config_data: dict[str, Any] | None) -> list[tuple[str, bool]]:

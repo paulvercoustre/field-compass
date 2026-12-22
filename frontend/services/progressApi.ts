@@ -89,7 +89,7 @@ export interface SurveyConfig {
       flag_outliers?: boolean;
       outlier_variables?: string[];
       outlier_log_transform_variables?: string[];
-      outlier_method?: 'iqr' | 'mad' | 'zscore';
+      outlier_method?: 'auto' | 'iqr' | 'mad' | 'zscore';
       outlier_threshold?: number;
       flag_dk_percentage?: boolean;
       dk_percentage_threshold?: number;

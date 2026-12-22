@@ -68,7 +68,7 @@ const sourceOf = (issue: QualityIssue): FindingSource => {
   return 'Custom check';
 };
 
-const number = (value: number): string =>
+export const number = (value: number): string =>
   value.toLocaleString(undefined, { maximumFractionDigits: Math.abs(value) < 10 ? 1 : 0 });
 
 const percent = (value: number): string => `${number(value)} %`;
@@ -154,7 +154,8 @@ function describeOutlier(issue: QualityIssue, ctx: Context): Partial<Finding> {
         meta.statistics.mean != null && `Mean ${number(meta.statistics.mean)}`,
         meta.statistics.median != null && `median ${number(meta.statistics.median)}`,
         meta.statistics.count != null && `${meta.statistics.count} answers`,
-        meta.method && `${String(meta.method).toUpperCase()} method`,
+        meta.method &&
+          (meta.method === 'auto' ? 'limits set automatically' : `${String(meta.method).toUpperCase()} method`),
       ]
         .filter(Boolean)
         .join(' · ')

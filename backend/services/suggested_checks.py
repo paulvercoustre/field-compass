@@ -20,7 +20,8 @@ where they are defined):
   East's is Friday and Saturday.
 - **Office hours**: about the 1st to the 99th percentile of start times,
   widened to whole hours.
-- **Outliers**: numeric questions answered at least 30 times, IQR × 3.
+- **Outliers**: numeric questions answered at least 30 times, with each
+  question's limits set from its answers (automatic_outlier_limits).
 
 Every candidate is counted in one HFCEngine pass over the stored submissions,
 with the candidates' settings laid over the survey's, capped like "Test on my
@@ -117,9 +118,10 @@ DK_THRESHOLD = 30
 
 # --- Number far from the rest ------------------------------------------------------
 #
-# IQR × 3, Tukey's "far out": 1.5 flags a few percent of any skewed answer
-# (incomes, livestock counts), which buries the real typos.
-OUTLIER_METHOD = "iqr"
+# Automatic limits (etl/hfc_engine.py). The threshold is what someone who then
+# picks IQR starts from: × 3, "far out", since 1.5 flags a few percent of any
+# skewed answer.
+OUTLIER_METHOD = "auto"
 OUTLIER_THRESHOLD = 3
 MAX_OUTLIER_QUESTIONS = 10
 OUTLIER_TYPES = frozenset({"integer", "decimal", "range"})
@@ -393,7 +395,7 @@ def _outliers(names: list[str], schema: FormSchema, language: str | None) -> Sug
         key="outliers",
         title="Number far from the rest",
         why=f"A number far outside what others answered is often a typo. On {count}: {shown}.",
-        setting=f"{count}, IQR × {OUTLIER_THRESHOLD}",
+        setting=f"{count}, limits set from the answers",
         settings={
             "quality_checks": {
                 "flag_outliers": True,
@@ -616,7 +618,7 @@ def _count(
     )
     engine = HFCEngine(db, shadow)
     # The baseline a pull uses (all but Not Approved), from the rows read already.
-    engine.precompute_outlier_statistics(row.data for row in rows if not row.rejected)
+    engine.precompute_outlier_statistics(row.data for row in reversed(rows) if not row.rejected)
     rules = _transient_rules(survey, items)
     engine.use_rules([rule for rule, _ in rules.values()])
     keys = {item.key for item in items}

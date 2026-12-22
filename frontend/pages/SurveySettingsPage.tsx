@@ -884,6 +884,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
           />
 
           <OutlierChecksSection
+            surveyId={selectedSurvey.survey_id}
             checks={qualityChecks}
             setChecks={setQualityChecks}
             numericVariables={numericVariables}

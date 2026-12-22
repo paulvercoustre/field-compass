@@ -31,7 +31,8 @@ export const OUTLIER_KEYS = [
  * A new survey's quality checks; also what an unsaved key falls back to.
  * No weekend days: they come from the survey's data when the check is turned
  * on (Friday in Afghanistan, Friday and Saturday in much of the Middle East).
- * IQR × 3 flags numbers far out, not a few percent of any skewed answer.
+ * Outlier limits are set from each question's answers; IQR × 3, for someone
+ * who picks a method, flags numbers far out, not a few percent of any skewed answer.
  */
 export const DEFAULT_QUALITY_CHECKS = {
   flag_out_of_period: false,
@@ -44,7 +45,7 @@ export const DEFAULT_QUALITY_CHECKS = {
   flag_outliers: false,
   outlier_variables: [] as string[],
   outlier_log_transform_variables: [] as string[],
-  outlier_method: 'iqr' as 'iqr' | 'mad' | 'zscore',
+  outlier_method: 'auto' as 'auto' | 'iqr' | 'mad' | 'zscore',
   outlier_threshold: 3,
   flag_dk_percentage: false,
   dk_percentage_threshold: 50,
@@ -90,7 +91,9 @@ export const builtInCheckOn = (configData: StoredChecks | undefined | null): boo
  * A survey's stored quality checks as the page edits them. What isn't stored
  * falls back to DEFAULT_QUALITY_CHECKS, except for a check turned on before
  * its value was stored: that one has always read Saturday and Sunday, or
- * IQR × 1.5 (services/survey_config.py), so it shows what it does.
+ * IQR × 1.5 (services/survey_config.py), so it shows what it does. An outlier
+ * check that is off and only has the defaults of before automatic limits
+ * starts from those limits (outlier_method_to_turn_on there).
  */
 export const readQualityChecks = (stored: Partial<QualityChecksForm> | undefined | null): QualityChecksForm => {
   const saved = stored ?? {};
@@ -101,6 +104,16 @@ export const readQualityChecks = (stored: Partial<QualityChecksForm> | undefined
     ])
   ) as QualityChecksForm;
   if (saved.weekend_days == null && saved.flag_weekend) read.weekend_days = [5, 6];
-  if (saved.outlier_threshold == null && saved.flag_outliers) read.outlier_threshold = 1.5;
+  if (saved.flag_outliers) {
+    read.outlier_method = saved.outlier_method ?? 'iqr';
+    read.outlier_threshold = saved.outlier_threshold ?? 1.5;
+  } else if (
+    read.outlier_method === 'iqr' &&
+    [1.5, 3].includes(read.outlier_threshold) &&
+    read.outlier_log_transform_variables.length === 0
+  ) {
+    read.outlier_method = 'auto';
+    read.outlier_threshold = DEFAULT_QUALITY_CHECKS.outlier_threshold;
+  }
   return read;
 };

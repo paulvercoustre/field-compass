@@ -26,7 +26,13 @@ from sqlalchemy.orm import Session
 from database.models import SurveyConfig, User
 from etl.dk_utils import dk_numeric_codes, normalize_text_answer
 from services import app_events, kobo_updates
-from services.survey_config import built_in_checks, get_global_parameters, get_quality_checks
+from services.survey_config import (
+    QualityChecks,
+    built_in_checks,
+    get_global_parameters,
+    get_quality_checks,
+    outlier_method_to_turn_on,
+)
 
 IDENTIFIERS = ("enumerator", "consent", "date_interview", "start_time", "end_time")
 DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -110,9 +116,24 @@ class Outliers(BaseModel):
     questions: list[str] | None = Field(
         None, max_length=100, description="Number questions to look for outliers in"
     )
-    method: Literal["iqr", "mad", "zscore"] | None = None
+    method: Literal["auto", "iqr", "mad", "zscore"] | None = Field(
+        None,
+        description="auto suits most surveys: IQR x 3, on a log scale for questions with a "
+        "long tail such as incomes. iqr: from the middle half of the answers, a good general "
+        "choice. mad: from the median, reliable even when many answers are wrong, but strict on "
+        "skewed numbers. zscore: from the mean, only for bell-shaped numbers, since extreme "
+        "values stretch its limits",
+    )
     threshold: Number | None = Field(
-        None, description="IQR or MAD multiplier, or z-score; 3 flags only far-out numbers"
+        None,
+        description="Not used by auto. IQR or MAD multiplier, or z-score: 3 is usual for each; "
+        "lower flags more",
+    )
+    log_scale_questions: list[str] | None = Field(
+        None,
+        max_length=100,
+        description="Not used by auto. Those of the questions to measure on a log scale, for "
+        "numbers with a long tail such as incomes",
     )
 
 
@@ -203,6 +224,7 @@ def read(config: dict[str, Any] | None) -> dict[str, Any]:
                 "questions": checks.outlier_variables or [],
                 "method": checks.outlier_method,
                 "threshold": checks.outlier_threshold,
+                "log_scale_questions": checks.outlier_log_transform_variables or [],
             },
         },
         # On the settings page only.
@@ -364,6 +386,58 @@ def _change_parameters(new: dict[str, Any], change: SettingsChange, problems: li
     new["global_parameters"] = params
 
 
+def _change_outliers(
+    outliers: Outliers,
+    effective: QualityChecks,
+    stored: dict[str, Any],
+    form: _Form,
+    problems: list[str],
+) -> None:
+    questions = (
+        [q.strip() for q in outliers.questions if q.strip()]
+        if outliers.questions is not None
+        else list(effective.outlier_variables or [])
+    )
+    questions = list(dict.fromkeys(questions))
+    not_numbers = [q for q in questions if form.known and q not in form.numeric]
+    if not_numbers:
+        problems.append(
+            f"Outliers are looked for in number questions only: not {', '.join(not_numbers)}."
+        )
+    if outliers.on and not questions:
+        problems.append("Say which number questions to look for outliers in.")
+    threshold = (
+        outliers.threshold if outliers.threshold is not None else effective.outlier_threshold
+    )
+    method = outliers.method or outlier_method_to_turn_on(effective)
+    by_hand = outliers.threshold is not None or bool(outliers.log_scale_questions)
+    if outliers.method is None and method == "auto" and by_hand:
+        method = "iqr"  # asked for what auto sets by itself
+    if outliers.log_scale_questions is not None:
+        log_scale = list(
+            dict.fromkeys(q.strip() for q in outliers.log_scale_questions if q.strip())
+        )
+        if unchecked := [q for q in log_scale if q not in questions]:
+            problems.append(
+                "A log scale is for the questions outliers are looked for in: "
+                f"not {', '.join(unchecked)}."
+            )
+    else:
+        log_scale = [q for q in effective.outlier_log_transform_variables or [] if q in questions]
+    if not _number(threshold, 0, 100):
+        problems.append("The outlier threshold must be more than 0, at most 100.")
+    stored["flag_outliers"] = outliers.on
+    # Turned on, it is stored with all its values; off, what was given is kept for later.
+    if outliers.on or outliers.questions is not None:
+        stored["outlier_variables"] = questions
+    if outliers.on or outliers.questions is not None or outliers.log_scale_questions is not None:
+        stored["outlier_log_transform_variables"] = log_scale
+    if outliers.on or outliers.method is not None or by_hand:
+        stored["outlier_method"] = method
+    if outliers.on or outliers.threshold is not None:
+        stored["outlier_threshold"] = threshold
+
+
 def _change_checks(
     new: dict[str, Any], form: _Form, change: Checks, effective: Any, problems: list[str]
 ) -> None:
@@ -429,36 +503,7 @@ def _change_checks(
             stored[key] = threshold
 
     if change.outliers is not None:
-        outliers = change.outliers
-        questions = (
-            [q.strip() for q in outliers.questions if q.strip()]
-            if outliers.questions is not None
-            else list(effective.outlier_variables or [])
-        )
-        questions = list(dict.fromkeys(questions))
-        not_numbers = [q for q in questions if form.known and q not in form.numeric]
-        if not_numbers:
-            problems.append(
-                f"Outliers are looked for in number questions only: not {', '.join(not_numbers)}."
-            )
-        if outliers.on and not questions:
-            problems.append("Say which number questions to look for outliers in.")
-        threshold = (
-            outliers.threshold if outliers.threshold is not None else effective.outlier_threshold
-        )
-        if not _number(threshold, 0, 100):
-            problems.append("The outlier threshold must be more than 0, at most 100.")
-        stored["flag_outliers"] = outliers.on
-        # Turned on, it is stored with all its values; off, what was given is kept for later.
-        if outliers.on or outliers.questions is not None:
-            stored["outlier_variables"] = questions
-            stored["outlier_log_transform_variables"] = [
-                q for q in effective.outlier_log_transform_variables or [] if q in questions
-            ]
-        if outliers.on or outliers.method is not None:
-            stored["outlier_method"] = outliers.method or effective.outlier_method or "iqr"
-        if outliers.on or outliers.threshold is not None:
-            stored["outlier_threshold"] = threshold
+        _change_outliers(change.outliers, effective, stored, form, problems)
 
     new["quality_checks"] = stored
 
