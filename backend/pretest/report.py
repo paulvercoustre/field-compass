@@ -13,7 +13,9 @@ fixed form.
 
 from __future__ import annotations
 
+import copy
 import random
+import re
 import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
@@ -27,6 +29,7 @@ from etl.dk_utils import dk_numeric_codes, dk_string_tokens
 from etl.hfc_engine import HFCEngine
 from forms.answers import find_answer
 from forms.schema import FormSchema
+from linter.form_source import SurveyForm
 from linter.models import survey_label_language
 from linter.questions import headline_label
 from pretest.expressions import names_read
@@ -41,6 +44,8 @@ TRIES = 200
 SECONDS = 12.0
 # A check that flags every interview, once this many could be judged.
 _ALWAYS_FROM = 10
+# A blank counts only where the question was shown: `is-blank()`, or `is_empty()` in older checks.
+_LOOKS_FOR_BLANKS = re.compile(r"\bis[-_](?:blank|empty)\s*\(")
 
 ERROR, WARNING, INFO = "error", "warning", "info"
 _ORDER = {ERROR: 0, WARNING: 1, INFO: 2}
@@ -145,6 +150,7 @@ class Pretest:
         survey: SurveyConfig,
         schema: FormSchema,
         *,
+        logic_missing: bool = False,
         today: date | None = None,
         seconds: float = SECONDS,
         language: str | None = None,
@@ -155,7 +161,10 @@ class Pretest:
         self.form = Form(schema)
         self.today = today or date.today()
         self.interviewer = Interviewer(self.form, self.today)
+        self.logic_missing = logic_missing
         self.engine = HFCEngine(db, survey)
+        # The stored copy may have no skip logic when this one, read from Kobo, does.
+        self.engine.use_form(SurveyForm(schema, logic_missing))
         self.rules = [rule for rule in rules_of(db, survey) if rule.is_active]
         self.engine.use_rules(self.rules)
         # Outlier limits come from real submissions, which a pre-test never reads.
@@ -223,7 +232,7 @@ class Pretest:
     # --- the form -------------------------------------------------------------
 
     def run(self) -> Report:
-        report = Report()
+        report = Report(form_logic_missing=self.logic_missing)
         walks = self._ordinary()
         asked = [item.name for item in self.form.items.values() if item.is_asked]
         report.interviews = len(walks)
@@ -509,6 +518,8 @@ class Pretest:
                 )
         if self.clock.ran_out:
             return result(NOT_TESTED, "The pre-test ran out of time.")
+        if self.logic_missing and _LOOKS_FOR_BLANKS.search(check.logic):
+            return result(NOT_TESTED, "It needs the form's skip logic, which couldn't be read.")
         if not could_judge:
             return result(
                 NEVER,
@@ -541,7 +552,7 @@ class Pretest:
             if key == "outliers":
                 results += [self._outlier(name) for name in self.engine.outlier_variables or []]
             elif key in tests:
-                results.append(tests[key](dict(longest.data)))
+                results.append(tests[key](copy.deepcopy(longest.data)))
             else:
                 why = {
                     "sampling": "Made-up answers can't stand in for your sampling frame.",
@@ -624,18 +635,28 @@ class Pretest:
     def _dont_knows(self, data: dict[str, Any]) -> CheckResult:
         """Every question that takes a don't-know answer, answered with it."""
         special = self.config.get("special_values") or {}
-        tokens = dk_string_tokens(special)
-        numbers = dk_numeric_codes(special)
+        numbers = [str(code) for code in dk_numeric_codes(special)]
+        codes = [*sorted(dk_string_tokens(special)), *numbers]
+        planted: dict[str, str] = {}  # by key in a submission
         for item in self.form.items.values():
-            if item.key not in data or isinstance(data[item.key], list):
-                continue
-            code = next((c.name for c in item.choices if c.name.lower() in tokens), None)
-            if code is None and item.question.type in ("integer", "decimal") and numbers:
-                code = f"{float(numbers[0]):g}"
-                if not self.interviewer.accepts(item.name, code):
-                    continue
+            if item.choices:
+                code = next((c.name for c in item.choices if c.name.strip().lower() in codes), None)
+            else:
+                takes = {"integer": numbers, "decimal": numbers, "text": codes}
+                tries = takes.get(item.question.type, [])
+                code = next((c for c in tries if self.interviewer.accepts(item.name, c)), None)
             if code is not None:
-                data[item.key] = code
+                planted[item.key] = code
+
+        def plant(answers: dict[str, Any]) -> None:
+            for key, value in answers.items():
+                if isinstance(value, list):  # a repeat's entries
+                    for entry in value:
+                        plant(entry)
+                elif key in planted:
+                    answers[key] = planted[key]
+
+        plant(data)
         result = self._planted("dk_percentage_high", data, [])
         if result.status == NEVER:
             return CheckResult(
@@ -648,6 +669,9 @@ class Pretest:
         return result
 
     def _blanks(self, data: dict[str, Any]) -> CheckResult:
+        if self.logic_missing:
+            why = "It needs the form's skip logic, which couldn't be read."
+            return CheckResult("empty_percentage_high", True, NOT_TESTED, why)
         for item in self.form.items.values():
             if item.is_asked and not item.question.required:
                 data.pop(item.key, None)

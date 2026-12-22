@@ -330,15 +330,13 @@ def pretest_form(
             raise ToolError(
                 "This survey has no stored form yet: refresh it from Kobo in Field Compass."
             )
-        pretest = Pretest(db, survey, stored.schema)
+        pretest = Pretest(db, survey, stored.schema, logic_missing=stored.logic_missing)
         if people:
             result = play(pretest, [Person(p.who, p.answers) for p in people])
             # The assistant wrote the answers: it needs what became of them.
             result.pop("interviews")
             return result
-        report = pretest.run()
-        report.form_logic_missing = stored.logic_missing
-        return report.as_dict()
+        return pretest.run().as_dict()
 
 
 def list_checks(survey_id: SurveyId) -> dict[str, Any]:

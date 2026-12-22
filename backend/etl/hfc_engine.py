@@ -1672,6 +1672,11 @@ class HFCEngine:
 
         return issues
 
+    def use_form(self, form: SurveyForm) -> None:
+        """Take skip logic from a form the caller has read, instead of reading it again."""
+        self._relevance_form = None if form.logic_missing else form
+        self._relevance_form_loaded = True
+
     def _form_for_relevance(self) -> SurveyForm | None:
         """
         The form whose skip logic decides whether a question was shown.

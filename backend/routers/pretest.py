@@ -37,12 +37,10 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _pretest(
-    db: DbSession, survey: SurveyConfig, user: User, label_column: str | None
-) -> tuple[Pretest, bool]:
+def _pretest(db: DbSession, survey: SurveyConfig, user: User, label_column: str | None) -> Pretest:
     form = survey_form_for(survey, user)
     language = language_from_label_column(label_column)
-    return Pretest(db, survey, form.schema, language=language), form.logic_missing
+    return Pretest(db, survey, form.schema, logic_missing=form.logic_missing, language=language)
 
 
 @router.post("/surveys/{survey_id}/pretest")
@@ -55,10 +53,7 @@ def pretest_survey(
     label_column: str | None = None,
 ) -> dict[str, Any]:
     """Interview the form with made-up answers. Viewer access."""
-    pretest, logic_missing = _pretest(db, survey, current_user, label_column)
-    report = pretest.run()
-    report.form_logic_missing = logic_missing
-    return report.as_dict()
+    return _pretest(db, survey, current_user, label_column).run().as_dict()
 
 
 @router.post("/surveys/{survey_id}/pretest/people")
@@ -72,7 +67,7 @@ def pretest_survey_with_people(
 ) -> dict[str, Any]:
     """Have the AI write people, and interview them. Editor access."""
     provider = provider_for(db, survey, current_user, CHECKS)
-    pretest, _ = _pretest(db, survey, current_user, label_column)
+    pretest = _pretest(db, survey, current_user, label_column)
     try:
         people = write_people(
             ai_service,

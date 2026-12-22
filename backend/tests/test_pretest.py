@@ -379,6 +379,65 @@ class TestTheChecks:
             "outlier_land": "not_tested",
         }
 
+    @pytest.mark.parametrize(
+        ("source", "special_values"),
+        [
+            (  # only inside a repeat
+                form(
+                    _q("begin_repeat", "member", repeat_count="2"),
+                    _q("integer", "age", required="yes"),
+                    _q("end_repeat", ""),
+                ),
+                {"dk_value": -99},
+            ),
+            (form(_q("text", "why", required="yes")), {"dk_value": -99, "dk_string_value": []}),
+            (
+                form(
+                    _q("integer", "size", required="yes", constraint=". >= 0 or . = -999"),
+                ),
+                {"dk_value": [-99, -999]},
+            ),
+            (
+                form(
+                    _q("select_one yn", "farms", required="yes"),
+                    choices=[_choice("yn", "yes", "Yes"), _choice("yn", "-99", "Don't know")],
+                ),
+                {"dk_value": -99},
+            ),
+        ],
+        ids=["repeat", "text", "second code", "numeric option"],
+    )
+    def test_dont_know_answers_wherever_the_engine_counts_them(self, source, special_values):
+        report = pretested(
+            source,
+            special_values=special_values,
+            quality_checks={"flag_dk_percentage": True, "dk_percentage_threshold": 100},
+        )
+        assert statuses(report)["dk_percentage_high"] == "fires"
+
+    @pytest.mark.parametrize(
+        ("logic_missing", "expected"), [(False, "fires"), (True, "not_tested")]
+    )
+    def test_a_stored_form_without_its_logic(self, logic_missing, expected):
+        """The form just read from Kobo decides, not the stored copy."""
+        stored = form(_q("select_one yn", "farms"), _q("integer", "land"), choices=YES_NO)
+        live = form(
+            _q("select_one yn", "farms"),
+            _q("integer", "land", relevant="${farms} = 'yes'"),
+            choices=YES_NO,
+        )
+        checks = {"flag_empty_percentage": True, "empty_percentage_threshold": 50}
+        with TestingSessionLocal() as db:
+            survey = _survey(
+                db, stored, [("left blank", "is-blank(${land})")], quality_checks=checks
+            )
+            schema = load_form_schema(stored if logic_missing else live)
+            report = Pretest(db, survey, schema, logic_missing=logic_missing, today=TODAY).run()
+        assert report.form_logic_missing is logic_missing
+        found = statuses(report)
+        assert found["empty_percentage_high"] == expected
+        assert found["left blank"] == expected
+
 
 @pytest.mark.usefixtures("client")
 class TestPeople:
