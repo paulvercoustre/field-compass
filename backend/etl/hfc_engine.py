@@ -492,20 +492,9 @@ class HFCEngine:
                 # Extract raw values for this variable from all submissions
                 raw_values: list[float] = []
                 for submission_data in answers:
-                    value, _ = find_answer(submission_data, variable)
-                    if value is None:
-                        continue
-
-                    # Convert to numeric
-                    numeric_value = self._convert_value_type(value)
-                    if not isinstance(numeric_value, int | float):
-                        continue
-
-                    # Skip DK values
-                    if numeric_value in self.dk_codes:
-                        continue
-
-                    raw_values.append(float(numeric_value))
+                    answer = self.number_answered(submission_data, variable)
+                    if answer is not None:
+                        raw_values.append(answer)
 
                 if len(raw_values) < MIN_OUTLIER_ANSWERS:
                     logger.info(
@@ -1432,6 +1421,16 @@ class HFCEngine:
         if "note" in bounds:
             return None
         return OutlierLimits(bounds["lower_bound"], bounds["upper_bound"])
+
+    def number_answered(self, submission_data: dict[str, Any], variable: str) -> float | None:
+        """The answer to a number question; None for no answer, or a "don't know" code."""
+        value, _ = find_answer(submission_data, variable)
+        if value is None:
+            return None
+        number = self._convert_value_type(value)
+        if not isinstance(number, int | float) or number in self.dk_codes:
+            return None
+        return float(number)
 
     def outlier_answers(self, variable: str) -> int:
         """How many answers the limits are drawn from; 0 before there are enough."""

@@ -153,6 +153,20 @@ class TestPreview:
         assert (found["income"]["flagged"], found["income"]["zero_allowed"]) == (1, True)
         assert survey.config_data["quality_checks"] == {}
 
+    def test_charts_of_the_answers_on_both_scales(self, test_db):
+        answers = [{"age": a, "income": i} for a, i in zip(AGES, INCOMES, strict=True)]
+        answers += [{"age": 900, "income": -99}]
+        survey = _store(test_db, answers, {})
+        found = self._preview(test_db, survey, "age", "income")
+        assert found["age"]["chart"]["above"] == {"count": 1, "furthest": 900}
+        assert (found["age"]["log_scale"], found["income"]["log_scale"]) == (False, True)
+        # A "don't know" code is not an answer.
+        assert sum(b["count"] for b in found["income"]["log_chart"]["bars"]) == 200
+        found = self._preview(
+            test_db, survey, "age", method="iqr", outlier_log_transform_variables=["age"]
+        )
+        assert found["age"]["log_scale"] is True
+
     def test_how_many_submissions_in_all_and_early_limits(self, test_db):
         answers = [{"age": a, "size": a} for a in AGES[:50]] + [{"age": 900, "size": 900}]
         survey = _store(test_db, answers, {})

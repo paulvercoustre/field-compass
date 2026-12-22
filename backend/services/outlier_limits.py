@@ -1,12 +1,14 @@
 """
 What the outlier check would do on each question, for the settings page: the
 limits its answers give under these settings, saved or not, how many of the
-stored submissions are outside them, and how many are flagged in all.
+stored submissions are outside them, how many are flagged in all, and each
+question's answers as a chart.
 """
 
 from __future__ import annotations
 
 import copy
+import math
 import time
 from collections import Counter
 from typing import Any
@@ -15,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from database.models import SubmissionCurrent, SurveyConfig
 from etl.hfc_engine import EARLY_OUTLIER_ANSWERS, HFCEngine
+from services.answer_chart import answer_chart
 
 # As suggested checks and "Test on my data": the newest 20,000 submissions,
 # and 8 seconds of counting.
@@ -52,7 +55,10 @@ def preview(db: Session, survey: SurveyConfig, settings: dict[str, Any]) -> dict
         data or {} for data, status in reversed(rows) if status != "Not Approved"
     )
 
+    names = list(dict.fromkeys(settings["outlier_variables"]))
     flagged: Counter[str] = Counter()
+    # Each question's answers, and whether they are flagged, for its chart.
+    answers: dict[str, list[tuple[float, bool]]] = {name: [] for name in names}
     deadline = time.monotonic() + DEADLINE_SECONDS
     checked = submissions_flagged = 0
     for data, _ in rows:
@@ -63,20 +69,26 @@ def preview(db: Session, survey: SurveyConfig, settings: dict[str, Any]) -> dict
         outliers = engine.outliers_in(data or {})
         flagged.update(outliers)
         submissions_flagged += bool(outliers)
+        for name in names:
+            answer = engine.number_answered(data or {}, name)
+            if answer is not None and math.isfinite(answer):
+                answers[name].append((answer, name in outliers))
 
     questions = []
-    for name in settings["outlier_variables"]:
+    for name in names:
         limits = engine.outlier_limits(name)
         smallest = engine.smallest_answer(name)
+        # None: nothing can be flagged on that side. A limit under zero says
+        # nothing about answers that are all zero or more.
+        lower = None if limits is None else limits.lower
+        if lower is not None and lower <= 0 and smallest is not None and smallest >= 0:
+            lower = None
+        upper = None if limits is None else limits.upper
         questions.append(
             {
                 "name": name,
-                # None: nothing can be flagged on that side. A limit under zero
-                # says nothing about answers that are all zero or more.
-                "lower": None
-                if limits is None or (limits.lower <= 0 and smallest is not None and smallest >= 0)
-                else limits.lower,
-                "upper": None if limits is None else limits.upper,
+                "lower": lower,
+                "upper": upper,
                 # 0 is never flagged, though it may be under the lower limit.
                 "zero_allowed": limits is not None and limits.long_tailed,
                 "flagged": flagged[name],
@@ -87,6 +99,13 @@ def preview(db: Session, survey: SurveyConfig, settings: dict[str, Any]) -> dict
                 "no_limits": None
                 if limits is not None
                 else ("few_answers" if smallest is None else "same_answers"),
+                "chart": answer_chart(answers[name], lower, upper, log=False),
+                "log_chart": answer_chart(answers[name], lower, upper, log=True),
+                # Whether the limits are drawn on a log scale.
+                "log_scale": limits.long_tailed
+                if limits is not None and engine.outlier_method == "auto"
+                else engine.outlier_method != "auto"
+                and name in (engine.outlier_log_transform_variables or []),
             }
         )
     return {

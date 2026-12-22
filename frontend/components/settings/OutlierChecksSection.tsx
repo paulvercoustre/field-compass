@@ -3,6 +3,7 @@ import { useOutlierLimits } from '../../hooks/useOutlierLimits';
 import { OutlierLimits, QuestionLimits } from '../../services/outlierLimitsApi';
 import { number } from '../../utils/findings';
 import { QualityChecksForm } from '../../utils/qualityCheckSettings';
+import AnswerDistribution from './AnswerDistribution';
 import OutlierAdvanced, { METHODS } from './OutlierAdvanced';
 import { SavedNote, SectionActions, SectionControls } from './SectionControls';
 
@@ -91,6 +92,12 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
     );
   };
 
+  /** The question's answers and limits, outside its label: a tap there would untick it. */
+  const distribution = (name: string) => {
+    const limits = ticked.includes(name) ? limitsOf(name) : undefined;
+    return limits && <AnswerDistribution label={questionLabel(name) || name} limits={limits} />;
+  };
+
   return (
     <section className="bg-white dark:bg-gray-900 p-5 rounded-xl border border-gray-200 dark:border-gray-800 shadow-card">
       <div className="flex items-center justify-between mb-4">
@@ -146,34 +153,34 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
                   <div
                     role="group"
                     aria-labelledby="outlier-variables"
-                    className="space-y-2 max-h-72 overflow-y-auto border border-gray-200 dark:border-gray-600 rounded p-2"
+                    className="space-y-2 max-h-[36rem] overflow-y-auto border border-gray-200 dark:border-gray-600 rounded p-2"
                   >
                     {numericVariables.map((name) => (
-                      <div
-                        key={name}
-                        className="flex items-center gap-3 rounded p-1 hover:bg-gray-50 dark:hover:bg-gray-700"
-                      >
-                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={ticked.includes(name)}
-                            onChange={(e) => tick(name, e.target.checked)}
-                            className={CHECKBOX}
-                          />
-                          {question(name)}
-                        </label>
-                        {method && ticked.includes(name) && (
-                          <label className="flex flex-shrink-0 cursor-pointer items-center gap-1.5 text-xs text-gray-600 dark:text-gray-400">
+                      <div key={name}>
+                        <div className="flex items-center gap-3 rounded p-1 hover:bg-gray-50 dark:hover:bg-gray-700">
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                             <input
                               type="checkbox"
-                              aria-label={`Log scale for ${questionLabel(name) || name}`}
-                              checked={onLogScale.includes(name)}
-                              onChange={(e) => setLogScale(name, e.target.checked)}
+                              checked={ticked.includes(name)}
+                              onChange={(e) => tick(name, e.target.checked)}
                               className={CHECKBOX}
                             />
-                            Log scale
+                            {question(name)}
                           </label>
-                        )}
+                          {method && ticked.includes(name) && (
+                            <label className="flex flex-shrink-0 cursor-pointer items-center gap-1.5 text-xs text-gray-600 dark:text-gray-400">
+                              <input
+                                type="checkbox"
+                                aria-label={`Log scale for ${questionLabel(name) || name}`}
+                                checked={onLogScale.includes(name)}
+                                onChange={(e) => setLogScale(name, e.target.checked)}
+                                className={CHECKBOX}
+                              />
+                              Log scale
+                            </label>
+                          )}
+                        </div>
+                        {distribution(name)}
                       </div>
                     ))}
                     {numericVariables.length === 0 && (
@@ -185,11 +192,14 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
                 ) : (
                   <div className="space-y-1">
                     {ticked.map((name) => (
-                      <div key={name} className="flex items-center gap-3">
-                        {question(name)}
-                        {method && onLogScale.includes(name) && (
-                          <span className="text-xs text-gray-500 dark:text-gray-400">Log scale</span>
-                        )}
+                      <div key={name}>
+                        <div className="flex items-center gap-3">
+                          {question(name)}
+                          {method && onLogScale.includes(name) && (
+                            <span className="text-xs text-gray-500 dark:text-gray-400">Log scale</span>
+                          )}
+                        </div>
+                        {distribution(name)}
                       </div>
                     ))}
                     {ticked.length === 0 && (

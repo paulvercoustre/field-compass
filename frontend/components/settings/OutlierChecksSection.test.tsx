@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getOutlierLimits, QuestionLimits } from '../../services/outlierLimitsApi';
+import { AnswerChart, getOutlierLimits, QuestionLimits } from '../../services/outlierLimitsApi';
 import { DEFAULT_QUALITY_CHECKS, QualityChecksForm, readQualityChecks } from '../../utils/qualityCheckSettings';
 import OutlierChecksSection from './OutlierChecksSection';
 
@@ -15,6 +15,22 @@ const limitsOf = (name: string, more: Partial<QuestionLimits> = {}): QuestionLim
   flagged: 1,
   early: false,
   no_limits: null,
+  chart: null,
+  log_chart: null,
+  log_scale: false,
+  ...more,
+});
+
+const chartOf = (more: Partial<AnswerChart> = {}): AnswerChart => ({
+  bars: [
+    { from: 20, to: 39, count: 90, flagged: 0 },
+    { from: 40, to: 59, count: 41, flagged: 1 },
+  ],
+  lower: null,
+  upper: 0.9,
+  ticks: [{ at: 0, value: 20 }],
+  below: null,
+  above: null,
   ...more,
 });
 
@@ -77,6 +93,28 @@ describe('OutlierChecksSection', () => {
     const { view } = renderSection({ outlier_variables: ['age'] });
     await waitFor(() => expect(view.getByText('42 of 512 submissions flagged with these settings.')).toBeTruthy());
     expect(view.getByText('Flags above 80 · 1 submission · early estimate, may still move')).toBeTruthy();
+  });
+
+  it('draws the answers, on the scale the limits use until another is picked', async () => {
+    vi.mocked(getOutlierLimits).mockResolvedValue(
+      found([
+        limitsOf('income', {
+          chart: chartOf({ above: { count: 2, furthest: 950000 } }),
+          log_chart: chartOf(),
+          log_scale: true,
+        }),
+      ])
+    );
+    const { view, checks } = renderSection({ outlier_variables: ['income'] });
+    const scale = await view.findByRole('button', { name: 'Log' });
+    expect(scale.getAttribute('aria-pressed')).toBe('true');
+    expect(view.queryByText(/Not drawn/)).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Normal' }));
+    expect(view.getByText('Not drawn: 2 answers further up, the largest 950,000.')).toBeTruthy();
+    // Looking at another scale changes no setting.
+    expect(checks()).toMatchObject({ outlier_method: 'auto', outlier_log_transform_variables: [] });
+    fireEvent.mouseEnter(view.getByTestId('bar-1'));
+    expect(view.getByText('40 to 59: 41 answers, 1 flagged')).toBeTruthy();
   });
 
   it('asks for a threshold and log scales only when a method is picked', () => {

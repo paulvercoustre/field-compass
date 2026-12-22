@@ -167,7 +167,7 @@ def _enclosing(group_path: str) -> list[str]:
 HISTOGRAM_BINS = 12
 
 
-def _nice_step(raw: float) -> float:
+def nice_step(raw: float) -> float:
     """A round bin width at least `raw`: 1, 2, 2.5 or 5 times a power of ten."""
     if raw <= 0:
         return 1.0
@@ -196,7 +196,7 @@ def _histogram(
     if integer and hi - lo <= 24:
         width, start = 1.0, float(math.floor(lo))
     else:
-        width = _nice_step((hi - lo) / HISTOGRAM_BINS)
+        width = nice_step((hi - lo) / HISTOGRAM_BINS)
         start = math.floor(lo / width) * width
     count = int((hi - start) // width) + 1
     counts, outliers = [0] * count, [0] * count
@@ -231,7 +231,7 @@ def _variety(counts: list[int]) -> float | None:
 def _time_bins(seconds: list[float], rushed_under: float) -> tuple[float, list[int], list[int]]:
     """Answers by time in round bins up to most of them, and the rushed in each."""
     top = quantiles(seconds, n=20, method="inclusive")[-1] if len(seconds) > 1 else seconds[0]
-    width = _nice_step(max(top, 1.0) / TIME_BINS)
+    width = nice_step(max(top, 1.0) / TIME_BINS)
     count = min(int(top // width) + 1, TIME_BINS + 2)
     bins, rushed = [0] * count, [0] * count
     for value in seconds:
