@@ -424,7 +424,7 @@ class AIUsage(Base):
         ForeignKey("survey_configs.survey_id", ondelete="CASCADE"),
         nullable=False,
     )
-    # qualitative_check | rule_generation | rule_suggestion
+    # qualitative_check | rule_generation | rule_suggestion | pretest
     feature: Mapped[str] = mapped_column(String(32), nullable=False)
     submission_id: Mapped[int | None] = mapped_column(
         Integer, nullable=True

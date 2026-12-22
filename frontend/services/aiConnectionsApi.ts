@@ -160,7 +160,7 @@ export const describeAIError = (stored: string | null | undefined): string => {
 };
 
 export interface AIFeatureUsage {
-  feature: 'qualitative_check' | 'rule_generation' | 'rule_suggestion' | 'transcription' | 'translation';
+  feature: 'qualitative_check' | 'rule_generation' | 'rule_suggestion' | 'pretest' | 'transcription' | 'translation';
   calls: number;
   failed: number;
   input_tokens: number;

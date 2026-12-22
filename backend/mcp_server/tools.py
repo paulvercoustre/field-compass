@@ -34,6 +34,9 @@ from sqlalchemy.orm import Session
 
 from database.models import SubmissionCurrent, SurveyAccess, SurveyConfig, User, ValidationRule
 from etl.dk_utils import dk_numeric_codes, dk_string_tokens
+from linter.form_source import load_survey_form
+from pretest.played import MAX_PEOPLE, Person, play
+from pretest.report import Pretest
 from routers.surveys import mcp_access_enabled
 from rules.formula import FormulaError
 from rules.guide import syntax_guide
@@ -60,6 +63,8 @@ Writing checks:
 3. get_check_syntax once, for the formula language (it differs from Kobo constraints: a check describes the problem).
 4. test_check each check before saving: it says what is wrong with the formula and how many submissions it would flag, with examples.
 5. create_checks to save them. They run on the survey's submissions seconds later.
+
+Before the pilot, pretest_form tests the form and its checks with made-up interviews. Run it without people first: it finds questions no one reaches, constraints that refuse everything and checks that never fire. Then read the form and play realistic people who differ from one another, open answers included, and give it their answers: it says what the form refused, skipped or flagged. Write what each person would really say, not what the skip logic and constraints want.
 
 Prefer checks of consistency between answers. Single-answer ranges belong in the form's own constraints. Use list_checks to see what exists before adding."""
 
@@ -293,6 +298,47 @@ def get_data_summary(
         user = _caller(db, _TESTS)
         survey = _survey(db, user, survey_id)
         return summarize_answers(db, survey, questions)
+
+
+class PersonInput(BaseModel):
+    who: str = Field(min_length=1, max_length=200, description="Who they are, in a few words")
+    answers: dict[str, Any] = Field(
+        description=(
+            "Their answers by question name: choice codes (several separated by spaces), numbers, "
+            "dates as YYYY-MM-DD, or text. For a repeat, its name with a list of entries, each an "
+            "object of answers. Leave out questions that don't apply to them"
+        )
+    )
+
+
+def pretest_form(
+    survey_id: SurveyId,
+    people: Annotated[
+        list[PersonInput] | None,
+        Field(
+            max_length=MAX_PEOPLE,
+            description="People you play, with their answers; omit to try every question and check with made-up answers",
+        ),
+    ] = None,
+) -> dict[str, Any]:
+    """Test the form and its checks before fieldwork, with made-up interviews. Without people: which questions no one reaches, which constraints refuse everything, and which checks never fire. With people you play: what the form refused, skipped or flagged. Nothing is saved or sent to Kobo, and no submission is read."""
+    with _session() as db:
+        user = _caller(db, _TESTS)
+        survey = _survey(db, user, survey_id)
+        stored = load_survey_form(survey)
+        if stored.schema.is_empty:
+            raise ToolError(
+                "This survey has no stored form yet: refresh it from Kobo in Field Compass."
+            )
+        pretest = Pretest(db, survey, stored.schema)
+        if people:
+            result = play(pretest, [Person(p.who, p.answers) for p in people])
+            # The assistant wrote the answers: it needs what became of them.
+            result.pop("interviews")
+            return result
+        report = pretest.run()
+        report.form_logic_missing = stored.logic_missing
+        return report.as_dict()
 
 
 def list_checks(survey_id: SurveyId) -> dict[str, Any]:
@@ -567,6 +613,7 @@ def register(server: MCPServer) -> None:
         (list_surveys, "List surveys", READ_ONLY),
         (get_form, "Read a survey's form", READ_ONLY),
         (get_data_summary, "Summarize a survey's answers", READ_ONLY),
+        (pretest_form, "Pre-test a form", READ_ONLY),
         (list_checks, "List a survey's checks", READ_ONLY),
         (test_check, "Test a check", READ_ONLY),
         (get_check_syntax, "Read the check formula guide", READ_ONLY),
