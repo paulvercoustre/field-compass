@@ -286,7 +286,7 @@ class TestOutliers:
         qc = outliers.settings["quality_checks"]
         # hh_size has 28 answers; the phone number names someone.
         assert qc["outlier_variables"] == ["age", "income"]
-        assert (qc["outlier_method"], qc["outlier_threshold"]) == ("iqr", 3)
+        assert (qc["outlier_method"], qc["outlier_threshold"]) == ("auto", 3)
 
     def test_no_limits_before_thirty_answers(self, test_db):
         config = _config(

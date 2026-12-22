@@ -136,7 +136,7 @@ def test_checks_are_stored_with_their_values(client):  # noqa: F811
     assert checks["dont_know_rate"] == {"on": True, "threshold": 30}
     stored = _config(survey_id)["quality_checks"]
     assert stored["outlier_variables"] == ["years_active", "rose_area_jerib"]
-    assert stored["outlier_method"] == "iqr"
+    assert stored["outlier_method"] == "auto"
     on = {key for key, is_on in built_in_checks(_config(survey_id)) if is_on}
     assert {
         "date_out_of_range",
@@ -167,6 +167,20 @@ def test_limits_given_for_a_check_that_is_off_are_kept(client):  # noqa: F811
         "method": "mad",
         "threshold": 4,
     }
+
+
+def test_outliers_take_automatic_limits_unless_a_method_or_threshold_is_given(client):  # noqa: F811
+    survey_id = _survey()
+
+    def method(**outliers):
+        result = _change(client, survey_id, checks={"outliers": {"on": True, **outliers}})
+        return result["checks"]["outliers"]["method"]
+
+    assert method(questions=["years_active"]) == "auto"
+    assert method(threshold=2.5) == "iqr"
+    # It is on: its method is kept.
+    assert method(questions=["years_active", "rose_area_jerib"]) == "iqr"
+    assert method(method="auto") == "auto"
 
 
 def test_settings_sent_are_what_the_privacy_notice_says(client):  # noqa: F811

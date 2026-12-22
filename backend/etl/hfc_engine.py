@@ -9,6 +9,7 @@ import re
 import statistics
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, time
 from typing import Any
 
@@ -135,6 +136,62 @@ _MAX_RULE_TIMEOUTS = 100
 # few dozen interviews flag each other; 30 is the usual rule of thumb for a
 # distribution to settle. Below it the question is not checked yet.
 MIN_OUTLIER_ANSWERS = 30
+
+# --- Automatic outlier limits ("auto") --------------------------------------------
+#
+# IQR × 3, Tukey's "far out", unless it flags more than 3% of a question's
+# answers. Then the answers have a long tail (incomes, asset values, staff
+# counts) and the rule mostly flags ordinary large ones, so the limits are drawn
+# on a log scale instead, at IQR × 2: × 3 there is wide enough to let extra
+# zeros through. 3% comes from real surveys (2026-12): ages, years and household
+# sizes stayed at 2.8% or below, incomes, assets and staff counts were at 3.8%
+# or above.
+AUTO_IQR_MULTIPLIER = 3
+AUTO_MAX_SHARE = 0.03
+AUTO_LOG_IQR_MULTIPLIER = 2
+
+
+@dataclass(frozen=True)
+class OutlierLimits:
+    lower: float
+    upper: float
+    # Drawn on a log scale. Zero is then never an outlier: "none" is an
+    # ordinary answer about money or staff, however far it is on that scale.
+    long_tailed: bool = False
+
+    def flags(self, value: float) -> bool:
+        if self.long_tailed and value == 0:
+            return False
+        return value < self.lower or value > self.upper
+
+
+def _quartiles(values_sorted: list[float]) -> tuple[float, float]:
+    n = len(values_sorted)
+    return values_sorted[int(n * 0.25)], values_sorted[int(n * 0.75)]
+
+
+def automatic_outlier_limits(values: list[float]) -> OutlierLimits | None:
+    """
+    The limits of a question's answers; None when the middle half are all the
+    same, which leaves nothing to measure distance by.
+    """
+    if not values:
+        return None
+    q1, q3 = _quartiles(sorted(values))
+    if q3 <= q1:
+        return None
+    reach = AUTO_IQR_MULTIPLIER * (q3 - q1)
+    plain = OutlierLimits(q1 - reach, q3 + reach)
+    if min(values) < 0 or sum(map(plain.flags, values)) <= AUTO_MAX_SHARE * len(values):
+        return plain
+    low, high = signed_log1p(q1), signed_log1p(q3)
+    reach = AUTO_LOG_IQR_MULTIPLIER * (high - low)
+    try:
+        return OutlierLimits(
+            signed_log1p_inverse(low - reach), signed_log1p_inverse(high + reach), long_tailed=True
+        )
+    except OverflowError:
+        return plain
 
 
 def _rule_fingerprint(rule: ValidationRule) -> dict[str, str]:
@@ -346,6 +403,8 @@ class HFCEngine:
 
         # Statistics cache for outlier detection - computed once per ETL run
         self._outlier_stats_cache: dict[str, dict[str, float]] = {}
+        # The limits of each question under the "auto" method.
+        self._automatic_limits: dict[str, OutlierLimits] = {}
 
         # Collection targets configuration. Read through services.survey_config
         # so the mode is derived in one place -- four call sites used to reach
@@ -449,8 +508,13 @@ class HFCEngine:
                     **detection_stats,
                     "raw_mean": raw_mean,
                     "raw_median": raw_median,
+                    "raw_min": min(raw_values),
                 }
                 self._outlier_stats_cache[variable] = stats
+                if self.outlier_method == "auto" and (
+                    limits := automatic_outlier_limits(raw_values)
+                ):
+                    self._automatic_limits[variable] = limits
                 logger.debug(
                     f"Pre-computed stats for {variable}: mean={raw_mean:.3f}, count={stats['count']}"
                 )
@@ -482,10 +546,7 @@ class HFCEngine:
             std = statistics.stdev(values) if n > 1 else 0.0
 
             # Quartiles for IQR
-            q1_idx = int(n * 0.25)
-            q3_idx = int(n * 0.75)
-            q1 = values_sorted[q1_idx] if q1_idx < n else values_sorted[0]
-            q3 = values_sorted[q3_idx] if q3_idx < n else values_sorted[-1]
+            q1, q3 = _quartiles(values_sorted)
             iqr = q3 - q1 if q3 > q1 else 0.0
 
             # Median Absolute Deviation (MAD)
@@ -1224,8 +1285,18 @@ class HFCEngine:
                 elif stats["count"] < 10:
                     sample_size_warning = "NOTE: Small sample size"
 
-                # Keep raw value for display; use transformed value only for detection
                 raw_value = float(numeric_value)
+                if method == "auto":
+                    limits = self._automatic_limits.get(variable)
+                    if limits is not None and limits.flags(raw_value):
+                        issues.append(
+                            self._automatic_outlier(
+                                variable, field_path or variable, raw_value, limits, stats
+                            )
+                        )
+                    continue
+
+                # Keep raw value for display; use transformed value only for detection
                 use_log_transform = variable in self.outlier_log_transform_variables
                 value_for_detection = signed_log1p(raw_value) if use_log_transform else raw_value
 
@@ -1287,6 +1358,61 @@ class HFCEngine:
                 continue
 
         return issues
+
+    @staticmethod
+    def _automatic_outlier(
+        variable: str, field: str, value: float, limits: OutlierLimits, stats: dict[str, float]
+    ) -> QualityIssue:
+        lower, upper = round(limits.lower, 3), round(limits.upper, 3)
+        side = f"below {lower}" if value < limits.lower else f"above {upper}"
+        return QualityIssue(
+            check=f"outlier_{variable}",
+            field=field,
+            value=value,
+            message=f"Value {value} is an outlier ({side}, the limit set from the other answers)",
+            metadata={
+                "method": "auto",
+                "long_tailed": limits.long_tailed,
+                "bounds": {"lower_bound": lower, "upper_bound": upper},
+                "statistics": {
+                    "mean": round(stats["raw_mean"], 3),
+                    "median": round(stats["raw_median"], 3),
+                    "count": stats["count"],
+                },
+            },
+        )
+
+    def outlier_limits(self, variable: str) -> OutlierLimits | None:
+        """
+        The limits an answer to this question is checked against, on the scale
+        of the answers. None before there are enough answers, or when they vary
+        too little. Call after ``precompute_outlier_statistics``.
+        """
+        method = self.outlier_method or "iqr"
+        if method == "auto":
+            return self._automatic_limits.get(variable)
+        stats = self._outlier_stats_cache.get(variable)
+        if stats is None:
+            return None
+        threshold = self.outlier_threshold if self.outlier_threshold is not None else 1.5
+        log = variable in self.outlier_log_transform_variables
+        try:
+            bounds = self._get_outlier_bounds(0, stats, method, threshold, log_transform=log)
+        except OverflowError:  # a threshold so wide, on a log scale, that nothing is outside it
+            return None
+        if "note" in bounds:
+            return None
+        return OutlierLimits(bounds["lower_bound"], bounds["upper_bound"])
+
+    def smallest_answer(self, variable: str) -> float | None:
+        """The smallest answer the limits are drawn from; None before there are enough."""
+        stats = self._outlier_stats_cache.get(variable)
+        return stats["raw_min"] if stats else None
+
+    def outliers_in(self, submission_data: dict[str, Any]) -> list[str]:
+        """The questions whose answer in this submission is an outlier."""
+        found = self._check_outliers(submission_data, "")
+        return [issue.check.removeprefix("outlier_") for issue in found]
 
     def _is_outlier(
         self, value: float, stats: dict[str, float], method: str, threshold: float

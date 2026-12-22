@@ -91,7 +91,7 @@ _CHECK_DEFINITIONS: dict[str, tuple[str, str]] = {
     ),
     "outliers": (
         "Numeric outliers",
-        "Flags numeric answers outside the configured statistical fence (IQR or MAD/SD multiplier) on monitored numeric questions.",
+        "Flags numeric answers far from the other answers, outside limits set from them automatically or by the configured method (IQR, MAD or z-score), on monitored numeric questions.",
     ),
     "ai_review": (
         "AI open-answer review",
@@ -858,6 +858,11 @@ def build_quality_report_html(
     weekend_str = ", ".join(
         _WEEKDAY_NAMES[d] for d in (qc.weekend_days or []) if isinstance(d, int) and 0 <= d < 7
     )
+    outlier_limits = (
+        "Automatic limits"
+        if qc.outlier_method == "auto"
+        else f"{(qc.outlier_method or 'iqr').upper()} × {qc.outlier_threshold}"
+    )
     config_pairs = [
         ("Validation rule hash", f"<code>{_e(rule_hash)}</code>"),
         (
@@ -910,8 +915,7 @@ def build_quality_report_html(
         (
             "Outlier check",
             _e(
-                f"{(qc.outlier_method or 'iqr').upper()} × {qc.outlier_threshold} on "
-                f"{len(qc.outlier_variables)} variable(s)"
+                f"{outlier_limits} on {len(qc.outlier_variables)} variable(s)"
                 if qc.flag_outliers and qc.outlier_variables
                 else "Off"
             ),

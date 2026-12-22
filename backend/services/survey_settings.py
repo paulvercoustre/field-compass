@@ -26,7 +26,12 @@ from sqlalchemy.orm import Session
 from database.models import SurveyConfig, User
 from etl.dk_utils import dk_numeric_codes
 from services import app_events, kobo_updates
-from services.survey_config import built_in_checks, get_global_parameters, get_quality_checks
+from services.survey_config import (
+    built_in_checks,
+    get_global_parameters,
+    get_quality_checks,
+    outlier_method_to_turn_on,
+)
 
 IDENTIFIERS = ("enumerator", "consent", "date_interview", "start_time", "end_time")
 DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -102,9 +107,14 @@ class Outliers(BaseModel):
     questions: list[str] | None = Field(
         None, max_length=100, description="Number questions to look for outliers in"
     )
-    method: Literal["iqr", "mad", "zscore"] | None = None
+    method: Literal["auto", "iqr", "mad", "zscore"] | None = Field(
+        None,
+        description="auto, the usual choice, sets each question's limits from its answers",
+    )
     threshold: Number | None = Field(
-        None, description="IQR or MAD multiplier, or z-score; 3 flags only far-out numbers"
+        None,
+        description="Not used by auto. IQR or MAD multiplier, or z-score; "
+        "3 flags only far-out numbers",
     )
 
 
@@ -431,6 +441,9 @@ def _change_checks(
         threshold = (
             outliers.threshold if outliers.threshold is not None else effective.outlier_threshold
         )
+        method = outliers.method or outlier_method_to_turn_on(effective)
+        if outliers.method is None and method == "auto" and outliers.threshold is not None:
+            method = "iqr"  # a threshold was asked for, and auto has none
         if not _number(threshold, 0, 100):
             problems.append("The outlier threshold must be more than 0, at most 100.")
         stored["flag_outliers"] = outliers.on
@@ -440,8 +453,8 @@ def _change_checks(
             stored["outlier_log_transform_variables"] = [
                 q for q in effective.outlier_log_transform_variables or [] if q in questions
             ]
-        if outliers.on or outliers.method is not None:
-            stored["outlier_method"] = outliers.method or effective.outlier_method or "iqr"
+        if outliers.on or outliers.method is not None or outliers.threshold is not None:
+            stored["outlier_method"] = method
         if outliers.on or outliers.threshold is not None:
             stored["outlier_threshold"] = threshold
 

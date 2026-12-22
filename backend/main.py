@@ -30,6 +30,7 @@ from routers import (
     lint,
     oauth,
     open_answers,
+    outlier_limits,
     progress,
     quality,
     submissions,
@@ -187,6 +188,7 @@ app.include_router(kobo.router, prefix="/api", tags=["kobo"])
 app.include_router(lint.router, prefix="/api", tags=["lint"])
 app.include_router(form_changes.router, prefix="/api", tags=["form"])
 app.include_router(suggested_checks.router, prefix="/api", tags=["quality"])
+app.include_router(outlier_limits.router, prefix="/api", tags=["quality"])
 app.include_router(activity.router, prefix="/api", tags=["activity"])
 app.include_router(transcription.router, prefix="/api", tags=["transcription"])
 app.include_router(translation.router, prefix="/api", tags=["translation"])
