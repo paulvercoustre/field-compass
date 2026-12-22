@@ -316,6 +316,23 @@ class TestRulesSkipDontKnow:
         assert _fired(engine, "crop_other", {"crop": "DK"}) == []
         assert len(_fired(engine, "crop_other", {"crop": "rice"})) == 1
 
+    def test_a_typed_dont_know_is_skipped_in_text_questions(self, test_db, test_survey_config):
+        config = deepcopy(test_survey_config.config_data)
+        config["special_values"]["dk_text_values"] = ["ne sait pas"]
+        config["kobo_tool"] = {
+            "survey": [{"type": "text", "name": "crop"}, {"type": "select_one c", "name": "seed"}]
+        }
+        test_survey_config.config_data = config
+        test_db.commit()
+
+        _add_rule(test_db, test_survey_config.survey_id, "crop_other", 'crop != "maize"', "crop")
+        _add_rule(test_db, test_survey_config.survey_id, "seed_other", 'seed != "maize"', "seed")
+        engine = HFCEngine(test_db, test_survey_config)
+
+        assert _fired(engine, "crop_other", {"crop": "Ne sait pas."}) == []
+        assert len(_fired(engine, "crop_other", {"crop": "ne sait pas lire"})) == 1
+        assert len(_fired(engine, "seed_other", {"seed": "ne sait pas"})) == 1
+
     def test_dk_among_other_options_is_still_evaluated(self, test_db, test_survey_config):
         """`"dk rice"` is exactly what a dk_not_exclusive rule has to see."""
         expression = '(crops != "dk") and ("dk " in crops or " dk" in crops)'

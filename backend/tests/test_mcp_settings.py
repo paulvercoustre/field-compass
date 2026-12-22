@@ -33,7 +33,11 @@ def test_read_as_the_checks_read_them(client):  # noqa: F811
     assert settings["you_can_change_them"] is True
     assert settings["identifiers"]["enumerator"] == "enumerator_id"
     assert settings["identifiers"]["consent"] is None
-    assert settings["dont_know"] == {"numeric_codes": [-99], "answer_options": ["dont_know"]}
+    assert settings["dont_know"] == {
+        "numeric_codes": [-99],
+        "answer_options": ["dont_know"],
+        "text_answers": [],
+    }
     assert settings["checks"]["weekend"]["on"] is False
     assert settings["settings_page"].endswith("/settings")
 
@@ -68,6 +72,16 @@ def test_the_dont_know_code_of_number_answers(client):  # noqa: F811
         _change(client, survey_id, dont_know={"numeric_codes": []})["dont_know"]["numeric_codes"]
         == []
     )
+
+
+def test_the_dont_know_answers_of_text_questions(client):  # noqa: F811
+    survey_id = _survey()
+    typed = [" Ne sait pas ", "ne sait pas.", "dk", ""]
+    result = _change(client, survey_id, dont_know={"text_answers": typed})
+    assert result["dont_know"]["text_answers"] == ["Ne sait pas", "dk"]
+    special = _config(survey_id)["special_values"]
+    assert special["dk_text_values"] == ["Ne sait pas", "dk"]
+    assert special["dk_string_value"] == ["dont_know"]
 
 
 def test_identifiers_options_and_dates_are_checked_against_the_form(client):  # noqa: F811

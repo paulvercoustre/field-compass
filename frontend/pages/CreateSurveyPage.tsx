@@ -15,6 +15,7 @@ import { useCollectionTargets } from '../hooks/useCollectionTargets';
 import VariableDropdown from '../components/ui/VariableDropdown';
 import { useIdentifierSuggestions } from '../utils/identifierSuggestions';
 import DkStringValues from '../components/ui/DkStringValues';
+import DkTextAnswers from '../components/ui/DkTextAnswers';
 import DkNumericCodes from '../components/ui/DkNumericCodes';
 import { findDkValues } from '../services/lintApi';
 import FormLintPanel from '../components/linter/FormLintPanel';
@@ -85,6 +86,8 @@ const CreateSurveyPage: React.FC = () => {
     // Empty until a form is read: `dk` was a blind default like the identifier
     // ones, set whether or not the form had such an option.
     dk_string_value: [] as string[],
+    // Typed answers follow no convention a form shows, so none is filled in.
+    dk_text_values: [] as string[],
   });
   const [globalParameters, setGlobalParameters] = useState({
     data_collection_start_date: '',
@@ -444,6 +447,10 @@ const CreateSurveyPage: React.FC = () => {
                 onChange={(values) => setSpecialValues({ ...specialValues, dk_string_value: values })}
                 survey={surveyRows}
                 choices={choiceRows}
+              />
+              <DkTextAnswers
+                answers={specialValues.dk_text_values}
+                onChange={(answers) => setSpecialValues({ ...specialValues, dk_text_values: answers })}
               />
             </div>
           </section>

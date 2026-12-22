@@ -393,3 +393,13 @@ class TestFailures:
             message="Brace: {if(contains(${ok}, '}'), 'has', 'none')}",
         )
         assert run.error is None and run.hits[0].message == "Brace: none"
+
+
+def test_a_typed_dont_know_is_one_in_text_questions_only():
+    context = Context(
+        dk_text_answers={"ne sait pas"}, text_questions=frozenset({"why"}), today=date(2026, 12, 9)
+    )
+    answers = {"why": "Ne sait pas", "source": "ne sait pas"}
+    assert _flags("dont-know(${why})", answers, context=context) == 1
+    assert _flags("${why} != 'drought'", answers, context=context) == 0
+    assert _flags("dont-know(${source})", answers, context=context) == 0

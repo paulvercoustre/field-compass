@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Collection
 from typing import Any
 
 from etl.dk_utils import dk_codes_fingerprint, dk_numeric_codes, dk_string_tokens, is_dk_value
@@ -58,6 +59,8 @@ def generate_llm_input_hash(
     submission_data: dict[str, Any],
     llm_fields: list[str],
     dk_string_value: str | list[str] | None,
+    text_answers: Collection[str] = (),
+    text_questions: Collection[str] = (),
 ) -> str:
     """
     Compute hash of normalized qualitative inputs for selected fields.
@@ -73,7 +76,8 @@ def generate_llm_input_hash(
             continue
         # Must match the worker's skip in qualitative_worker_runtime, or a
         # DK answer changes the hash without ever being sent.
-        if is_dk_value(text, None, dk_tokens, split_multiple=False):
+        typed = text_answers if field in text_questions else ()
+        if is_dk_value(text, None, dk_tokens, split_multiple=False, text_answers=typed):
             continue
         normalized[field] = text
 

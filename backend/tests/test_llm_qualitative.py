@@ -53,6 +53,17 @@ def test_generate_llm_input_hash_keeps_text_that_mentions_dk():
     ) != generate_llm_input_hash({}, fields, "dk")
 
 
+def test_generate_llm_input_hash_leaves_out_typed_dont_knows():
+    fields = ["comments"]
+    typed = {"comments": "Ne sait pas."}
+    nothing = generate_llm_input_hash({}, fields, "dk")
+    assert generate_llm_input_hash(typed, fields, "dk") != nothing
+    answers = {"ne sait pas"}
+    assert generate_llm_input_hash(typed, fields, "dk", answers, {"comments"}) == nothing
+    # An audio question's transcript is not a typed answer.
+    assert generate_llm_input_hash(typed, fields, "dk", answers, {"other"}) != nothing
+
+
 def test_should_enqueue_llm_check_decision_matrix():
     current_rules = "rulesA"
     current_input = "inputA"

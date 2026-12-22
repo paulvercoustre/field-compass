@@ -164,7 +164,13 @@ def run_qualitative_check_job(
             text = value.strip()
             if not text:
                 continue
-            if is_dk_value(text, None, engine.dk_tokens, split_multiple=False):
+            if is_dk_value(
+                text,
+                None,
+                engine.dk_tokens,
+                split_multiple=False,
+                text_answers=engine.dk_text_answers if field in engine.text_questions else (),
+            ):
                 continue
             field_values[field] = text
 

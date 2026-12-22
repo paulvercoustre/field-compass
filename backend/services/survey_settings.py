@@ -18,13 +18,13 @@ import copy
 import math
 import re
 from datetime import date
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from database.models import SurveyConfig, User
-from etl.dk_utils import dk_numeric_codes
+from etl.dk_utils import dk_numeric_codes, normalize_text_answer
 from services import app_events, kobo_updates
 from services.survey_config import built_in_checks, get_global_parameters, get_quality_checks
 
@@ -60,6 +60,14 @@ class DontKnow(BaseModel):
         None,
         max_length=50,
         description="Answer options that mean don't know, by their name (code), not their label",
+    )
+    text_answers: list[Annotated[str, Field(max_length=100)]] | None = Field(
+        None,
+        max_length=50,
+        description=(
+            "Whole answers typed in text questions that mean don't know, e.g. "
+            "['dk', 'ne sait pas']; capitals, accents and punctuation around them don't matter"
+        ),
     )
 
 
@@ -140,8 +148,8 @@ class SettingsInvalid(Exception):
 # --- Reading ---------------------------------------------------------------------------
 
 
-def _dk_options(special_values: dict[str, Any]) -> list[str]:
-    raw = special_values.get("dk_string_value")
+def _dk_strings(special_values: dict[str, Any], key: str) -> list[str]:
+    raw = special_values.get(key)
     values = raw if isinstance(raw, list) else [raw]
     return [v.strip() for v in values if isinstance(v, str) and v.strip()]
 
@@ -159,7 +167,8 @@ def read(config: dict[str, Any] | None) -> dict[str, Any]:
         "identifiers": {field: identifiers.get(field) or None for field in IDENTIFIERS},
         "dont_know": {
             "numeric_codes": dk_numeric_codes(special_values),
-            "answer_options": _dk_options(special_values),
+            "answer_options": _dk_strings(special_values, "dk_string_value"),
+            "text_answers": _dk_strings(special_values, "dk_text_values"),
         },
         "collection_period": {
             "start": params.data_collection_start_date or None,
@@ -305,6 +314,12 @@ def _change_dont_know(
                 )
             options.append(name)
         special_values["dk_string_value"] = options
+    if _given(change, "text_answers"):
+        answers: dict[str, str] = {}
+        for answer in change.text_answers or []:
+            if answer.strip():
+                answers.setdefault(normalize_text_answer(answer), answer.strip())
+        special_values["dk_text_values"] = list(answers.values())
     new["special_values"] = special_values
 
 
