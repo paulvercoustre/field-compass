@@ -118,7 +118,28 @@ const ProblemRow: React.FC<{ problem: PeopleProblem; people: number }> = ({ prob
   );
 };
 
-const FormResults: React.FC<{ report: PretestReport }> = ({ report }) => {
+const CheckResults: React.FC<{ checks: PretestCheck[] }> = ({ checks }) => (
+  <Card flush>
+    <CardHeader
+      className="px-5 py-4"
+      title="The quality checks"
+      description="Each check that is on, tried on an interview with the problem it looks for."
+    />
+    <ul className={`border-t border-gray-100 dark:border-gray-800 ${LIST}`}>
+      {checks.length === 0 && (
+        <li className={`${ROW} text-sm text-gray-600 dark:text-gray-400`}>
+          No checks are on yet. Turn some on in Settings, then pre-test again.
+        </li>
+      )}
+      {checks.map((check) => (
+        <CheckRow key={`${check.built_in}-${check.name}`} check={check} />
+      ))}
+    </ul>
+  </Card>
+);
+
+/** `ofSurvey`: false for a form tested before it is a survey, which has no checks to report on. */
+export const FormResults: React.FC<{ report: PretestReport; ofSurvey?: boolean }> = ({ report, ofSurvey = true }) => {
   const checks = [...report.checks].sort((a, b) => CHECK_STATUS[a.status].order - CHECK_STATUS[b.status].order);
   return (
     <>
@@ -136,7 +157,7 @@ const FormResults: React.FC<{ report: PretestReport }> = ({ report }) => {
       <Card flush>
         <CardHeader
           className="px-5 py-4"
-          title="The form"
+          title={ofSurvey ? 'The form' : 'Test interviews'}
           description={`${count(report.interviews, 'made-up interview')} reached ${report.questions_reached} of ${count(report.questions, 'question')}. The shortest asked ${report.shortest}, the longest ${report.longest}.`}
         />
         <ul className={`border-t border-gray-100 dark:border-gray-800 ${LIST}`}>
@@ -175,28 +196,12 @@ const FormResults: React.FC<{ report: PretestReport }> = ({ report }) => {
           </details>
         )}
       </Card>
-      <Card flush>
-        <CardHeader
-          className="px-5 py-4"
-          title="The quality checks"
-          description="Each check that is on, tried on an interview with the problem it looks for."
-        />
-        <ul className={`border-t border-gray-100 dark:border-gray-800 ${LIST}`}>
-          {checks.length === 0 && (
-            <li className={`${ROW} text-sm text-gray-600 dark:text-gray-400`}>
-              No checks are on yet. Turn some on in Settings, then pre-test again.
-            </li>
-          )}
-          {checks.map((check) => (
-            <CheckRow key={`${check.built_in}-${check.name}`} check={check} />
-          ))}
-        </ul>
-      </Card>
+      {ofSurvey && <CheckResults checks={checks} />}
     </>
   );
 };
 
-const PeopleResults: React.FC<{ report: PeopleReport }> = ({ report }) => (
+export const PeopleResults: React.FC<{ report: PeopleReport }> = ({ report }) => (
   <Card flush>
     <CardHeader
       className="px-5 py-4"

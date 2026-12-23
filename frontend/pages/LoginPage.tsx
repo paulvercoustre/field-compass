@@ -15,9 +15,11 @@ interface LoginPageProps {
   invitation?: { token: string; offer: InvitationOffer };
   /** Where Google or Microsoft sign-in comes back to: the page that asked for it. */
   next?: string;
+  /** The form it opens on, over what the address asks for. */
+  start?: Mode;
 }
 
-const LoginPage: React.FC<LoginPageProps> = ({ invitation, next }) => {
+const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start }) => {
   const { login, register, emailEnabled, signInProviders, isLoading: authLoading } = useAuth();
 
   // The marketing site links straight here with #register on its "Create an
@@ -28,6 +30,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ invitation, next }) => {
   // to the account it has, or creating one.
   const [mode, setMode] = useState<Mode>(() => {
     if (invitation) return invitation.offer.account_exists ? 'login' : 'register';
+    if (start) return start;
     const hash = window.location.hash.toLowerCase();
     if (['#register', '#signup'].includes(hash)) return 'register';
     return hash === '#forgot' ? 'forgot' : 'login';

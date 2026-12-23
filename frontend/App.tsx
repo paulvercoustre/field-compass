@@ -14,6 +14,7 @@ import UserSettingsPage from './pages/UserSettingsPage';
 import LoginPage from './pages/LoginPage';
 import EmailLinkPage, { emailLinkFrom } from './pages/EmailLinkPages';
 import ConnectAssistantPage, { connectRequestFrom } from './pages/ConnectAssistantPage';
+import FormTestPage, { isFormTestPage } from './pages/FormTestPage';
 import Sidebar from './components/Sidebar';
 import { Spinner } from './components/Spinner';
 import SetupChecklist from './components/onboarding/SetupChecklist';
@@ -254,9 +255,13 @@ const AppContent: React.FC = () => {
   // An AI app (Claude.ai, ChatGPT) asking to connect, sent here by OAuth.
   const [connectRequest] = useState(() => connectRequestFrom(window.location));
 
+  // "Test your form", open to anyone: the website links to it.
+  const [formTest] = useState(() => isFormTestPage(window.location));
+
   useEffect(() => {
-    if (!user && !isLoading && !emailLink && connectRequest === null) document.title = 'Sign in · Field Compass';
-  }, [user, isLoading, emailLink, connectRequest]);
+    if (!user && !isLoading && !emailLink && connectRequest === null && !formTest)
+      document.title = 'Sign in · Field Compass';
+  }, [user, isLoading, emailLink, connectRequest, formTest]);
 
   if (isLoading) {
     return (
@@ -272,6 +277,10 @@ const AppContent: React.FC = () => {
 
   if (connectRequest !== null) {
     return <ConnectAssistantPage request={connectRequest} />;
+  }
+
+  if (formTest) {
+    return <FormTestPage />;
   }
 
   if (!user) {
