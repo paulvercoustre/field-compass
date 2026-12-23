@@ -25,7 +25,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from database.models import SurveyConfig, ValidationRule
-from etl.dk_utils import dk_numeric_codes, dk_string_tokens
+from etl.dk_utils import dk_numeric_codes, dk_string_tokens, dk_text_answers
 from etl.hfc_engine import HFCEngine
 from forms.answers import find_answer
 from forms.schema import FormSchema
@@ -642,7 +642,11 @@ class Pretest:
             if item.choices:
                 code = next((c.name for c in item.choices if c.name.strip().lower() in codes), None)
             else:
-                takes = {"integer": numbers, "decimal": numbers, "text": codes}
+                takes = {
+                    "integer": numbers,
+                    "decimal": numbers,
+                    "text": [*codes, *sorted(dk_text_answers(special))],
+                }
                 tries = takes.get(item.question.type, [])
                 code = next((c for c in tries if self.interviewer.accepts(item.name, c)), None)
             if code is not None:

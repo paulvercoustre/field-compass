@@ -392,6 +392,10 @@ class TestTheChecks:
             ),
             (form(_q("text", "why", required="yes")), {"dk_value": -99, "dk_string_value": []}),
             (
+                form(_q("text", "why", required="yes")),
+                {"dk_value": [], "dk_string_value": [], "dk_text_values": ["ne sait pas"]},
+            ),
+            (
                 form(
                     _q("integer", "size", required="yes", constraint=". >= 0 or . = -999"),
                 ),
@@ -405,7 +409,7 @@ class TestTheChecks:
                 {"dk_value": -99},
             ),
         ],
-        ids=["repeat", "text", "second code", "numeric option"],
+        ids=["repeat", "text", "typed", "second code", "numeric option"],
     )
     def test_dont_know_answers_wherever_the_engine_counts_them(self, source, special_values):
         report = pretested(
