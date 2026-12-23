@@ -21,6 +21,7 @@ import Banner from '../components/ui/Banner';
 import { Card } from '../components/ui/Card';
 import TableFrame, { STICKY_HEAD } from '../components/ui/TableFrame';
 import FormLintPanel from '../components/linter/FormLintPanel';
+import PretestPanel from '../components/form/PretestPanel';
 import FormQuestionnaireView from '../components/form/FormQuestionnaireView';
 import { RefreshIcon } from '../components/ui/icons';
 
@@ -239,7 +240,7 @@ const ChangeCard: React.FC<{
 /**
  * Top-level Form page: the single home for the survey's Kobo questionnaire
  * (Questions), deployed version history (Changes), XLSForm readiness linter
- * (Form check), label language, and Refresh form & history.
+ * (Form check), made-up interviews (Pre-test), label language, and Refresh form & history.
  */
 const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
   const { selectedSurvey } = useSurvey();
@@ -537,6 +538,12 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
                   />
                 ))
               )}
+            </section>
+          )}
+
+          {tab === 'pretest' && surveyId && (
+            <section aria-label="Pre-test">
+              <PretestPanel key={surveyId} surveyId={surveyId} canUseAi={canSync} labelColumn={labelColumn} />
             </section>
           )}
 

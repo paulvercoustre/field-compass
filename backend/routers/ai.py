@@ -64,16 +64,18 @@ def _validator(survey_config: SurveyConfig):
     return validate
 
 
-def _provider_for(db: Session, survey_config: SurveyConfig, user: User) -> ResolvedProvider | None:
+def provider_for(
+    db: Session, survey_config: SurveyConfig, user: User, purpose: str = RULES
+) -> ResolvedProvider | None:
     """
     The survey's own AI provider, None for the operator key, or an HTTP error.
 
-    On the operator key, rule writing is limited per user per month; with the
+    On the operator key, rule writing and AI pre-tests share a limit per user per month; with the
     survey's own provider there is no Field Compass limit.
     """
     require_confirmed_for_ai(user)
     try:
-        provider = resolve_provider(db, survey_config, RULES)
+        provider = resolve_provider(db, survey_config, purpose)
     except AIError as error:
         raise HTTPException(status_code=503, detail=rule_error_message(error)) from error
     if provider is None and not ai_service.is_available():
@@ -129,7 +131,7 @@ def generate_rule_from_natural_language(
             detail=f"Survey configuration not found for survey_id: {payload.survey_id}",
         )
 
-    provider = _provider_for(db, survey_config, current_user)
+    provider = provider_for(db, survey_config, current_user)
 
     # Extract variables from config
     kobo_variables = _extract_variables_from_config(survey_config)
@@ -231,7 +233,7 @@ def suggest_validation_rules(
             detail=f"Survey configuration not found for survey_id: {payload.survey_id}",
         )
 
-    provider = _provider_for(db, survey_config, current_user)
+    provider = provider_for(db, survey_config, current_user)
 
     # Extract variables, global parameters, and special values from config
     config_data = survey_config.config_data
