@@ -77,3 +77,17 @@ describe('What a decision means', () => {
     expect(view.queryByText('The data is fine to use.')).toBeNull();
   });
 });
+
+describe('The decision box', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+
+  it.each(['0', '10'])('is never pinned over the findings on a phone, after %s decisions', (made) => {
+    localStorage.setItem('fc.decisionsMade', made);
+    const box = render(card(1, null)).getByRole('textbox').parentElement!.classList;
+    expect(box.contains('sticky')).toBe(false);
+    expect(box.contains('[@media(min-width:768px)_and_(min-height:500px)]:sticky')).toBe(true);
+  });
+});
