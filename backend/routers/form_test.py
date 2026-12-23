@@ -84,7 +84,7 @@ def _brackets(expression: str) -> int:
 
 
 def _too_much(form: UploadedForm) -> bool:
-    columns = (*LOGIC_COLUMNS, "choice_filter")
+    columns = (*LOGIC_COLUMNS, "choice_filter", "repeat_count")
     logic = [str(row[name]) for row in form.survey for name in columns if row.get(name)]
     lengths = [len(expression) for expression in logic]
     if max(lengths, default=0) > MAX_EXPRESSION or sum(lengths) > MAX_LOGIC:

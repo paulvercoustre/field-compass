@@ -210,6 +210,21 @@ class TestTheForm:
     def test_the_same_every_time(self):
         assert pretested(HEALTHY).as_dict() == pretested(HEALTHY).as_dict()
 
+    @pytest.mark.parametrize("count", ["5", 5, "${size}"])
+    def test_a_repeat_has_as_many_entries_as_the_form_sets(self, count):
+        source = form(
+            _q("integer", "size", constraint=". = 5", required="yes"),
+            {"type": "begin_repeat", "name": "people", "repeat_count": count},
+            _q("text", "fifth", relevant="position(..) = 5"),
+            _q("text", "sixth", relevant="position(..) = 6"),
+            {"type": "end_repeat"},
+        )
+        report = pretested(source)
+        assert [f.questions for f in report.findings if f.kind == "never_shown"] == [["sixth"]]
+        # Someone played has no more entries than they gave.
+        walk = interview(source, {"size": 5, "people": [{"fifth": "x"}]})
+        assert "fifth" not in walk.shown
+
     def test_a_question_no_one_reaches(self):
         assert ("never_shown", "child_age") in kinds(pretested(UNREACHABLE))
 
