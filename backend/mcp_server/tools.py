@@ -6,6 +6,7 @@ need editor access, as in the app. An assistant reads the form, answer
 summaries and checks, and when it tests a check, the values of the questions
 that check reads for a few flagged submissions -- free text replaced by its
 length. Never whole submissions: what it reads goes to its AI provider.
+The daily review's tools are in review_tools.py, setting up in setup_tools.py.
 
 Checks it saves are marked as the assistant's, are on, and run on the
 survey's submissions seconds later (services/rechecks.py).
@@ -45,7 +46,7 @@ from services.form_context import describe_form, repeats_of, stored_form, summar
 from services.permissions import get_own_permission
 from settings import get_settings
 
-INSTRUCTIONS = """Field Compass runs data quality checks on KoboToolbox surveys. With these tools you help the user set a survey up and write consistency checks for it: formulas, in the XLSForm expression language, that are TRUE when an answer looks wrong.
+INSTRUCTIONS = """Field Compass runs data quality checks on KoboToolbox surveys. With these tools you help the user set a survey up, review the submissions its checks flagged, and write consistency checks for it: formulas, in the XLSForm expression language, that are TRUE when an answer looks wrong.
 
 Setting up, when the user is new or list_surveys has nothing:
 1. get_setup says what is done and what is still to do, with the page for each step.
@@ -53,6 +54,12 @@ Setting up, when the user is new or list_surveys has nothing:
 3. Without a Kobo project at hand, add_sample_survey adds a survey of made-up submissions to try everything on.
 4. list_kobo_projects, then add_survey for the project the user picks. Its submissions start coming in from Kobo on their own, and its suggested checks turn on by themselves once enough are in; turn_on_suggested_checks does it now.
 5. get_survey_settings shows a survey's identifiers, "don't know" codes, collection period, interview length and built-in checks; its owner can change them with update_survey_settings.
+
+Reviewing submissions, day to day:
+1. list_flagged_submissions gives those waiting for a decision, with what the checks found and a link to each.
+2. get_enumerator_results gives each enumerator's figures beside the team's, to see whose interviews need attention.
+3. review_submission records a decision and sends it to Kobo. The user decides, not you: show what was found, and call it only for the submissions and decisions they name.
+You don't see the whole submission. When a finding isn't enough to decide on, give the user its link.
 
 Writing checks:
 1. list_surveys, then get_form for the survey: question names, types and choice codes.
@@ -122,7 +129,7 @@ def _survey(db: Session, user: User, survey_id: str, level: str = "viewer") -> S
     if _LEVEL_RANK.get(own_level, -1) < _LEVEL_RANK[level]:
         raise ToolError(
             {
-                "editor": "You can read this survey but not change its checks: that needs editor access.",
+                "editor": "You can read this survey but not change its checks or review its submissions: that needs editor access.",
                 "owner": "Only the survey's owner can change its settings.",
             }.get(level, "You don't have access to this survey.")
         )
@@ -545,6 +552,12 @@ def register(server: MCPServer) -> None:
     """Every tool has a title and says whether it only reads, only adds, or changes or
     deletes what is there: Claude's connectors directory requires both."""
     # They build on the helpers here.
+    from mcp_server.review_tools import (
+        DECIDES,
+        get_enumerator_results,
+        list_flagged_submissions,
+        review_submission,
+    )
     from mcp_server.setup_tools import (
         KOBO_READ,
         KOBO_WRITES,
@@ -568,6 +581,9 @@ def register(server: MCPServer) -> None:
         (list_surveys, "List surveys", READ_ONLY),
         (get_form, "Read a survey's form", READ_ONLY),
         (get_data_summary, "Summarize a survey's answers", READ_ONLY),
+        (list_flagged_submissions, "List flagged submissions", READ_ONLY),
+        (get_enumerator_results, "Read each enumerator's results", READ_ONLY),
+        (review_submission, "Approve or flag a submission", DECIDES),
         (list_checks, "List a survey's checks", READ_ONLY),
         (test_check, "Test a check", READ_ONLY),
         (get_check_syntax, "Read the check formula guide", READ_ONLY),

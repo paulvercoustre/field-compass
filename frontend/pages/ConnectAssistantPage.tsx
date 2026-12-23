@@ -17,6 +17,8 @@ const CAN = [
   'See the surveys you can open, their forms and summaries of their answers (counts and ranges, never text answers)',
   'See the projects in your Kobo account and add them as surveys, using the Kobo key saved here (never shown to it)',
   'Test checks on your data, seeing the answers those checks read for a few submissions',
+  "See which submissions were flagged, by whom they were collected and what the checks found (text answers only as their length), and each enumerator's results",
+  'Approve submissions, or mark them not approved or on hold, here and in Kobo, on surveys you can edit',
   'Add, turn on, change, switch off and delete checks on surveys you can edit',
   'Change the settings of surveys you own, such as the codes that mean "don\'t know"',
 ];

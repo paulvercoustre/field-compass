@@ -275,6 +275,7 @@ def test_tools_that_change_what_is_there_are_destructive(client):  # noqa: F811
         "update_check",
         "set_check_active",
         "delete_check",
+        "review_submission",
     }
     read_only = {name for name, t in tools.items() if t["annotations"].get("readOnlyHint")}
     # Every other tool only reads, or only adds.
