@@ -603,7 +603,7 @@ jobs:
         # just a broken link. Retried like the home page: the first deploy that
         # adds one may still be building. Each page is checked for one of its
         # own anchors, so a fallback page can't pass for it.
-        for page in "privacy/ sub-processors" "terms/ liability" "dpa/ annex-ii" "assistant/ connect"; do
+        for page in "privacy/ sub-processors" "terms/ liability" "dpa/ annex-ii" "assistant/ connect" "test-your-form/ what-it-tests"; do
           set -- $page
           C=000
           for i in $(seq 1 20); do

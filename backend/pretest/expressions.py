@@ -38,6 +38,8 @@ _CURRENT = re.compile(r"(?<![\w.$}/])\.(?![\w./])")
 _POSITION = re.compile(r"\bposition\s*\(\s*\.\.\s*\)")
 _NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.])")
 _REGEX_TIMEOUT_SECONDS = 0.05
+# Calculations that join each other double in length at every step.
+_MAX_TEXT = 100_000
 
 Lookup = Callable[[str], Any]
 
@@ -109,6 +111,13 @@ def _int(value: Any) -> float:
     return number if math.isnan(number) else float(math.trunc(number))
 
 
+def _concat(*values: Any) -> str:
+    texts = [as_text(value) for value in values]
+    if sum(map(len, texts)) > _MAX_TEXT:
+        raise ValueError("text too long")
+    return "".join(texts)
+
+
 def _count(value: Any) -> float:
     if isinstance(value, list):
         return float(sum(1 for item in value if isinstance(item, dict) or as_text(item) != ""))
@@ -126,7 +135,7 @@ _FUNCTIONS: dict[str, Callable[..., Any]] = {
     "max": lambda *values: max(_numbers(values), default=math.nan),
     "sum": lambda *values: float(sum(_numbers(values))),
     "count": _count,
-    "concat": lambda *values: "".join(as_text(value) for value in values),
+    "concat": _concat,
     "contains": lambda text, part: _text(part) in _text(text),
     "starts_with": lambda text, part: _text(text).startswith(_text(part)),
     "ends_with": lambda text, part: _text(text).endswith(_text(part)),

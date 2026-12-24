@@ -14,7 +14,11 @@ from linter.models import choice_label_language, survey_label_language
 from rules.service import check_formula, stored_schema
 from rules.validate import repeat_of
 from services import ai_budget
-from services.ai_allowance import rule_requests_per_user_month, rule_requests_remaining
+from services.ai_allowance import (
+    next_month_start,
+    rule_requests_per_user_month,
+    rule_requests_remaining,
+)
 from services.ai_client import ResolvedProvider
 from services.ai_errors import AIError
 from services.ai_providers import RULES, resolve_provider
@@ -64,6 +68,29 @@ def _validator(survey_config: SurveyConfig):
     return validate
 
 
+def require_included_ai(db: Session, user: User, *, otherwise: str = "") -> None:
+    """
+    An HTTP error unless this user may make an AI rule request on Field
+    Compass's own key now. ``otherwise``: what they can do instead of waiting.
+    """
+    if not ai_service.is_available():
+        raise HTTPException(
+            status_code=503,
+            detail="AI service is not available. Please configure OPENAI_API_KEY in the environment.",
+        )
+    if ai_budget.paused(db):
+        raise HTTPException(status_code=429, detail=ai_budget.paused_detail())
+    if rule_requests_remaining(db, user.user_id) <= 0:
+        resets = next_month_start()
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                f"You've used this month's {rule_requests_per_user_month()} included AI rule requests. "
+                f"They reset on {resets.day} {resets:%B}{otherwise}."
+            ),
+        )
+
+
 def provider_for(
     db: Session, survey_config: SurveyConfig, user: User, purpose: str = RULES
 ) -> ResolvedProvider | None:
@@ -78,21 +105,8 @@ def provider_for(
         provider = resolve_provider(db, survey_config, purpose)
     except AIError as error:
         raise HTTPException(status_code=503, detail=rule_error_message(error)) from error
-    if provider is None and not ai_service.is_available():
-        raise HTTPException(
-            status_code=503,
-            detail="AI service is not available. Please configure OPENAI_API_KEY in the environment.",
-        )
-    if provider is None and ai_budget.paused(db):
-        raise HTTPException(status_code=429, detail=ai_budget.paused_detail())
-    if provider is None and rule_requests_remaining(db, user.user_id) <= 0:
-        raise HTTPException(
-            status_code=429,
-            detail=(
-                f"You've used this month's {rule_requests_per_user_month()} included AI rule requests. "
-                "They reset tomorrow, or add your own AI provider in Account Settings."
-            ),
-        )
+    if provider is None:
+        require_included_ai(db, user, otherwise=", or add your own AI provider in Account Settings")
     return provider
 
 

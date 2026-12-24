@@ -10,6 +10,7 @@ site/
 ├── terms/       # terms of service, accepted at sign-up
 ├── dpa/         # data processing agreement, accepted at sign-up
 ├── assistant/   # connecting an AI assistant (MCP), one section per assistant
+├── test-your-form/ # what the free form test finds; the test is a page of the app
 ├── styles.css   # hand-written, mirrors the app's dark indigo palette
 ├── main.js      # borders the nav on scroll, carries campaign tags to the app
 └── providers.js # the assistant page's tabs and copy buttons
@@ -103,7 +104,7 @@ pipeline, so nothing else notices when that deploy breaks.
 It asserts, with retries to allow for Cloudflare's build finishing after the
 workflow starts: the page returns 200; it is the marketing page and not the app
 shell; the CSP and framing headers are present; the CTAs point at the app with
-no placeholder host left behind; `/privacy/`, `/terms/`, `/dpa/` and `/assistant/` are served;
+no placeholder host left behind; `/privacy/`, `/terms/`, `/dpa/`, `/assistant/` and `/test-your-form/` are served;
 and `set-app-url.sh` and `README.md` still 404.
 
 It does **not** check that the newest commit is live — there is no build step

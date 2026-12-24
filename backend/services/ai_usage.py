@@ -25,7 +25,7 @@ def _add(total: int | None, more: int | None) -> int | None:
 
 def usage_recorder(
     db: Session,
-    survey_id: UUID,
+    survey_id: UUID | None,
     feature: str,
     submission_id: int | None = None,
     provider: ResolvedProvider | None = None,
@@ -42,6 +42,7 @@ def usage_recorder(
     survey's own ``provider``, also updates that connection's health.
     ``billed_user_id`` is the account the call counts against -- the survey's
     owner -- and the cost is worked out now, at today's list price.
+    ``survey_id`` is None for a form tested before it is a survey.
     With ``merge_retries=True``, a second recorded call (e.g. a repair pass)
     merges tokens and cost into the first row so one request counts once.
     """
