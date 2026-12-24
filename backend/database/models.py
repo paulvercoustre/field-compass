@@ -419,10 +419,11 @@ class AIUsage(Base):
     __tablename__ = "ai_usage"
 
     usage_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    survey_id: Mapped[uuid.UUID] = mapped_column(
+    # NULL: a form tested before it is a survey (routers/form_test.py)
+    survey_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("survey_configs.survey_id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
     )
     # qualitative_check | rule_generation | rule_suggestion | pretest
     feature: Mapped[str] = mapped_column(String(32), nullable=False)

@@ -9,6 +9,7 @@ read them as they would a real one.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
@@ -30,6 +31,12 @@ _FILLED = {
     "email": "pretest@example.org",
 }
 MAX_ENTRIES = 3
+# Entries asked of a repeat whose form sets how many, however many that is.
+_MAX_COUNTED = 50
+
+
+class TooLong(Exception):
+    """An interview was still going at the interviewer's deadline."""
 
 
 @dataclass(frozen=True)
@@ -73,6 +80,7 @@ class Roster:
     name: str
     key: str
     items: list[Item | Roster] = field(default_factory=list)
+    count: str | None = None  # how many entries the form asks for, when it says
 
     def questions(self) -> Iterator[Item]:
         for item in self.items:
@@ -90,6 +98,12 @@ class Form:
         self.items: dict[str, Item] = {}
         self.rosters: dict[str, Roster] = {}
         self.parents: dict[str, tuple[str, ...]] = {}  # question or repeat -> repeats around it
+        # Only a form with its repeat rows says so: a survey's stored copy leaves them out.
+        counts = {
+            q.name: str(count)
+            for q in schema.questions
+            if q.type == "begin_repeat" and (count := (q.raw or {}).get("repeat_count"))
+        }
         repeats = {name for q in schema.questions if (name := repeat_of(q))}
         for question in schema.questions:
             if not question.name or question.is_structural or question.name in self.items:
@@ -105,7 +119,7 @@ class Form:
                 roster = self.rosters.get(name)
                 if roster is None:
                     key = "/".join(parts[: parts.index(name) + 1]) if name in parts else name
-                    roster = self.rosters[name] = Roster(name=name, key=key)
+                    roster = self.rosters[name] = Roster(name=name, key=key, count=counts.get(name))
                     self.parents[name] = tuple(chain[:depth])
                     holder.items.append(roster)
                 holder = roster
@@ -129,6 +143,9 @@ class Form:
             if name in found:
                 continue
             found.add(name)
+            for around in (name, *self.parents.get(name, ())):
+                if around in self.rosters:
+                    waiting.extend(names_read(self.rosters[around].count or ""))
             if name in self.rosters:
                 waiting.extend(item.name for item in self.rosters[name].questions())
             elif name in self.items:
@@ -138,20 +155,19 @@ class Form:
 
     def mentions(self, names: Iterable[str], extra: Iterable[str] = ()) -> dict[str, list[str]]:
         """For each question, the values the logic of ``names`` (and ``extra``) names with it."""
-        found: dict[str, list[str]] = {}
+        found: dict[str, dict[str, None]] = {}
         for name in names:
             item = self.items.get(name)
             for expression in item.expressions if item else ():
                 self._mention(found, expression, name)
         for expression in extra:
             self._mention(found, expression, None)
-        return found
+        return {name: list(values) for name, values in found.items()}
 
-    def _mention(self, found: dict[str, list[str]], expression: str, own: str | None) -> None:
-        values = constants(expression)
+    def _mention(self, found: dict[str, dict[str, None]], expression: str, own: str | None) -> None:
+        values = dict.fromkeys(constants(expression))
         for name in {*names_read(expression), *([own] if own else [])}:
-            known = found.setdefault(name, [])
-            known.extend(value for value in values if value not in known)
+            found.setdefault(name, {}).update(values)
 
 
 # The repeat entries around a question, outermost first: (repeat, 1-based entry).
@@ -244,6 +260,13 @@ class Interviewer:
         # A long list filtered by the same answers gives the same options.
         self._filtered: dict[tuple[Any, ...], tuple[Choice, ...]] = {}
         self._calculating: set[str] = set()
+        # When to give up, by time.monotonic(): set for a form from someone we
+        # don't know. Its calculations and repeats can make one interview endless.
+        self.deadline: float | None = None
+
+    def _check_time(self) -> None:
+        if self.deadline is not None and time.monotonic() > self.deadline:
+            raise TooLong
 
     def run(
         self,
@@ -271,12 +294,13 @@ class Interviewer:
         enforce: bool,
     ) -> None:
         for item in roster.items:
+            self._check_time()
             if isinstance(item, Roster):
                 if only is not None and not any(q.name in only for q in item.questions()):
                     continue
                 entries: list[dict[str, Any]] = []
                 scopes = scope.entries.setdefault(item.name, [])
-                for number in range(1, respondent.entries(item, scope.where) + 1):
+                for number in range(1, self._entries(item, scope, respondent) + 1):
                     inner = _Scope(scope, (*scope.where, (item.name, number)))
                     scopes.append(inner)
                     entry: dict[str, Any] = {}
@@ -299,6 +323,26 @@ class Interviewer:
             if answer != "":
                 data[item.key] = answer
                 walk.values.setdefault(item.name, answer)
+
+    def _entries(self, roster: Roster, scope: _Scope, respondent: Respondent) -> int:
+        """How many entries of a repeat are filled in: the form's number when it sets one."""
+        if roster.count is None:
+            return respondent.entries(roster, scope.where)
+        try:
+            value = evaluate(
+                roster.count,
+                lambda name: self._lookup(name, scope),
+                today=self.today,
+                position=scope.entry,
+            )
+            counted = min(max(int(float(as_text(value) or 0)), 0), _MAX_COUNTED)
+        except (Unreadable, ValueError, OverflowError):
+            self.unreadable.setdefault((roster.name, "repeat count"), roster.count)
+            return respondent.entries(roster, scope.where)
+        # Entries a played person has nothing to say about are theirs, not the form's, to miss.
+        return (
+            min(counted, respondent.entries(roster, scope.where)) if respondent.insists else counted
+        )
 
     def _ask(
         self, item: Item, scope: _Scope, walk: Walk, respondent: Respondent, enforce: bool
@@ -361,6 +405,7 @@ class Interviewer:
 
     def _holds(self, item: Item, what: str, expression: str, scope: _Scope, **more: Any) -> bool:
         """An expression that can't be read is taken to hold, and noted."""
+        self._check_time()
         try:
             return holds(
                 expression,
@@ -405,6 +450,7 @@ class Interviewer:
         expression = item.question.calculation
         if not expression:
             return ""
+        self._check_time()
         try:
             return as_text(
                 evaluate(

@@ -36,6 +36,8 @@ const SEVERITY_HEADINGS: Record<string, string> = {
   info: 'Worth knowing',
 };
 
+const findingKey = (finding: LintFinding) => `${finding.check_id}:${finding.question_path || ''}`;
+
 /**
  * One finding: the headline always, the specifics on request.
  *
@@ -107,6 +109,51 @@ const FormLogicMissingNotice: React.FC = () => (
   </p>
 );
 
+/** What the check found, most serious first. `adopt`: how a finding becomes a quality check, where it can. */
+export const LintResults: React.FC<{
+  report: LintReport;
+  adopt?: (finding: LintFinding) => { adopting: boolean; onAdopt: () => void } | null;
+}> = ({ report, adopt }) => {
+  const total = (report.counts.error || 0) + (report.counts.warning || 0) + (report.counts.info || 0);
+  return (
+    <>
+      <p className="text-sm text-gray-700 dark:text-gray-300">
+        {total === 0
+          ? `Nothing to fix on ${report.question_count} questions.`
+          : `${report.counts.error || 0} to fix, ${report.counts.warning || 0} worth fixing, ${report.counts.info || 0} worth knowing — across ${report.question_count} questions.`}
+      </p>
+      {(['error', 'warning', 'info'] as const).map((severity) => {
+        const items = report.by_severity[severity] || [];
+        if (items.length === 0) return null;
+        return (
+          <div key={severity}>
+            <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-2">
+              {SEVERITY_HEADINGS[severity]}
+            </h3>
+            <ul className="space-y-2">
+              {items.map((finding, index) => {
+                const adoption = adopt?.(finding);
+                return (
+                  <FindingCard
+                    // A form-level check can report more than once (one
+                    // finding per language, per coding convention), so the
+                    // check id alone is not unique.
+                    key={`${findingKey(finding)}:${index}`}
+                    finding={finding}
+                    canAdopt={Boolean(adoption)}
+                    adopting={adoption?.adopting ?? false}
+                    onAdopt={adoption?.onAdopt}
+                  />
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
+    </>
+  );
+};
+
 const FormLintPanel: React.FC<FormLintPanelProps> = ({
   surveyId,
   form,
@@ -126,8 +173,6 @@ const FormLintPanel: React.FC<FormLintPanelProps> = ({
   // against the wrong form. `checkSeq` does the same for overlapping re-runs.
   const sourceGen = useRef(0);
   const checkSeq = useRef(0);
-
-  const findingKey = (finding: LintFinding) => `${finding.check_id}:${finding.question_path || ''}`;
 
   const runCheck = useCallback(async () => {
     const seq = ++checkSeq.current;
@@ -209,9 +254,6 @@ const FormLintPanel: React.FC<FormLintPanelProps> = ({
     return null;
   }
 
-  const grouped = report?.by_severity || { error: [], warning: [], info: [] };
-  const total = report ? (report.counts.error || 0) + (report.counts.warning || 0) + (report.counts.info || 0) : 0;
-
   return (
     <section className="bg-white dark:bg-gray-900 p-5 rounded-xl border border-gray-200 dark:border-gray-800 shadow-card space-y-4">
       <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -252,40 +294,14 @@ const FormLintPanel: React.FC<FormLintPanelProps> = ({
               Checked the refreshed form. Save it to add findings as quality checks.
             </p>
           )}
-          <p className="text-sm text-gray-700 dark:text-gray-300">
-            {total === 0
-              ? `Nothing to fix on ${report.question_count} questions.`
-              : `${report.counts.error || 0} to fix, ${report.counts.warning || 0} worth fixing, ${report.counts.info || 0} worth knowing — across ${report.question_count} questions.`}
-          </p>
-          {(['error', 'warning', 'info'] as const).map((severity) => {
-            const items = grouped[severity] || [];
-            if (items.length === 0) return null;
-            return (
-              <div key={severity}>
-                <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-2">
-                  {SEVERITY_HEADINGS[severity]}
-                </h3>
-                <ul className="space-y-2">
-                  {items.map((finding, index) => {
-                    const key = findingKey(finding);
-                    const already = adoptedKeys.has(key);
-                    return (
-                      <FindingCard
-                        // A form-level check can report more than once (one
-                        // finding per language, per coding convention), so the
-                        // check id alone is not unique.
-                        key={`${key}:${index}`}
-                        finding={finding}
-                        canAdopt={Boolean(canEdit && surveyId && !unsavedForm && finding.auto_rule && !already)}
-                        adopting={adoptingKey === key}
-                        onAdopt={already ? undefined : () => handleAdopt(finding)}
-                      />
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
+          <LintResults
+            report={report}
+            adopt={(finding) => {
+              const key = findingKey(finding);
+              if (!canEdit || !surveyId || unsavedForm || !finding.auto_rule || adoptedKeys.has(key)) return null;
+              return { adopting: adoptingKey === key, onAdopt: () => handleAdopt(finding) };
+            }}
+          />
         </div>
       )}
     </section>

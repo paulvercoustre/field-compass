@@ -12,6 +12,7 @@ import { buildFilterParams, filtersFromParams } from './filterUtils';
  *   /surveys/<id>/settings[/<tab>]
  *   /new                                                      a new survey
  *   /account[/<tab>]                                          account settings
+ *   /test-form                                                test a form, signed in or not (FormTestPage)
  *
  * Anything else is the start: no page of a survey asked for.
  */

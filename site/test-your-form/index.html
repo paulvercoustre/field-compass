@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<!--
+  "Test your form": what the free form test finds, for people who don't know
+  Field Compass yet. The test itself is a page of the app, open to anyone
+  (frontend/pages/FormTestPage.tsx), so a form stays open while its owner
+  signs up. The results shown here are what it says about its sample form
+  (frontend/constants/sampleForm.ts): keep the two in step.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test your XLSForm for KoboToolbox, free — Field Compass</title>
+  <meta name="description" content="Upload your XLSForm and find questions no one can reach, constraints that refuse good answers and choice lists with nothing on them, before fieldwork. Free, no account needed.">
+  <meta name="theme-color" content="#070b16">
+  <link rel="canonical" href="https://fieldcompass.org/test-your-form/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Test your XLSForm before your enumerators do">
+  <meta property="og:description" content="Made-up interviews run through your form and show where it breaks: questions no one reaches, constraints that refuse good answers, empty choice lists. Free, no account needed.">
+  <meta property="og:url" content="https://fieldcompass.org/test-your-form/">
+
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23818cf8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z'/%3E%3C/svg%3E">
+
+  <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="nav" id="nav">
+    <div class="container nav__inner">
+      <a class="brand" href="/" aria-label="Field Compass, home">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/>
+          </svg>
+        </span>
+        Field Compass
+      </a>
+
+      <nav class="nav__links" aria-label="Main">
+        <a href="/#features">Features</a>
+        <a href="/#how">How it works</a>
+        <a href="/#flow">Quality loop</a>
+        <a href="/test-your-form/" aria-current="page">Test your form</a>
+        <a href="/assistant/">AI assistants</a>
+      </nav>
+
+      <div class="nav__actions">
+        <a class="btn btn--quiet" href="https://app.fieldcompass.org">Log in</a>
+        <a class="btn btn--primary" href="https://app.fieldcompass.org/#register">Get started</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="container hero__grid">
+        <div>
+          <h1>Test your form <em>before your enumerators do</em>.</h1>
+          <p class="hero__sub">
+            Upload your XLSForm. Field Compass runs made-up interviews through it, the way Kobo
+            would, and shows you where it breaks.
+          </p>
+          <div class="hero__cta">
+            <a class="btn btn--primary btn--lg" href="https://app.fieldcompass.org/test-form?utm_source=test-your-form">Test your form</a>
+          </div>
+          <p class="hero__note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+            Free, no account needed. Your form is not stored.
+          </p>
+        </div>
+
+        <div class="demo">
+          <div class="demo__label">Found in a 13-question sample form</div>
+          <div class="demo__reply">
+            <ul>
+              <li><span><strong>“Which other source?” is never shown.</strong> It waits for <code>${water} = 'Other'</code>, and the option’s code is <code>other</code>.</span></li>
+              <li><span><strong>“How many minutes does it take to fetch water?” refused every answer.</strong> It is required, so every interview stops there.</span></li>
+              <li><span><strong>“Which village?” can have no options.</strong> No village is listed for the district East.</span></li>
+            </ul>
+            <p>It is a valid XLSForm: it converts without a warning.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="what-it-tests">
+      <div class="container">
+        <div class="section__head section__head--center">
+          <h2>What it tests</h2>
+        </div>
+        <div class="grid-3">
+          <article class="card">
+            <h3>Interviews by rules</h3>
+            <p>Sixty made-up interviews follow your skip logic, constraints, calculations and repeats. Then it goes after each question none of them reached, with up to 200 more tries.</p>
+          </article>
+          <article class="card">
+            <h3>Form check</h3>
+            <p>Numbers with no limits, conditions that name an option you don’t have, missing translations, “don’t know” codes that mix with real answers, and the audit log left off.</p>
+          </article>
+          <article class="card">
+            <h3>AI respondents</h3>
+            <p>With a free account, twelve realistic people answer your form, open questions included. You see what the form refused, what it skipped and what each of them said.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--band">
+      <div class="container">
+        <div class="section__head section__head--center">
+          <h2>Why not ask a chatbot to read it?</h2>
+          <p>
+            Ask one, for the wording. But a chatbot reads your logic and tells you what it thinks will happen. Field
+            Compass runs it, one interview after another, and shows you the answers that got stuck. The same form gives
+            the same result, so you can see that a fix worked.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="cta">
+          <h2>Find out in under a minute</h2>
+          <p>In Kobo, open your project’s form and choose Download XLS. Or start with our sample form.</p>
+          <div class="cta__actions">
+            <a class="btn btn--primary btn--lg" href="https://app.fieldcompass.org/test-form?utm_source=test-your-form">Test your form</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <a class="brand" href="/">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/>
+          </svg>
+        </span>
+        Field Compass
+      </a>
+
+      <nav class="footer__links" aria-label="Footer">
+        <a href="/#features">Features</a>
+        <a href="/test-your-form/">Test your form</a>
+        <a href="/assistant/">AI assistants</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://app.fieldcompass.org">Log in</a>
+      </nav>
+
+      <p class="footer__note">© 2026 Field Compass · MIT licensed</p>
+    </div>
+  </footer>
+
+  <script src="/main.js" defer></script>
+</body>
+</html>

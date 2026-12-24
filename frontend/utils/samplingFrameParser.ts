@@ -1,12 +1,12 @@
 type FrameValue = string | number | boolean;
 type SamplingFrame = { headers: string[]; rows: Record<string, FrameValue>[] };
 
-const extension = (file: File) => file.name.toLowerCase().split('.').pop() ?? '';
+export const extension = (file: File) => file.name.toLowerCase().split('.').pop() ?? '';
 
 /** FileReader rather than file.text(): it works in every browser and in jsdom. */
-function read(file: File, as: 'text'): Promise<string>;
-function read(file: File, as: 'buffer'): Promise<ArrayBuffer>;
-function read(file: File, as: 'text' | 'buffer'): Promise<string | ArrayBuffer> {
+export function read(file: File, as: 'text'): Promise<string>;
+export function read(file: File, as: 'buffer'): Promise<ArrayBuffer>;
+export function read(file: File, as: 'text' | 'buffer'): Promise<string | ArrayBuffer> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string | ArrayBuffer);

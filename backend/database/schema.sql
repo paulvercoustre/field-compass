@@ -423,7 +423,7 @@ COMMENT ON COLUMN user_identities.email IS 'The address the provider gave when i
 
 CREATE TABLE ai_usage (
     usage_id BIGSERIAL PRIMARY KEY,
-    survey_id UUID NOT NULL REFERENCES survey_configs(survey_id) ON DELETE CASCADE,
+    survey_id UUID REFERENCES survey_configs(survey_id) ON DELETE CASCADE,
     feature VARCHAR(32) NOT NULL,
     submission_id INTEGER,
     model VARCHAR(128) NOT NULL,
@@ -441,6 +441,7 @@ CREATE TABLE ai_usage (
 );
 
 COMMENT ON TABLE ai_usage IS 'One row per AI call; counted for the free allowance. No prompt or reply text.';
+COMMENT ON COLUMN ai_usage.survey_id IS 'NULL: a form tested before it is a survey';
 COMMENT ON COLUMN ai_usage.outcome IS 'ok, or the failure category (auth, rate_limited, ...)';
 
 COMMENT ON COLUMN ai_usage.audio_seconds IS 'Transcription only: seconds of audio sent (reserved before the call, settled after)';

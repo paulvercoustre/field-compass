@@ -9,6 +9,7 @@ Field Compass pulls submissions from a Kobo project, checks each one against the
 - **Audio transcription and translation:** recordings are transcribed (ElevenLabs) and answers translated. Both can be sent back to Kobo.
 - **Form readiness check:** finds form issues that would switch quality checks off before fieldwork starts.
 - **Pilot pre-test:** made-up interviews find questions no one reaches, constraints that refuse good answers and checks that never fire. AI can play realistic respondents too.
+- **Test your form:** at `/test-form`, anyone can upload an XLSForm for the form check and made-up interviews, without an account.
 - **Review and follow-up:** approve or flag submissions (synced to Kobo's validation status), see progress against targets, and follow each enumerator's results.
 - **Teams:** surveys are shared with editors and viewers by email; someone without an account is sent an invitation. AI features run on each owner's own API key, or on a monthly allowance included per user.
 
