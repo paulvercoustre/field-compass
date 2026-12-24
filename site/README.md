@@ -190,6 +190,8 @@ lose the CSP.
   `.marquee` (mobile already drops it to 0.7) and the row height on
   `.marquee__group li` -- never the individual `--h` values, or the balance
   goes. The strip uses `.container--wide` so it runs past the prose column.
+- **Our own logo** is `site/logo.svg`, and `site/logo.png` (512 px) made from it,
+  so directory listings can link to it. Keep both addresses working.
 - **Logo files** live in `site/logos/`. Three things to check on any new SVG,
   each of which silently breaks an `<img>`-loaded file:
   1. `xmlns="http://www.w3.org/2000/svg"` must be present. Inline in HTML the
