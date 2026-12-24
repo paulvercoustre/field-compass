@@ -32,7 +32,7 @@ Lookup = Callable[[str], Any]
 def _as_number(value: Any) -> float:
     """XPath number(): NaN for anything that is not one, so comparisons are false."""
     if isinstance(value, Answer):
-        value = value.text
+        return value.number()
     if isinstance(value, bool):
         return 1.0 if value else 0.0
     if isinstance(value, int | float):
@@ -56,6 +56,9 @@ class Answer:
 
     def __init__(self, raw: Any):
         self.text = "" if raw is None else str(raw).strip()
+
+    def number(self) -> float:
+        return _as_number(self.text)
 
     def __bool__(self) -> bool:
         return self.text != ""

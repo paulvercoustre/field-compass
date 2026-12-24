@@ -313,7 +313,7 @@ class AIService:
     ) -> str:
         parts = [
             "FORM QUESTIONS (name: type - label [details]):",
-            self._format_variables_context(kobo_variables),
+            self.describe_questions(kobo_variables),
         ]
         survey_context = survey_context or {}
         sv = survey_context.get("special_values") or {}
@@ -346,7 +346,7 @@ class AIService:
         """The operator's chosen effort; a user's own provider keeps its model's default."""
         return self.rule_gen_reasoning_effort if provider is None else None
 
-    def _format_variables_context(self, kobo_variables: list[dict[str, Any]]) -> str:
+    def describe_questions(self, kobo_variables: list[dict[str, Any]]) -> str:
         """Every question, one line each, with its choice codes: the model writes ${name} and 'code'."""
         variables = kobo_variables[:_MAX_VARIABLES]
         formatted_choices: list[str] = []

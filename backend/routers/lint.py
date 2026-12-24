@@ -81,7 +81,7 @@ def _require_form(schema: FormSchema) -> FormSchema:
     return schema
 
 
-def _survey_form(survey: SurveyConfig, current_user: User) -> SurveyForm:
+def survey_form_for(survey: SurveyConfig, current_user: User) -> SurveyForm:
     """
     The survey's form, re-read from Kobo when the stored copy has no logic.
 
@@ -171,7 +171,7 @@ def lint_survey(
     label_column: str | None = None,
 ):
     """Lint the form stored on this survey. Viewer access."""
-    survey_form = _survey_form(survey, current_user)
+    survey_form = survey_form_for(survey, current_user)
     return run_lint(
         survey_form.schema,
         ctx=LintContext(
@@ -195,7 +195,7 @@ def adopt_lint_rules(
     Idempotent: adopting the same finding twice returns the existing rule.
     Findings without a runtime twin (no auto_rule) are skipped.
     """
-    survey_form = _survey_form(survey, current_user)
+    survey_form = survey_form_for(survey, current_user)
     # Same language as the findings the user saw, so an adopted rule's issue
     # text quotes the label they read.
     report = run_lint(

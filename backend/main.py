@@ -31,6 +31,7 @@ from routers import (
     oauth,
     open_answers,
     outlier_limits,
+    pretest,
     progress,
     quality,
     submissions,
@@ -186,6 +187,7 @@ app.include_router(ai.router, prefix="/api", tags=["ai"])
 app.include_router(ai_connections.router, prefix="/api", tags=["ai"])
 app.include_router(kobo.router, prefix="/api", tags=["kobo"])
 app.include_router(lint.router, prefix="/api", tags=["lint"])
+app.include_router(pretest.router, prefix="/api", tags=["form"])
 app.include_router(form_changes.router, prefix="/api", tags=["form"])
 app.include_router(suggested_checks.router, prefix="/api", tags=["quality"])
 app.include_router(outlier_limits.router, prefix="/api", tags=["quality"])

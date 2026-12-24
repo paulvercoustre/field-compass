@@ -33,7 +33,13 @@ from sqlalchemy.orm import Session
 
 from database.models import ITEM_OPEN, AIUsage, AnswerTranslation, SubmissionCurrent, SurveyConfig
 from services.ai_providers import survey_connection, translation_connection
-from services.ai_usage import QUALITATIVE_CHECK, RULE_GENERATION, RULE_SUGGESTION, TRANSLATION
+from services.ai_usage import (
+    PRETEST,
+    QUALITATIVE_CHECK,
+    RULE_GENERATION,
+    RULE_SUGGESTION,
+    TRANSLATION,
+)
 from settings import get_settings
 
 NOT_RUN_ALLOWANCE = "not_run_allowance"
@@ -194,7 +200,7 @@ def rule_requests_remaining(db: Session, user_id: UUID, now: datetime | None = N
         db.query(func.count(AIUsage.usage_id))
         .filter(
             AIUsage.user_id == user_id,
-            AIUsage.feature.in_((RULE_GENERATION, RULE_SUGGESTION)),
+            AIUsage.feature.in_((RULE_GENERATION, RULE_SUGGESTION, PRETEST)),
             AIUsage.connection_id.is_(None),
             AIUsage.outcome.in_(_SPENT),
             AIUsage.created_at >= month_start(now),

@@ -71,6 +71,7 @@ export const FORM_TABS = [
   { id: 'questions', label: 'Questions' },
   { id: 'changes', label: 'Changes' },
   { id: 'check', label: 'Form check' },
+  { id: 'pretest', label: 'Pre-test' },
 ] as const;
 
 export type FormTab = (typeof FORM_TABS)[number]['id'];
