@@ -264,8 +264,9 @@ const ReviewCard: React.FC<ReviewCardProps> = ({
         </p>
       )}
 
-      {/* Stays in view at the bottom while a long list of findings scrolls. */}
-      <div className="sticky bottom-0 z-10 flex flex-col gap-2.5 rounded-b-xl border-t border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
+      {/* Stays in view at the bottom while a long list of findings scrolls. Not on a
+          phone, upright or sideways: there it would cover the findings, so it follows them. */}
+      <div className="bottom-0 z-10 flex flex-col gap-2.5 rounded-b-xl border-t border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-900 [@media(min-width:768px)_and_(min-height:500px)]:sticky">
         {decided && (
           <p className="text-sm text-gray-700 dark:text-gray-300">
             Marked <span className="font-medium text-gray-900 dark:text-white">{decided}</span> in Kobo.
