@@ -1,158 +1,48 @@
 # ETL Package
 
-This package contains the data ingestion and processing pipeline for Field Compass.
+Brings submissions in from KoboToolbox, keeps their history and runs the quality checks.
 
-## Components
+## A pull, step by step
 
-### 1. `kobo_fetcher.py` - KoboToolbox API Client
+`pipeline.py` (`ETLPipeline.run_pipeline`) does this for one survey:
 
-Fetches submissions and audit logs from the KoboToolbox API.
+1. **Fetch** the submissions from Kobo, and the form if it changed there.
+2. For each submission:
+   1. **Read its audit log**, if the form records one, for the interview times.
+   2. **Merge** it into `submissions_current`. For an edited one, what changed goes in `submissions_history`.
+   3. **Check** it, if it is new, changed, or was checked under other settings.
+   4. **Queue** its transcriptions, translations and AI review for the background workers.
+   5. **Commit**. An error in one submission is logged and counted, and the pull goes on.
 
-**Features:**
-- Pagination support
-- Rate limiting
-- Error handling with retries
-- Audit log download
+## Modules
 
-**Usage:**
-```python
-from etl.kobo_fetcher import create_fetcher_from_env
+| Module | What it does |
+|---|---|
+| `pipeline.py` | The pull, start to finish |
+| `kobo_fetcher.py` | Kobo API client: submissions, forms, audit logs, attachments, validation statuses; retries failed requests |
+| `data_merger.py` | Parses Kobo's format, inserts or updates, detects edits |
+| `checking.py` | Decides which submissions to check and stores the result, for a pull and for a re-check without Kobo |
+| `hfc_engine.py` | The checks themselves, built-in and custom |
+| `audit_processor.py`, `duration.py` | Interview times from the audit log, and how long an interview took |
+| `relevance.py` | Whether a question was shown to the respondent |
+| `dk_utils.py` | "Don't know" codes and answers |
+| `audio.py`, `translation.py` | Which recordings and answers to transcribe or translate |
 
-fetcher = create_fetcher_from_env()
-submissions = fetcher.get_asset_submissions(asset_uid="abc123", limit=1000)
+A submission counts as edited when Kobo gives it a `meta/deprecatedID` and its answers differ from the stored ones.
+
+## Running a pull
+
+Surveys update from Kobo on their own (`services/kobo_updates.py`). To start one yourself:
+
+```
+POST /api/etl/run/{survey_id}
 ```
 
-**Environment Variables:**
-- `KOBO_API_TOKEN`: Your KoboToolbox API token (required)
-- `KOBO_API_URL`: Base URL for API (default: `https://kf.kobotoolbox.org/api/v2`)
+It answers `202` with a run, and `GET /api/runs/{run_id}` reports its progress. It uses the Kobo API key saved in the caller's account.
 
-### 2. `data_merger.py` - Data Merging and Edit Detection
+`create_fetcher_from_env()` is for the scripts in `backend/scripts/` only. It reads `KOBO_API_TOKEN` and `KOBO_API_URL`.
 
-Handles upsert logic with automatic edit detection and history tracking.
+## Settings and custom checks
 
-**Features:**
-- Edit detection (300 second threshold)
-- JSON patch diff calculation
-- History tracking in `submissions_history` table
-- Batch processing support
-
-**Usage:**
-```python
-from etl.data_merger import parse_kobo_submission, merge_submission
-
-parsed = parse_kobo_submission(kobo_data)
-submission, history = merge_submission(db, parsed, survey_id)
-```
-
-### 3. `hfc_engine.py` - High-Frequency Check Engine
-
-Performs data quality validation on submissions.
-
-**Built-in Checks:**
-- Missing UUID
-- Missing enumerator ID
-- Date range validation
-- Weekend interview detection
-- Survey duration checks (min/max)
-
-**Custom Rules:**
-- Loads validation rules from `validation_rules` table
-- Supports custom check expressions
-- Evaluates rules against submission data
-
-**Usage:**
-```python
-from etl.hfc_engine import HFCEngine
-
-engine = HFCEngine(db, survey_config)
-issues = engine.run_checks(submission_data, submission_uuid)
-qa_status = engine.determine_qa_status(issues)
-```
-
-### 4. `pipeline.py` - ETL Pipeline Orchestrator
-
-Main orchestrator that combines all components.
-
-**Usage:**
-```python
-from etl.pipeline import ETLPipeline
-
-pipeline = ETLPipeline(db)
-stats = pipeline.run_pipeline(survey_id="uuid-here", limit=1000, start_date=datetime(2023, 1, 1))
-```
-
-## Running the Pipeline
-
-### Via CLI Script
-
-```bash
-python backend/scripts/run_etl.py <survey_id> [--limit N] [--start-date YYYY-MM-DD]
-```
-
-Example:
-```bash
-python backend/scripts/run_etl.py 123e4567-e89b-12d3-a456-426614174000 --limit 100
-```
-
-### Via API Endpoint
-
-```bash
-POST /api/etl/run/{survey_id}?limit=100&start_date=2023-01-01
-```
-
-## Pipeline Flow
-
-1. **Fetch**: Retrieve submissions from KoboToolbox API
-2. **Parse**: Convert Kobo format to internal format
-3. **Merge**: Upsert submissions with edit detection
-4. **Validate**: Run HFC checks
-5. **Store**: Update database with results
-
-## Configuration
-
-Survey configuration is stored in the `survey_configs` table with the following structure:
-
-```json
-{
-  "uuid": "_uuid",
-  "enumerator": "enumerator_id",
-  "date_interview": "today",
-  "start_time": "start",
-  "end_time": "end",
-  "dk_value": -99,
-  "dk_string_value": "dk",
-  "dk_text_values": ["ne sait pas"],
-  "data_collection_start_date": "2023-01-01",
-  "data_collection_end_date": "2023-12-31",
-  "min_survey_duration_minutes": 10,
-  "max_survey_duration_minutes": 120
-}
-```
-
-## Validation Rules
-
-Validation rules are stored in the `validation_rules` table with the following structure:
-
-```json
-{
-  "check_id": "outlier_age",
-  "issue": "Age is an outlier",
-  "check_expression": "age > 90",
-  "variables_involved": ["age"],
-  "roster_name": null
-}
-```
-
-## Error Handling
-
-The pipeline includes comprehensive error handling:
-- Individual submission errors don't stop the pipeline
-- Errors are logged and counted in statistics
-- Database transactions are rolled back on errors
-
-## Performance Considerations
-
-- For large datasets (>10,000 submissions), consider using Airflow for scheduling
-- The pipeline processes submissions sequentially (can be parallelized in future)
-- Database commits are done per submission (can be batched for better performance)
-
+- A survey's settings are in `survey_configs.config_data`, in sections such as `core_identifiers`, `special_values`, `global_parameters` and `quality_checks`. Defaults are in `services/survey_config.py`.
+- Custom checks are in `validation_rules.rule_data`. The formula language is described in [`rules/syntax_guide.md`](../rules/syntax_guide.md).
