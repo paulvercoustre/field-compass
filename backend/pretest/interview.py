@@ -102,7 +102,7 @@ class Form:
         counts = {
             q.name: str(count)
             for q in schema.questions
-            if q.type == "begin_repeat" and (count := (q.raw or {}).get("repeat_count"))
+            if q.type == "begin_repeat" and (count := (q.raw or {}).get("repeat_count")) not in (None, "")
         }
         repeats = {name for q in schema.questions if (name := repeat_of(q))}
         for question in schema.questions:

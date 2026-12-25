@@ -225,6 +225,15 @@ class TestTheForm:
         walk = interview(source, {"size": 5, "people": [{"fifth": "x"}]})
         assert "fifth" not in walk.shown
 
+    @pytest.mark.parametrize("count", ["0", 0])
+    def test_a_repeat_the_form_sets_to_none(self, count):
+        source = form(
+            {"type": "begin_repeat", "name": "people", "repeat_count": count},
+            _q("text", "name"),
+            {"type": "end_repeat"},
+        )
+        assert ("never_shown", "name") in kinds(pretested(source))
+
     def test_a_question_no_one_reaches(self):
         assert ("never_shown", "child_age") in kinds(pretested(UNREACHABLE))
 
