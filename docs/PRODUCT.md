@@ -38,15 +38,16 @@ When their needs conflict, the reviewer's daily loop comes first. *(Inferred)*
 - The same goes for a connected assistant: it records the decisions the user names, never its own.
 - Don't water an AI feature down out of caution. Build the strong version, and make its output easy to check and undo.
 
-### 3. Works by itself, with the controls one step away
-**Decided** for outlier checks (2026-12-22); **Inferred** everywhere else. The default should be right for someone who has never heard of the method. Experts keep every control, under Advanced, with a line on what each option does.
+### 3. On by default, with the controls one step away
+**Decided** (2026-12-25): turn on what we think makes sense, rather than leaving people to find it. The exceptions are features that are destructive or that modify the data. The default should be right for someone who has never heard of the method. Experts keep every control, under Advanced, with a line on what each option does (**Decided** for outlier checks, 2026-12-22; **Inferred** everywhere else).
+- A feature that sends answers to another company, or spends the user's AI allowance, also waits for the owner to turn it on. *(Inferred)*
 - Don't remove a power-user option to simplify a page. Move it.
 - Show the data behind an automatic choice: people want to see the distribution, not only the limit.
 - Start from how a user would expect it to work, not from how the engine does.
 
 ### 4. No silent guesses
 **Built.** The app works out what it can (identifiers, don't-know codes, limits), shows it, and lets people change it. If the answer is ambiguous, it leaves the field empty and says what that costs. An unset option is a valid choice, not an error.
-- An automatic action says what it did, on what evidence, and offers Undo. The model is suggested checks: a new survey turns them on by itself, once, after 30 submissions, with a notice and Undo ([`suggested_checks.py`](../backend/services/suggested_checks.py)).
+- An automatic action says what it did, on what evidence, and offers Undo. The model is suggested checks (**Decided**, 2026-12-25): a new survey turns them on by itself, once, after 30 submissions, with a notice and Undo ([`suggested_checks.py`](../backend/services/suggested_checks.py)).
 - An update never changes how an existing survey behaves without its owner choosing it.
 
 ### 5. "Clean" has to mean checked
@@ -63,8 +64,8 @@ When their needs conflict, the reviewer's daily loop comes first. *(Inferred)*
 ### 8. Kobo keeps the record
 **Built.** Field Compass reads from Kobo and adds judgement. Answers are edited in Kobo. Decisions, transcripts and translations are sent there only when a user asks or has turned that on. Never silently replace something a person typed in Kobo. Made-up data, from a sample survey or a pre-test, never goes to Kobo.
 
-### 9. Never throw work away
-**Decided** for pre-test runs (2026-12-24); **Inferred** everywhere else. If someone waited for it, paid for it or typed it, keep it. Running something again adds a result and doesn't replace the last one. Transcripts and translations already keep every version.
+### 9. Keep what a run produced
+**Decided** for pre-test runs (2026-12-24): running it again adds a result and doesn't replace the last one. This is about results that took time or AI credit to make. It is not a general rule (2026-12-25): when someone edits something and saves, the new version replaces the old one, and it needs no history unless a feature calls for it.
 
 ### 10. The app and the assistant are one product
 **Built.** Whatever a user can set or read in the app should work through the connector too, with the same code, names, limits and permissions. New capability? Decide both sides in the same change, and say so if one is left out on purpose. [SECURITY.md](SECURITY.md#the-assistant) says what must not go through the assistant.
@@ -98,7 +99,7 @@ When their needs conflict, the reviewer's daily loop comes first. *(Inferred)*
 
 The reasoning is in [W6](ui-ux-review/wireframes/W6-field-team-data-quality-progress.md), [translation](specs/translation.md#2-decisions) and [version history](specs/version-history.md#3-decisions).
 
-**New surveys and checks.** On 2026-10-09 the decision was that new surveys start with their checks off. Since 2026-12-13 they still start off, then turn suggested checks on by themselves (principle 4). The code is the current behaviour.
+**New surveys and checks.** A new survey turns its suggested checks on by itself once 30 submissions are in (2026-12-25). This replaces the decision of 2026-10-09 that new surveys keep their checks off.
 
 ## Still open
 

@@ -35,7 +35,7 @@ A calm work tool that people use for hours. Grey and quiet, so that the few colo
 **Decided** for outlier checks (2026-12-22); **Inferred** everywhere else. Next to a limit or a check, show the distribution it cuts, how many submissions it would flag, and examples. People judge a rule by its effect on their data, before they save it.
 
 ### 9. Reversible beats confirmed
-**Inferred.** Prefer Undo to "Are you sure?". Keep a confirmation for what can't be undone, costs money, or sends data to someone new. It says exactly what will happen, and the button names the action ("Delete survey", not "OK").
+**Decided** (2026-12-25). Prefer Undo to "Are you sure?". Keep a confirmation for what is destructive or costly, like deleting a survey, and for sending data to a new company *(that last one is Inferred)*. It says exactly what will happen, and the button names the action ("Delete survey", not "OK").
 
 ### 10. A page has one job
 **Decided** for the four main pages (2026-10-09). Before adding a page, a tab or a card, say which question it answers and for whom. If an existing page already answers it, improve that one.
