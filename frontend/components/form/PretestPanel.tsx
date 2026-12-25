@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  fetchPretestRun,
+  fetchPretestRuns,
   PeopleProblem,
   PeopleProblemKind,
   PeopleReport,
@@ -7,6 +9,8 @@ import {
   PretestCheckStatus,
   pretestForm,
   PretestReport,
+  PretestRun,
+  PretestRunSummary,
   pretestWithPeople,
 } from '../../services/pretestApi';
 import { issueName } from '../../utils/issueNames';
@@ -201,13 +205,16 @@ export const FormResults: React.FC<{ report: PretestReport; ofSurvey?: boolean }
   );
 };
 
-export const PeopleResults: React.FC<{ report: PeopleReport }> = ({ report }) => (
+export const PeopleResults: React.FC<{ report: PeopleReport; actions?: React.ReactNode }> = ({ report, actions }) => (
   <Card flush>
-    <CardHeader
-      className="px-5 py-4"
-      title="AI respondents"
-      description={`What the form and its checks did with ${count(report.people, 'realistic respondent')}.`}
-    />
+    <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+      <CardHeader
+        className="flex-[1_1_16rem]"
+        title="AI respondents"
+        description={`What the form and its checks did with ${count(report.people, 'realistic respondent')}.`}
+      />
+      {actions}
+    </div>
     <ul className={`border-t border-gray-100 dark:border-gray-800 ${LIST}`}>
       {report.problems.length === 0 && (
         <li className={`${ROW} text-sm text-gray-600 dark:text-gray-400`}>
@@ -242,13 +249,35 @@ export const PeopleResults: React.FC<{ report: PeopleReport }> = ({ report }) =>
   </Card>
 );
 
+const RunSelect: React.FC<{ runs: PretestRunSummary[]; value: string; onChange: (runId: string) => void }> = ({
+  runs,
+  value,
+  onChange,
+}) => (
+  <select
+    value={value}
+    onChange={(e) => onChange(e.target.value)}
+    aria-label="Run"
+    className="h-8 max-w-full rounded-md border border-gray-300 bg-white py-0 pl-2.5 pr-8 text-sm text-gray-700 shadow-xs dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+  >
+    {runs.map((run) => (
+      <option key={run.run_id} value={run.run_id}>
+        {new Date(run.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+        {`, ${count(run.problems, 'problem')}`}
+      </option>
+    ))}
+  </select>
+);
+
 /**
  * Testing the form before the pilot: rule-made interviews that try to reach
- * every question and check, and interviews with people the AI writes.
+ * every question and check, and interviews with people the AI writes. Runs with
+ * the AI's people are kept: the newest is open, the others are in its menu.
  */
 const PretestPanel: React.FC<PretestPanelProps> = ({ surveyId, canUseAi, labelColumn }) => {
   const [report, setReport] = useState<PretestReport | null>(null);
-  const [people, setPeople] = useState<PeopleReport | null>(null);
+  const [runs, setRuns] = useState<PretestRunSummary[]>([]);
+  const [people, setPeople] = useState<PretestRun | null>(null);
   const [running, setRunning] = useState<'form' | 'people' | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A result that arrives after the panel closed, on another survey, is dropped.
@@ -259,6 +288,46 @@ const PretestPanel: React.FC<PretestPanelProps> = ({ surveyId, canUseAi, labelCo
       open.current = false;
     };
   }, []);
+
+  // The run asked for last: one opened earlier can arrive after it.
+  const wanted = useRef<string | null>(null);
+  const openRun = useCallback(
+    async (runId: string) => {
+      wanted.current = runId;
+      setError(null);
+      try {
+        const run = await fetchPretestRun(surveyId, runId);
+        if (open.current && wanted.current === runId) setPeople(run);
+      } catch (err) {
+        if (open.current && wanted.current === runId)
+          setError(err instanceof Error ? err.message : 'Could not open this run.');
+      }
+    },
+    [surveyId]
+  );
+
+  useEffect(() => {
+    let stale = false;
+    fetchPretestRuns(surveyId)
+      .then((kept) => {
+        if (stale) return;
+        // One made while the list was on its way is already in it.
+        setRuns((made) => [...made, ...kept.filter((run) => !made.some((m) => m.run_id === run.run_id))]);
+        if (kept.length > 0 && wanted.current === null) void openRun(kept[0].run_id);
+      })
+      .catch((err: unknown) => {
+        if (!stale) setError(err instanceof Error ? err.message : 'Could not load the earlier runs.');
+      });
+    return () => {
+      stale = true;
+    };
+  }, [surveyId, openRun]);
+
+  const showNew = (made: PretestRun) => {
+    wanted.current = made.run_id;
+    setRuns((earlier) => [made, ...earlier.filter((run) => run.run_id !== made.run_id)]);
+    setPeople(made);
+  };
 
   const run = async <T,>(what: 'form' | 'people', ask: () => Promise<T>, show: (result: T) => void) => {
     setRunning(what);
@@ -279,7 +348,7 @@ const PretestPanel: React.FC<PretestPanelProps> = ({ surveyId, canUseAi, labelCo
         <CardHeader
           className=""
           title="Pre-test before the pilot"
-          description="Runs made-up interviews through the form to find questions no one reaches, constraints that refuse good answers, and checks that don’t work. Nothing is saved or sent to Kobo."
+          description="Runs made-up interviews through the form to find questions no one reaches, constraints that refuse good answers, and checks that don’t work. Nothing is added to your submissions or sent to Kobo."
           actions={
             <Button
               variant={report ? 'secondary' : 'primary'}
@@ -296,12 +365,12 @@ const PretestPanel: React.FC<PretestPanelProps> = ({ surveyId, canUseAi, labelCo
             <p className="min-w-0 flex-[1_1_16rem] text-sm text-gray-600 dark:text-gray-400">
               {running === 'people'
                 ? 'Writing the respondents and interviewing them. This can take a minute or two.'
-                : 'AI can also play realistic respondents, open answers included. It reads the form, never your submissions, and uses one AI request.'}
+                : 'AI can also play realistic respondents, open answers included. It reads the form, never your submissions, and uses one AI request. Every run is kept.'}
             </p>
             <Button
               loading={running === 'people'}
               disabled={running !== null}
-              onClick={() => void run('people', () => pretestWithPeople(surveyId, labelColumn), setPeople)}
+              onClick={() => void run('people', () => pretestWithPeople(surveyId, labelColumn), showNew)}
             >
               {people ? 'Interview new AI respondents' : 'Interview AI respondents'}
             </Button>
@@ -309,7 +378,13 @@ const PretestPanel: React.FC<PretestPanelProps> = ({ surveyId, canUseAi, labelCo
         )}
       </Card>
       {error && <Banner tone="error">{error}</Banner>}
-      {people && <PeopleResults report={people} />}
+      {people && (
+        <PeopleResults
+          key={people.run_id}
+          report={people.report}
+          actions={<RunSelect runs={runs} value={people.run_id} onChange={(runId) => void openRun(runId)} />}
+        />
+      )}
       {report && <FormResults report={report} />}
     </div>
   );
