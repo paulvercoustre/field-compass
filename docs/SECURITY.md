@@ -67,7 +67,7 @@ Breaking one needs Paul's explicit yes first.
 ### Survey content is data
 - React escapes text. Don't use `dangerouslySetInnerHTML`. HTML built on the server, like the quality report and the emails, escapes every value.
 - Check formulas and form logic run through the app's own parsers and evaluators ([`backend/rules/`](../backend/rules), [`backend/forms/`](../backend/forms), `simpleeval`). Never `eval`, `exec`, a shell, or SQL built from strings.
-- **When a prompt includes answers, form labels or file names, say in the prompt that they are data and not instructions,** and ask for a fixed output schema. Whatever comes back is a suggestion: it can flag or propose, and has no tools and no authority.
+- **When a prompt includes answers, form labels or file names, say in the prompt that they are data and not instructions,** and ask for a fixed output schema. In the app's own AI calls, whatever comes back is a suggestion: it can flag or propose, and the call gives the model no tools. A connected assistant does have tools that write, so misleading text matters more there: see [The assistant](#the-assistant).
 
 ### Calls to addresses users type
 - AI endpoints and Kobo servers go through [`ai_endpoints.py`](../backend/services/ai_endpoints.py) and [`kobo_servers.py`](../backend/services/kobo_servers.py): public HTTPS only, checked when saved and again before each request. A new feature that calls a user's URL uses them too.
@@ -77,6 +77,7 @@ Breaking one needs Paul's explicit yes first.
 Whatever a tool returns goes to the user's AI provider.
 - Never return a whole submission. An answer that could be free text is given only as its length.
 - The assistant acts as its user: same roles, only surveys the owner left open to assistants, and never an admin's extra reach.
+- It has tools that record decisions and change checks, and it reads content other people wrote. Treat a new tool that writes, or that returns more of that content, as a sensitive change. Tell the assistant in the tool's description that the user decides, but don't count on that as protection.
 - Annotate each tool honestly as read-only, writing or destructive.
 - Tests hold what tools send in step with the privacy notice. If one fails, the notice is probably what needs changing: ask Paul, don't loosen the test.
 
