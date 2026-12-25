@@ -97,6 +97,9 @@ To set up the VM, follow [VM_DEPLOYMENT_AZURE.md](VM_DEPLOYMENT_AZURE.md). [DEPL
 
 ## Further reading
 
+- [`docs/PRODUCT.md`](docs/PRODUCT.md): what Field Compass is for, and how product choices are made
+- [`docs/DESIGN.md`](docs/DESIGN.md): how it looks, reads and behaves
+- [`docs/SECURITY.md`](docs/SECURITY.md): what is protected, the rules that keep it so, and how to report a weakness
 - [`docs/email.md`](docs/email.md): setting up Brevo for the app's emails
 - [`docs/sign-in.md`](docs/sign-in.md): setting up sign-in with Google and Microsoft
 - [`docs/ai-budget.md`](docs/ai-budget.md): the monthly AI budget, its alerts, and the providers' own limits
