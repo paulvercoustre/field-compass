@@ -1,0 +1,142 @@
+# Design principles
+
+How Field Compass looks, reads and behaves. Read it before adding or changing a screen, a message, an email or a chart. Read [PRODUCT.md](PRODUCT.md) first if the feature itself is still being shaped.
+
+Marks, as in PRODUCT.md: **Decided** by Paul, **Built** that way today, **Inferred** by Claude and open to correction.
+
+## The feel
+
+A calm work tool that people use for hours. Grey and quiet, so that the few coloured things are the ones that need attention. Dense enough to scan, never cramped. No decoration, celebration or gamification. *(Inferred from the interface)*
+
+## Principles
+
+### 1. End in the work
+**Built.** Every summary leads to the submissions, question or enumerator behind it: a count opens its filtered list. A number that leads nowhere needs a reason to be on the page.
+
+### 2. Evidence beside the decision
+**Built.** Why something was flagged, the answers involved and the buttons to decide sit together. Never make a reviewer scroll past checks that passed to find the one that failed.
+
+### 3. Fast on repeat
+**Built.** Review is the same action hundreds of times. After a decision the next submission opens, Undo stays for 8 seconds, and everything has a key (`A` `N` `H`, `J` `K`, `Z`, `/`). Auto-advance and shortcuts are user settings, on by default. Count clicks per decision before and after any change here, and nothing on the card may move under the pointer.
+
+### 4. Nothing happens silently
+**Built.** Every save, refresh and decision shows its outcome where the person is looking, and an error stays until it's dismissed. Work in the background survives a reload and has a clear end. Data pages say when they were last updated from Kobo.
+
+### 5. An empty screen explains itself
+**Built.** An empty chart reads as "no data" or "no problems". Say which it is, and what to do: no submissions yet, too few to judge, a setting missing, checks off, nothing found. Use `CapabilityNotice` for a missing setting, and never show the name of the configuration key.
+
+### 6. Say less
+**Built.** One idea per sentence, one line per hint. Cut a label that repeats its heading. If a control needs a paragraph, redesign the control.
+
+### 7. The common path first, the rest under Advanced
+**Decided** for outlier checks (2026-12-22); **Inferred** everywhere else. The page answers "is it on, what does it do, is it right for my data?" Method, thresholds and exceptions open below, with a short note on each choice.
+
+### 8. Show the data
+**Decided** for outlier checks (2026-12-22); **Inferred** everywhere else. Next to a limit or a check, show the distribution it cuts, how many submissions it would flag, and examples. People judge a rule by its effect on their data, before they save it.
+
+### 9. Reversible beats confirmed
+**Decided** (2026-12-25). Prefer Undo to "Are you sure?". Keep a confirmation for what is destructive or costly, like deleting a survey, and for sending data to a new company *(that last one is Inferred)*. It says exactly what will happen, and the button names the action ("Delete survey", not "OK").
+
+### 10. A page has one job
+**Decided** for the four main pages (2026-10-09). Before adding a page, a tab or a card, say which question it answers and for whom. If an existing page already answers it, improve that one.
+
+## Building a screen
+
+Look in [`frontend/components/ui/`](../frontend/components/ui) before writing markup, and extend a component rather than copying it.
+
+| Need | Use |
+|---|---|
+| Any button | `Button`. One `primary` per view, `secondary` for the rest, `ghost` in toolbars, `danger` for removing or stopping something. |
+| Title bar | `PageHeader`: title, one-line description, actions on the right. |
+| Container | `Card` and `CardHeader`; `flush` for tables and charts. |
+| Outcome or warning | `Banner`, in place. `info`, `success`, `warning`, `error`. |
+| Asking to confirm | `ConfirmDialog`. Never the browser's `confirm()`. |
+| Any other overlay | `Dialog`, which traps and returns focus; `sheet` for long content on a phone. |
+| Form field | `FieldLabel` with a one-line hint. Pairs of fields go in `.field-grid`. |
+| What a count means | `TermInfo`, with the words from `glossary.ts`. |
+| Table | `TableFrame` with `STICKY_HEAD`. |
+| Chart | Recharts with [`chartTheme.ts`](../frontend/components/charts/chartTheme.ts). |
+| Period, sub-tabs | `PeriodSelect`, `SubTabButton`. |
+
+Some older screens still have hand-made buttons and overlays. They are debt, not precedent: move one to the shared component when you change it.
+
+**Colour means something.** Indigo is for actions, links and the current selection. Status colours are only for status:
+
+| Colour | Meaning |
+|---|---|
+| Emerald | Approved, success |
+| Rose | Flagged, Not approved |
+| Amber | On hold, warning, worth a look |
+| Sky | Waiting for approval, information |
+| Red | Error, destructive action |
+| Grey | Everything else, review progress included |
+
+A decision button is neutral until chosen. Never rely on colour alone: add a word, a tick or a shape.
+
+**Type.** Inter. `text-sm` for almost everything, `text-xs` for details, `text-base font-semibold` for a page title. `.tabular` on numbers in a column or that change.
+
+**Dark mode** follows the system. Give every colour its `dark:` partner, and look at both.
+
+**Motion** explains where something went and is over in about 200 ms. For animation from script use [`motion.ts`](../frontend/utils/motion.ts), which respects reduced motion.
+
+**No outside assets.** Fonts, scripts and images come from the app's own origin; the content security policy blocks the rest.
+
+**Addresses.** Every page and open item has its own URL and tab title, so it can be shared, reloaded and opened in a new tab.
+
+**Permissions.** Hide what a viewer can't do, rather than showing a button that fails. If hiding it would confuse, say who can do it.
+
+## Charts and numbers
+
+**Decided** (2026-10-09 and 10-10) for the data pages:
+- Compare days by share, not by count. Progress is where counts belong.
+- Use the median. Show the whole team or period as a dashed line, named in the legend.
+- Highlight from twice the team's share, and only what a check found. Leave duration and don't-know rates plain.
+- Review progress is grey, and never ranked.
+
+**Built**:
+- Show the count beside the percentage. Under the minimum number of answers or submissions, say "too few" and give no figure.
+- Say what was left out ("4 submissions have no enumerator recorded").
+- Titles and axes in words, with units. Tooltips add detail, never the only copy of it.
+
+## Words
+
+Write for someone who knows surveys, reads English as a second or third language, and is in a hurry. *(Inferred from the app's own wording)*
+
+| Do | Don't |
+|---|---|
+| "Interview too short" | `duration_too_short`, "duration threshold violation" |
+| The choice's label, in the language set under Settings › Form | The choice's code |
+| "Refresh", "Updated 12 min ago" | "Run ETL", "sync job" |
+| "3 submissions could not be checked. We'll try again at 14:00." | "An error occurred" |
+| "Not checked yet: it needs at least 30 answers." | An empty box, or 0 |
+| "Worth a look", "flagged" | "Bad", "fraud", "failed enumerator" |
+
+- Count names come from [`glossary.ts`](../frontend/utils/glossary.ts), word for word. Check names come from [`issueNames.ts`](../frontend/utils/issueNames.ts).
+- Sentence case. A button starts with a verb. No exclamation marks, no "please", no "successfully".
+- An error says what happened, whether anything was lost, and what to do next.
+- Say when AI did something: "AI review", "translated by AI". Never dress it up as certain.
+- Before data goes to another company, name the company and what is sent.
+- Findings describe the interview, not the person.
+
+## Works for everyone, on the hardware they have
+
+What a new or changed screen must meet. Some older ones don't yet, so fix what you touch. *(Inferred from the review's findings and the fixes merged since)*
+- Every action works from the keyboard, focus is visible, and tab order follows reading order.
+- Controls have names; changes are announced (`role="status"`, or `alert` for errors).
+- Text contrast is at least 4.5:1 in both themes.
+- Usable at 200% zoom, on a small laptop and on a tablet.
+- On a slow connection, show the page first and fill it in. Load long lists in parts, and keep what's on screen while refreshing.
+
+## Working on a design
+
+1. **Sketch before building** anything that adds a page, moves a feature or changes the review loop. Show two or three options with one recommended, and let Paul choose. A small fix goes straight to code.
+2. **Walk the whole path**: how someone finds it, first use with nothing set up, normal use, too little data, failure, a viewer's version, coming back tomorrow.
+3. **Look at it running**, with the sample survey, in light and dark, wide and at 375 px. A passing test says nothing about layout.
+4. **Put before and after screenshots** in the pull request.
+
+## Still open
+
+- **Phones.** *Inferred, not agreed.* Working assumption: don't block them. Signing in, reviewing, progress, call sheets and notifications should work well at 375 px; settings and check building can say "best on a computer".
+- **Where the pre-test lives.** See [PRODUCT.md](PRODUCT.md#still-open).
+
+Past work to build on: the [2026 review](ui-ux-review/REPORT.md) and its [wireframes](ui-ux-review/wireframes). W6 replaces W2.
