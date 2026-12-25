@@ -5,7 +5,7 @@ This directory contains the FastAPI backend for the Field Compass application.
 ## Setup and Running
 
 ### Prerequisites
-- Python 3.8+
+- Python 3.11, the version CI and the Docker image use
 - Docker (for containerized approach)
 
 ### Running Locally (without Docker)
@@ -32,20 +32,8 @@ This directory contains the FastAPI backend for the Field Compass application.
     The API will be available at `http://127.0.0.1:8000`.
     Interactive documentation (Swagger UI) is available at `http://127.0.0.1:8000/docs`.
 
+The API needs a database and the variables in `.env.example`: [DEVELOPMENT.md](../DEVELOPMENT.md) covers both.
+
 ### Running with Docker
 
-1.  **Build the Docker image:**
-    From the `backend` directory, run:
-    ```bash
-    docker build -t field-compass-backend .
-    ```
-
-2.  **Run the Docker container:**
-    ```bash
-    docker run -d -p 8000:8000 --name field-compass-api field-compass-backend
-    ```
-    - `-d` runs the container in detached mode.
-    - `-p 8000:8000` maps port 8000 of the host to port 8000 in the container.
-
-3.  **Access the API:**
-    The API and docs will be available at the same URLs as above: `http://127.0.0.1:8000` and `http://127.0.0.1:8000/docs`.
+Use Docker Compose from the repository root, which also starts the database, Redis and the worker: see the quick start in the [main README](../README.md).
