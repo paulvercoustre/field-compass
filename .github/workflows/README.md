@@ -14,40 +14,42 @@ This workflow runs on:
 #### Pipeline Stages
 
 1. **Test & Lint** (Job: `test-and-lint`)
-   - Runs unit tests with pytest
-   - Lints code with ruff
-   - Checks code formatting
-   - Generates coverage reports
-   - **Duration**: ~1-2 minutes
+   - Lints and format-checks the backend with ruff
+   - Type-checks it with pyright
+   - Runs its unit tests with pytest, with a coverage report
 
-2. **Build Docker Image** (Job: `build-docker`)
+2. **Frontend typecheck & build** (Job: `frontend`)
+   - Checks formatting (Prettier) and types (tsc)
+   - Finds unused files, exports and dependencies (knip)
+   - Runs the unit tests (vitest) and the build
+
+3. **Build Docker Image** (Job: `build-docker`)
    - Builds Docker image from `backend/Dockerfile`
-   - Pushes to GitHub Container Registry (GHCR)
-   - Tags images based on branch/PR
-   - Uses Docker layer caching for faster builds
-   - **Duration**: ~2-3 minutes
+   - Pushes it to GitHub Container Registry (GHCR), except for pull requests
 
-3. **Test in Docker** (Job: `test-in-docker`)
-   - Pulls the built Docker image
-   - Starts PostgreSQL service container
-   - Runs health check tests inside container
-   - Verifies database connectivity
-   - **Duration**: ~1-2 minutes
+4. **Test in Docker** (Job: `test-in-docker`)
+   - Takes the image just built, as an artifact, not from the registry
+   - Builds a PostgreSQL database from `schema.sql` and applies the migrations twice
+   - Checks the API's health, then registers, signs in and reads the account
 
-4. **Deploy**
-   - Deployment is intentionally not handled by this workflow right now.
-   - For demos/low-traffic environments we deploy via **Azure VM + Docker Compose** (see `VM_DEPLOYMENT_AZURE.md`).
+5. **Deploy to VM** (Job: `deploy`)
+   - Only on a push to `main`, once every job above has passed. **Merging a pull request deploys it.**
+   - Deploys that commit to the VM over SSH, then checks the site from outside (see section 9 of `VM_DEPLOYMENT_AZURE.md`)
+
+6. **Verify the marketing site** (Job: `verify-marketing-site`)
+   - Only on a push to `main`. Cloudflare publishes `site/` on its own; this checks what is live.
 
 #### Image Tagging Strategy
 
 Images are tagged based on context:
-- **Main branch**: `main`, `main-<sha>`, `latest`
-- **PRs**: `pr-<number>`
+- **Main branch**: `main`, `main-<short sha>`, `latest`, and `sha-<full sha>`, the one production runs
+- **PRs**: built and tested, never published
 - **Other branches**: `<branch-name>`, `<branch-name>-<sha>`
 
 #### Required Secrets
 
-- None for deployment (CI only). Docker images are pushed to GHCR using `GITHUB_TOKEN`.
+- `VM_SSH_PRIVATE_KEY`, and the variables `VM_HOST`, `VM_USER`, `VM_SSH_KNOWN_HOSTS` and `SITE_URL`, for the deploy: see section 9 of `VM_DEPLOYMENT_AZURE.md`.
+- Docker images are pushed to GHCR using `GITHUB_TOKEN`.
 
 #### Required Permissions
 
@@ -77,12 +79,18 @@ To test the workflow locally:
    cd backend
    ruff check .
    ruff format --check .
+   pyright
    ```
 
 2. **Run tests:**
    ```bash
    cd backend
-   pytest tests/ -v
+   DATABASE_URL="sqlite:///:memory:" pytest tests/ -v
+   ```
+
+   And the frontend, from the repository root:
+   ```bash
+   npm run format:check && npx tsc --noEmit && npx knip && npm test && npm run build
    ```
 
 3. **Build Docker image:**
@@ -111,7 +119,7 @@ To test the workflow locally:
 - Check for missing system dependencies
 
 ### Deployment notes
-- For VM-based deployment, you pull the latest GHCR image (or rebuild on the VM) and restart compose.
+- The deploy script rolls back if the health check fails afterwards: see `deploy/vm/deploy.sh`.
 
 ## Workflow Status
 

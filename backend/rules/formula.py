@@ -1063,7 +1063,3 @@ def format_value(value: Any, context: Context | None = None) -> str:
     if isinstance(value, date):
         return value.isoformat()
     return str(value)
-
-
-def names_of(expression: str) -> list[str]:
-    return references(expression or "")
