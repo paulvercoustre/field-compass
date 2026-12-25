@@ -87,6 +87,8 @@ npm run format         # Prettier; CI runs format:check
 
 CI runs all of these on every push. To change the schema, edit the models in `backend/database/models.py` and add a revision with `alembic revision -m "..."` in `backend/alembic/versions/`.
 
+To use the whole app without Docker, Kobo or an AI key, on made-up surveys, run [`.claude/skills/verify/scripts/stack.sh up`](.claude/skills/verify/SKILL.md): it is what Claude checks its changes in, before a pull request.
+
 [DEVELOPMENT.md](DEVELOPMENT.md) covers running the backend outside Docker, and Docker troubleshooting.
 
 ## Deployment
