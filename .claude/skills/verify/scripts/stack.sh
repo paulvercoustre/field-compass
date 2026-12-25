@@ -77,6 +77,9 @@ set_environment() {
   VITE_API_URL="$API"
   if [ "${VERIFY_AI:-on}" != off ]; then
     OPENAI_API_KEY=mock-key OPENAI_BASE_URL="$MOCK/v1" OPENAI_MODEL=mock-model
+    # The monthly allowance per person would run out after a few verifications.
+    AI_ALLOWANCE_RULE_REQUESTS_PER_USER_MONTH=100000 AI_ALLOWANCE_CHECKS_PER_USER_MONTH=100000
+    AI_ALLOWANCE_TRANSLATIONS_PER_USER_MONTH=100000 TRANSCRIPTION_ALLOWANCE_MINUTES_PER_USER_MONTH=100000
   fi
   NO_PROXY="localhost,127.0.0.1" no_proxy="localhost,127.0.0.1"
   PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
@@ -198,6 +201,11 @@ migrate() {
 
 # --- Commands ----------------------------------------------------------------------
 
+sha() { "$PY" -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'; }
+
+# What the stand-in for Kobo and the AI has loaded.
+mock_code() { cat "$ROOT"/docs/ui-ux-review/fixtures/*.py | sha; }
+
 # What the API and worker have loaded: they don't reload by themselves.
 backend_code() {
   (
@@ -205,8 +213,8 @@ backend_code() {
     find . \( -name venv -o -name __pycache__ -o -name tests -o -name '.*_cache' \) -prune -o \
       -type f \( -name '*.py' -o -name '*.md' -o -name '*.json' -o -name '*.sql' -o -name requirements.txt \) -print |
       LC_ALL=C sort | tr '\n' '\0' | xargs -0 cat
-    cat "$STATE/ai"
-  ) | "$PY" -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
+    cat "$STATE/ai" "$HERE/stack.sh" # this file sets their environment
+  ) | sha
 }
 
 install() {
@@ -247,9 +255,13 @@ up() {
     need_port "$REDIS_PORT" redis
     start redis "$STATE" redis-server --port "$REDIS_PORT" --bind 127.0.0.1 --save ''
   fi
-  if ! running mock; then
+  local mock_now
+  mock_now="$(mock_code)"
+  if ! running mock || [ "$(cat "$STATE/mock-code" 2>/dev/null)" != "$mock_now" ]; then
+    stop mock
     need_port "$MOCK_PORT" "the stand-in for Kobo and the AI"
     MOCK_PORT="$MOCK_PORT" start mock "$ROOT" "$PY" docs/ui-ux-review/fixtures/mock_services.py
+    echo "$mock_now" > "$STATE/mock-code"
   fi
 
   if ! running web; then
@@ -298,8 +310,9 @@ status() {
   if [ "$(cat "$STATE/checkout" 2>/dev/null)" != "$ROOT" ]; then
     echo "It runs another checkout, $(cat "$STATE/checkout" 2>/dev/null): run 'stack.sh up' to run this one, or set VERIFY_SLOT."
     ok=1
-  elif [ "$ok" = 0 ] && [ "$(cat "$STATE/backend-code" 2>/dev/null)" != "$(backend_code)" ]; then
-    echo "The backend's code changed since the API and worker started: run 'stack.sh up'."
+  elif [ "$ok" = 0 ] && { [ "$(cat "$STATE/backend-code" 2>/dev/null)" != "$(backend_code)" ] ||
+    [ "$(cat "$STATE/mock-code" 2>/dev/null)" != "$(mock_code)" ]; }; then
+    echo "The code changed since the API, the worker or the stand-in for Kobo started: run 'stack.sh up'."
     ok=1
   fi
   return "$ok"

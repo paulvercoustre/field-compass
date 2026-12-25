@@ -61,6 +61,9 @@ const KNOWN = [
   // Settings: labels not tied to their lists (VariableDropdown, DkStringValues, SurveyAccessTab).
   /^a select without a name, near "(Enumerator ID|Consent|Start time|End time|Interview date|Don't know — answer options)"/,
   /^a select without a name, near "(E|V|Share)"/,
+  // A page that finds work running looks again a minute later, not after four
+  // seconds, so its status can outlive the work (ActivityContext.tsx).
+  /^still loading after 15 seconds: a spinner, near "(Re-checking|Updating)/,
 ];
 
 /** What is wrong with the page as it stands. Runs in the page. */
@@ -163,6 +166,9 @@ async function openApp(browser, seed, report, { as, phone = false, dark = false,
     if (isApi(request) && reason !== 'net::ERR_ABORTED') fault(`${reason}: ${name(request)}`);
   });
   page.on('response', (response) => {
+    // Another page is taking over: what the last one still waited for never ends.
+    const request = response.request();
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) waiting.clear();
     if (response.status() >= 400 && response.url().startsWith('http://localhost')) {
       fault(`${response.status()} from ${name(response.request())}`);
     }
@@ -172,19 +178,25 @@ async function openApp(browser, seed, report, { as, phone = false, dark = false,
   const settle = async () => {
     const deadline = Date.now() + 15_000;
     let quietSince = Date.now();
+    let spinning;
     while (Date.now() - quietSince < 300) {
       if (Date.now() > deadline) {
-        fault(`still loading after 15 seconds: ${[...waiting].map(name).join(', ') || 'a spinner is showing'}`);
+        fault(
+          `still loading after 15 seconds: ${[...waiting].map(name).join(', ') || `a spinner, near "${spinning}"`}`
+        );
         break;
       }
-      const spinning = await page
-        .evaluate(() =>
-          [...document.querySelectorAll('.animate-spin')].some(
-            (el) => el.checkVisibility() && !el.closest('[aria-label^="Activity"]')
-          )
-        )
-        .catch(() => true); // between two pages
-      if (waiting.size || spinning) quietSince = Date.now();
+      spinning = await page
+        .evaluate(() => {
+          let el = [...document.querySelectorAll('.animate-spin')].find(
+            (each) => each.checkVisibility() && !each.closest('[aria-label^="Activity"]')
+          );
+          if (!el) return null;
+          while (el.parentElement && !el.innerText?.trim()) el = el.parentElement;
+          return el.innerText.trim().slice(0, 80);
+        })
+        .catch(() => 'a page that is changing');
+      if (waiting.size || spinning !== null) quietSince = Date.now();
       await page.waitForTimeout(50);
     }
     await page.evaluate(() => document.fonts.ready);

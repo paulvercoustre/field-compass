@@ -78,12 +78,13 @@ const FLOWS = {
     const undo = page.getByRole('button', { name: 'Undo Z' });
     await undo.waitFor();
     assert((await inKobo()) === 'Not Approved', `review: "Not approved" on #${id} reaches Kobo`);
-    assert((await tab.innerText()) !== before, 'review: it leaves "Needs review"');
+    await until('the submission to leave "Needs review"', async () => (await tab.innerText()) !== before);
+    assert(true, 'review: it leaves "Needs review"');
 
     await undo.click();
     await until('Kobo to have no decision', async () => (await inKobo()) === null);
-    await app.settle();
-    assert((await tab.innerText()) === before, 'review: Undo takes it back, here and in Kobo');
+    await until('it to be back in "Needs review"', async () => (await tab.innerText()) === before);
+    assert(true, 'review: Undo takes it back, here and in Kobo');
 
     const viewer = await open({ as: 'viewer' });
     await viewer.go(`/surveys/{kobo}/submissions/${id}`);
@@ -156,7 +157,7 @@ const FLOWS = {
     const run = await until('the pull to end', async () => {
       const { body } = await app.api('GET', '/surveys/{kobo}/runs');
       const latest = (body.runs ?? body).find((r) => r.kind === 'pull');
-      return latest && !['queued', 'running'].includes(latest.status) && latest;
+      return latest && !['queued', 'running', 'background'].includes(latest.status) && latest;
     });
     assert(run.status === 'finished', `pull: it ends "${run.status}"`);
     await app.go('/surveys/{kobo}/submissions');
