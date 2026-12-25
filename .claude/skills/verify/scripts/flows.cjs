@@ -54,6 +54,10 @@ const FLOWS = {
       .first()
       .waitFor();
     assert((await app.api('GET', '/users/me')).body.email_verified, 'signup: the emailed link confirms the address');
+
+    // With its survey: left behind, they would add up over the runs.
+    assert((await app.api('DELETE', '/users/me')).status === 204, 'signup: the account can be deleted');
+    await app.close();
   },
 
   /** An editor decides on a submission, and Kobo has the decision; then takes it back. */
@@ -65,6 +69,7 @@ const FLOWS = {
     const before = await tab.innerText();
     await page.keyboard.press('j');
     await page.getByRole('region', { name: 'Review' }).waitFor();
+    await page.waitForURL(/submissions\/\d+/);
     const id = page.url().match(/submissions\/(\d+)/)[1];
     const inKobo = async () => {
       const answer = await fetch(`${seed.mock}/api/v2/assets/aSynthHH2026Demo0000001/data/?limit=1000`);

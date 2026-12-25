@@ -96,7 +96,8 @@ const readSeen = (): string[] => {
  * Header control, on every page: a spinner and one line while anything runs;
  * then how your own last run ended (pulled, failed, problems) until you open
  * the panel, or for the ten minutes the server keeps a finished run. This is
- * where a pull reports back, whichever page started it.
+ * where a pull reports back, whichever page started it. Below a laptop's width it
+ * is the icon alone: the line would push the page's tabs off the screen.
  */
 const ActivityIndicator: React.FC = () => {
   const { runs, panelOpen, setPanelOpen } = useActivity();
@@ -132,11 +133,11 @@ const ActivityIndicator: React.FC = () => {
       <button
         type="button"
         onClick={() => setPanelOpen(true)}
-        className="inline-flex max-w-[22rem] items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-800 ring-1 ring-inset ring-indigo-600/20 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-200 dark:ring-indigo-400/25 dark:hover:bg-indigo-500/20"
+        className="inline-flex max-w-[22rem] items-center gap-2 rounded-full bg-indigo-50 p-1.5 xl:px-3 xl:py-1 text-xs font-medium text-indigo-800 ring-1 ring-inset ring-indigo-600/20 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-200 dark:ring-indigo-400/25 dark:hover:bg-indigo-500/20"
         aria-label={`Activity: ${line}`}
       >
         <Spinner size="sm" className="text-indigo-600 dark:text-indigo-300" />
-        <span className="truncate">{line}</span>
+        <span className="hidden truncate xl:inline">{line}</span>
       </button>
     );
   } else if (result) {
@@ -144,11 +145,11 @@ const ActivityIndicator: React.FC = () => {
       <button
         type="button"
         onClick={() => setPanelOpen(true)}
-        className={`inline-flex max-w-[22rem] items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset ${outcomeClass[result.tone]}`}
+        className={`inline-flex max-w-[22rem] items-center gap-1.5 rounded-full p-1.5 xl:px-3 xl:py-1 text-xs font-medium ring-1 ring-inset ${outcomeClass[result.tone]}`}
         aria-label={`Activity: ${result.text}. Open for details.`}
       >
         <OutcomeIcon tone={result.tone} />
-        <span className="truncate">{result.text}</span>
+        <span className="hidden truncate xl:inline">{result.text}</span>
       </button>
     );
   } else {

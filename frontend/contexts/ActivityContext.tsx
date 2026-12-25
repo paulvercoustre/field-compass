@@ -134,6 +134,8 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const next = await getActivity();
       announceFinished(next.runs);
+      // The poll picks its next wait from this at once, before the state renders.
+      activityRef.current = next;
       setActivity(next);
     } catch {
       // A failed poll changes nothing; the next one tries again.

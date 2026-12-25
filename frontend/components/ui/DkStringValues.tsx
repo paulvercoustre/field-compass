@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import FieldLabel from './FieldLabel';
 import { CORE_IDENTIFIER_HINTS } from '../../constants/coreIdentifiers';
 import { useDkSuggestions, choiceLabel } from '../../utils/dkSuggestions';
@@ -26,6 +26,7 @@ interface DkStringValuesProps {
  * as one-click adds, and a dropdown covers everything else.
  */
 const DkStringValues: React.FC<DkStringValuesProps> = ({ values, onChange, survey, choices, readOnly = false }) => {
+  const fieldId = useId();
   const [typed, setTyped] = useState('');
 
   // One entry per name: the same coding appears in every list that offers it.
@@ -102,13 +103,16 @@ const DkStringValues: React.FC<DkStringValuesProps> = ({ values, onChange, surve
 
   return (
     <div className="field-cell">
-      <FieldLabel hint={CORE_IDENTIFIER_HINTS.dk_string_value}>Don't know — answer options</FieldLabel>
+      <FieldLabel htmlFor={readOnly ? undefined : fieldId} hint={CORE_IDENTIFIER_HINTS.dk_string_value}>
+        Don't know — answer options
+      </FieldLabel>
 
       <div>
         {readOnly ? null : (
           <>
             {optionsByName.size > 0 ? (
               <select
+                id={fieldId}
                 value=""
                 onChange={(e) => {
                   add(e.target.value);
@@ -151,6 +155,7 @@ const DkStringValues: React.FC<DkStringValuesProps> = ({ values, onChange, surve
               // the identifier pickers allow it.
               <div className="flex gap-2 mb-2">
                 <input
+                  id={fieldId}
                   type="text"
                   value={typed}
                   onChange={(e) => setTyped(e.target.value)}
