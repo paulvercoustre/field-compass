@@ -31,17 +31,18 @@ interface UserSettingsPageProps {
 }
 
 const UserSettingsPage: React.FC<UserSettingsPageProps> = ({ requestedTab, onTabChange }) => {
+  const { user, updateUser, changePassword, deleteAccount } = useAuth();
+  const navItems = user?.can_view_usage ? USAGE_NAV_ITEMS : NAV_ITEMS;
   const [activeTab, setActiveTab] = useState<AccountTab>(() =>
-    NAV_ITEMS.some((item) => item.id === requestedTab?.tab) ? (requestedTab!.tab as AccountTab) : 'profile'
+    navItems.some((item) => item.id === requestedTab?.tab) ? (requestedTab!.tab as AccountTab) : 'profile'
   );
 
   useEffect(() => {
-    if (requestedTab && NAV_ITEMS.some((item) => item.id === requestedTab.tab)) {
+    if (requestedTab && navItems.some((item) => item.id === requestedTab.tab)) {
       setActiveTab(requestedTab.tab as AccountTab);
     }
-  }, [requestedTab]);
+  }, [requestedTab, navItems]);
   useEffect(() => onTabChange?.(activeTab), [activeTab, onTabChange]);
-  const { user, updateUser, changePassword, deleteAccount } = useAuth();
 
   // Profile form state
   const [username, setUsername] = useState(user?.username || '');
@@ -149,12 +150,7 @@ const UserSettingsPage: React.FC<UserSettingsPageProps> = ({ requestedTab, onTab
   }
 
   return (
-    <SettingsLayout<AccountTab>
-      title="Account settings"
-      items={user.can_view_usage ? USAGE_NAV_ITEMS : NAV_ITEMS}
-      active={activeTab}
-      onSelect={setActiveTab}
-    >
+    <SettingsLayout<AccountTab> title="Account settings" items={navItems} active={activeTab} onSelect={setActiveTab}>
       <div className="space-y-6">
         {activeTab === 'profile' && (
           <>

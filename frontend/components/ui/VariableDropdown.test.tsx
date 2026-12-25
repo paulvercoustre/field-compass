@@ -36,4 +36,14 @@ describe('VariableDropdown', () => {
     expect(container.querySelector('optgroup')).toBeNull();
     expect(options(container.querySelector('select'))).toEqual(['', 'age']);
   });
+
+  it('ties its label to the list, and to the typed field before a form is read', () => {
+    const field = (availableVariables: string[]) => (
+      <VariableDropdown value="" onChange={vi.fn()} label="Consent" availableVariables={availableVariables} />
+    );
+    const view = render(field(['age']));
+    expect(view.getByLabelText('Consent').tagName).toBe('SELECT');
+    view.rerender(field([]));
+    expect(view.getByLabelText('Consent').tagName).toBe('INPUT');
+  });
 });

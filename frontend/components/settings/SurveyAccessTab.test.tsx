@@ -127,4 +127,11 @@ describe('SurveyAccessTab', () => {
     await waitFor(() => expect(view.getByText('Only the survey owner can manage access permissions.')).toBeTruthy());
     expect(view.queryByRole('button', { name: 'Share' })).toBeNull();
   });
+
+  it('says whose access each list changes', async () => {
+    const { view } = renderTab();
+    fireEvent.change(await view.findByLabelText('Access for ana@x.org'), { target: { value: 'editor' } });
+    await waitFor(() => expect(api.updateSurveyAccess).toHaveBeenCalledWith('s1', 'u2', 'editor'));
+    expect(view.getByLabelText('Access level')).toBeTruthy();
+  });
 });
