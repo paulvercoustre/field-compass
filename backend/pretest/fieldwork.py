@@ -349,6 +349,9 @@ class Fieldwork:
             middle = max(middle, low * 1.6)
         if high > low:
             middle = min(middle, low + (high - low) * 0.6)
+            # None too short or too long by the survey's own checks.
+            room = min((high - low) * 0.1, 5)
+            return max(middle * 0.75, low + room), min(middle * 1.3, high - room)
         return middle * 0.75, middle * 1.3
 
     def _visits(self) -> list[Visit]:

@@ -2,6 +2,7 @@
 
 import uuid
 from collections import Counter
+from copy import deepcopy
 from datetime import date
 from itertools import pairwise
 from types import SimpleNamespace
@@ -92,7 +93,11 @@ class TestFieldwork:
         limits = {"min_survey_duration_minutes": 45, "max_survey_duration_minutes": 90}
         made = fieldwork({**SAMPLE, "global_parameters": limits}).run()
         normal = [m.visit.minutes for m in made if m.visit.enumerator != 2]
-        assert min(normal) > 45 and max(normal) < 95
+        assert min(normal) > 45 and max(normal) < 90
+        # However little room they leave.
+        limits = {"min_survey_duration_minutes": 45, "max_survey_duration_minutes": 50}
+        made = fieldwork({**SAMPLE, "global_parameters": limits}).run()
+        assert all(45 < m.visit.minutes < 50 for m in made if m.visit.enumerator != 2)
 
     def test_the_rushed_ones_are_under_a_low_limit_too(self):
         limits = {"min_survey_duration_minutes": 5}
@@ -233,6 +238,15 @@ class TestTheCopy:
             assert "Joseph" in str(real) and "Joseph" not in str(tool)
             row = db.query(SubmissionCurrent).filter_by(survey_id=uuid.UUID(made)).first()
             assert row.submission_data["enumerator_id"].startswith("enumerator_")
+
+    @pytest.mark.parametrize("column", ["relevant", "choice_filter", "repeat_count"])
+    def test_codes_the_forms_logic_reads_are_kept(self, column):
+        config = deepcopy(SAMPLE)
+        config["kobo_tool"]["survey"][-1][column] = "if(${enumerator_id} = 'e1', 1, 2)"
+        tool = test_copies.latest_form(SurveyConfig(config_data=config), None)["kobo_tool"]
+        codes = [row["name"] for row in SAMPLE["kobo_tool"]["choices"]]
+        assert [row["name"] for row in tool["choices"]] == codes
+        assert "Joseph" not in str(tool)
 
     def test_another_one_replaces_nothing(self, client):  # noqa: F811
         source = _source()

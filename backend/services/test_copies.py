@@ -116,6 +116,7 @@ def _without_real_names(config: dict[str, Any]) -> None:
             q.constraint,
             q.calculation,
             (q.raw or {}).get("choice_filter"),
+            (q.raw or {}).get("repeat_count"),
             *((q.raw or {}).get("group_relevant") or []),
         )
         if text
