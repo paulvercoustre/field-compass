@@ -35,10 +35,13 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
+import httpx
 import jsonschema
 import openai
 
+from services.ai_endpoints import private_endpoints_allowed, public_addresses
 from services.ai_errors import BAD_REQUEST, BAD_RESPONSE, NOT_CONFIGURED, AIError, classify
+from services.public_connections import httpx_connections
 from settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -187,6 +190,15 @@ class AIClient:
         self.temperature = temperature
         self._client_factory = client_factory
 
+    @staticmethod
+    def _http_client(provider: ResolvedProvider) -> httpx.Client:
+        """For a user's own endpoint, one that only connects to an address the server may call."""
+        if provider.connection_id is None or private_endpoints_allowed():
+            return openai.DefaultHttpxClient(follow_redirects=False)
+        return openai.DefaultHttpxClient(
+            follow_redirects=False, **httpx_connections(public_addresses)
+        )
+
     def complete_json(
         self,
         provider: ResolvedProvider,
@@ -219,7 +231,7 @@ class AIClient:
             base_url=provider.base_url or DEFAULT_BASE_URL,
             # The SDK follows redirects by default. A user-supplied endpoint
             # must not bounce requests to an address it could not name itself.
-            http_client=openai.DefaultHttpxClient(follow_redirects=False),
+            http_client=self._http_client(provider),
         )
         capabilities = provider.capabilities
         input_tokens = output_tokens = cached_tokens = reasoning_tokens = None

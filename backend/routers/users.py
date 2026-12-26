@@ -49,7 +49,12 @@ from services.auth import (
     verify_password,
 )
 from services.database import DbSession
-from services.kobo_servers import KoboServerRejected, check_kobo_server, user_server
+from services.kobo_servers import (
+    KoboServerRejected,
+    check_kobo_server,
+    kobo_session,
+    user_server,
+)
 from services.rate_limit import limiter
 from services.survey_deletion import delete_survey_and_data
 from settings import get_settings
@@ -522,7 +527,8 @@ def verify_kobo_token(api_url: str, api_token: str) -> dict | None:
     try:
         # /assets/?limit=0 exists on every Kobo deployment, so it is the check.
         # Not followed elsewhere: the address was checked, where it sends us wasn't.
-        response = requests.get(
+        session = kobo_session()
+        response = session.get(
             f"{base_url}/assets/",
             params={"limit": 0},
             headers=headers,
@@ -572,9 +578,7 @@ def verify_kobo_token(api_url: str, api_token: str) -> dict | None:
 
     # Who the key belongs to is a courtesy; the key is valid either way.
     try:
-        me = requests.get(
-            f"{base_url}/users/me/", headers=headers, timeout=5, allow_redirects=False
-        )
+        me = session.get(f"{base_url}/users/me/", headers=headers, timeout=5, allow_redirects=False)
         if me.status_code == 200:
             data = me.json()
             return {

@@ -11,7 +11,8 @@ developer with a local one, allows private addresses with
 
 The address is checked when it is saved and again before every request,
 each redirect included (Kobo sends recordings from its file storage), since
-what a name resolves to can change.
+what a name resolves to can change. The request then connects to an address
+that was checked (public_connections.py).
 
 A survey keeps the server its project is on (survey_configs.kobo_api_url).
 Its pulls, edit links, approvals and recordings go there, with the key of the
@@ -27,7 +28,13 @@ import requests
 from requests.adapters import HTTPAdapter
 
 from database.models import SurveyConfig, User
-from services.ai_endpoints import Resolver, is_public_address
+from services.ai_endpoints import (
+    EndpointRejected,
+    Resolver,
+    is_public_address,
+    public_addresses,
+)
+from services.public_connections import https_pool
 from settings import get_settings
 
 DEFAULT_KOBO_API_URL = "https://kf.kobotoolbox.org/api/v2"
@@ -99,15 +106,37 @@ def _is_public(address: str) -> bool:
         return False
 
 
+def _lookup(host: str, port: int) -> list[str]:
+    """The addresses to connect to; KoboServerRejected when the server may not call one."""
+    try:
+        return public_addresses(host, port, resolve=resolve_host)
+    except EndpointRejected as exc:
+        raise KoboServerRejected(str(exc)) from exc
+
+
 class _PublicAddressAdapter(HTTPAdapter):
-    """Checks each request's address before sending it, redirects included."""
+    """
+    Checks each request's address before sending it, redirects included, and
+    connects only to an address that was checked.
+    """
+
+    def init_poolmanager(self, *args, **kwargs):  # type: ignore[override]
+        super().init_poolmanager(*args, **kwargs)
+        if not private_servers_allowed():
+            self.poolmanager.pool_classes_by_scheme = {
+                **self.poolmanager.pool_classes_by_scheme,
+                "https": https_pool(_lookup),
+            }
 
     def send(self, request, *args, **kwargs):  # type: ignore[override]
         try:
             check_kobo_server(request.url or "")
         except KoboServerRejected as exc:
             raise KoboAddressBlocked(str(exc), request=request) from exc
-        return super().send(request, *args, **kwargs)
+        try:
+            return super().send(request, *args, **kwargs)
+        except KoboServerRejected as exc:  # from _lookup, on connecting
+            raise KoboAddressBlocked(str(exc), request=request) from exc
 
 
 def kobo_session() -> requests.Session:

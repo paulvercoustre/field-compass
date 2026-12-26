@@ -9,7 +9,8 @@ private ones -- a single-organisation deployment with a self-hosted model
 next to it -- with ``AI_ALLOW_PRIVATE_ENDPOINTS=true``.
 
 Checked when a connection is saved and again before each call, since what a
-name resolves to can change. Redirects are not followed (see AIClient).
+name resolves to can change; the call then connects to an address that was
+checked (public_connections.py). Redirects are not followed (see AIClient).
 See docs/specs/ai-provider-overhaul.md, section 9.2.
 """
 
@@ -36,6 +37,27 @@ def is_public_address(address: str) -> bool:
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
     return ip.is_global and not ip.is_multicast
+
+
+def public_addresses(host: str, port: int, *, resolve: Resolver | None = None) -> list[str]:
+    """The host's addresses, if the server may call every one; EndpointRejected if not."""
+    try:
+        infos = (resolve or socket.getaddrinfo)(host, port, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, UnicodeError) as exc:
+        raise EndpointRejected(f"Could not find {host}.") from exc
+    addresses = list(dict.fromkeys(str(info[4][0]) for info in infos))
+    if not addresses:
+        raise EndpointRejected(f"Could not find {host}.")
+    if not all(_is_public(address) for address in addresses):
+        raise EndpointRejected(f"{host} is a private or local address.")
+    return addresses
+
+
+def _is_public(address: str) -> bool:
+    try:
+        return is_public_address(address)
+    except ValueError:  # e.g. an IPv6 address with a zone, fe80::1%eth0
+        return False
 
 
 def validate_base_url(
