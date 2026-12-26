@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import FieldLabel from './FieldLabel';
 import { CORE_IDENTIFIER_HINTS } from '../../constants/coreIdentifiers';
 
@@ -37,13 +37,16 @@ const VariableDropdown: React.FC<VariableDropdownProps> = ({
   suggested: found = [],
   readOnly = false,
 }) => {
+  const fieldId = useId();
   // Only names the dropdown lists: the server reads the same form.
   const suggested = found.filter((name) => availableVariables.includes(name));
   const rest = availableVariables.filter((name) => !suggested.includes(name));
 
   return (
     <div className="field-cell">
-      <FieldLabel hint={helpKey ? CORE_IDENTIFIER_HINTS[helpKey] : undefined}>{label}</FieldLabel>
+      <FieldLabel htmlFor={readOnly ? undefined : fieldId} hint={helpKey ? CORE_IDENTIFIER_HINTS[helpKey] : undefined}>
+        {label}
+      </FieldLabel>
 
       {readOnly ? (
         <div className="px-3 py-2 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-700 dark:text-gray-300">
@@ -51,6 +54,7 @@ const VariableDropdown: React.FC<VariableDropdownProps> = ({
         </div>
       ) : availableVariables.length > 0 ? (
         <select
+          id={fieldId}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className="w-full px-3 py-2 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-md shadow-xs text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -85,6 +89,7 @@ const VariableDropdown: React.FC<VariableDropdownProps> = ({
         // No form read yet. Typing a name is still allowed -- a user who knows
         // their form should not be blocked on the app having fetched it.
         <input
+          id={fieldId}
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}

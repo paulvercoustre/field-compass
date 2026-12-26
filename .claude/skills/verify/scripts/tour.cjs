@@ -44,6 +44,7 @@ const PAGES = [
   ['account/ai', '/account/ai', 'Connect Claude, ChatGPT or Gemini', 'owner'],
   ['account/reviewing', '/account/reviewing', 'Open the next submission after a decision', 'owner'],
   ['account/notifications', '/account/notifications', 'The bell at the top of every page', 'owner'],
+  ['account/usage', '/account/usage', 'Accounts', 'admin'],
   ['site', 'site:/', 'before the team leaves the field', null],
   ['site/test-your-form', 'site:/test-your-form/', 'before your enumerators do', null],
   ['site/assistant', 'site:/assistant/', 'Use Field Compass from your AI assistant', null],

@@ -54,17 +54,7 @@ function loadSeed() {
  * don't fail the run. Take one out when it is fixed; don't add one to get a
  * change through.
  */
-const KNOWN = [
-  // On a phone, the last pull's result in the header pushes the page's tabs off
-  // the screen, for ten minutes after the pull (ActivityIndicator.tsx).
-  /^the page is wider than its 390px window: "Activity: /,
-  // Settings: labels not tied to their lists (VariableDropdown, DkStringValues, SurveyAccessTab).
-  /^a select without a name, near "(Enumerator ID|Consent|Start time|End time|Interview date|Don't know — answer options)"/,
-  /^a select without a name, near "(E|V|Share)"/,
-  // A page that finds work running looks again a minute later, not after four
-  // seconds, so its status can outlive the work (ActivityContext.tsx).
-  /^still loading after 15 seconds: a spinner, near "(Re-checking|Updating)/,
-];
+const KNOWN = [];
 
 /** What is wrong with the page as it stands. Runs in the page. */
 function lookForFaults() {
