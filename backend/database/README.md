@@ -69,10 +69,16 @@ ordinary immutable Alembic revisions carrying their own SQL.
 
 ### Tables
 
+The ones the checks work on:
+
 1. **survey_configs** - Survey-specific configuration settings
 2. **validation_rules** - High-frequency check (HFC) validation rules
 3. **submissions_current** - Current state of all survey submissions
 4. **submissions_history** - Audit log of submission edits
+
+The others hold accounts and sharing, AI connections and usage, transcripts and
+translations, runs and notifications. Each has a `COMMENT ON TABLE` in
+`schema.sql` that says what it is for.
 
 ## Setup Instructions
 
@@ -136,7 +142,7 @@ Stores validation rules for high-frequency checks:
 ### submissions_current
 
 Primary data store for submissions:
-- Stable primary key: `_id` (from KoboToolbox)
+- Primary key: `survey_id` and `_id` together. Kobo's `_id` alone repeats across servers and surveys
 - Complete submission data as JSONB
 - Quality issues array
 - QA status
@@ -145,7 +151,7 @@ Primary data store for submissions:
 ### submissions_history
 
 Audit trail of all edits:
-- Links to submission via `kobo_id`
+- Links to submission via `survey_id` and `kobo_id`
 - Stores JSON patch (diff) of changes
 - Tracks deprecated UUIDs
 - Timestamps all edits

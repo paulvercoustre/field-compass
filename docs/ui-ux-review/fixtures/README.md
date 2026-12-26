@@ -2,6 +2,8 @@
 
 Everything here is synthetic and local. Nothing calls KoboToolbox or OpenAI.
 
+To run the app today, use the verify skill (`.claude/skills/verify`), which starts everything below by itself; it runs `mock_services.py` from this folder. The rest is kept as the record of the September 2026 review.
+
 | File | What it is |
 |---|---|
 | `mock_services.py` | One stdlib HTTP server on `127.0.0.1:8765`: a Kobo API v2 subset (`/api/v2/assets/…`, submissions, validation status, Enketo edit link, audit CSVs) and an OpenAI `chat.completions` subset (`/v1`). Serves a bilingual 18-question household form and 147 seeded submissions with planted problems (see the module docstring). |

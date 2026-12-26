@@ -44,10 +44,7 @@ def find_survey_by_asset_id(kobo_asset_id: str):
         print(f"  Name: {survey.survey_name}")
         print(f"  Kobo Asset ID: {survey.kobo_asset_id}")
         print()
-        print("To run ETL for this survey, use:")
-        print(f"  python scripts/run_etl.py {survey.survey_id}")
-        print()
-        print("Or via API:")
+        print("To pull its submissions from Kobo, through the API:")
         print(f"  POST /api/etl/run/{survey.survey_id}")
 
         return str(survey.survey_id)

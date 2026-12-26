@@ -4,7 +4,7 @@ These models map to the PostgreSQL schema defined in schema.sql.
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -1137,3 +1137,38 @@ class FormChange(Base):
     )
 
     __table_args__ = (Index("idx_form_changes_survey_detected", "survey_id", "detected_at"),)
+
+
+class PretestRun(Base):
+    """
+    One round of interviews with AI respondents, made up to test a survey's
+    form (pretest/). Apart from submissions, so no figure, export, outlier
+    limit or review ever counts them.
+    """
+
+    __tablename__ = "pretest_runs"
+
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    survey_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("survey_configs.survey_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True
+    )
+    # How many were interviewed, and the distinct problems they met, for the list of runs.
+    people: Mapped[int] = mapped_column(Integer, nullable=False)
+    problems: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Who the AI wrote, with their answers by question name: enough to interview
+    # the same people again once the form has changed.
+    respondents: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    # What the form and its checks did with them (pretest.played.play).
+    report: Mapped[Any] = mapped_column(JSONB, nullable=False)
+
+    __table_args__ = (Index("idx_pretest_runs_survey_created", "survey_id", "created_at"),)

@@ -1,7 +1,7 @@
 /**
  * Pre-testing a form before the pilot: made-up interviews that show what its
- * skip logic, constraints and checks get wrong. No submission is read, and
- * nothing is saved.
+ * skip logic, constraints and checks get wrong. No submission is read. Runs
+ * with AI respondents are kept, apart from submissions.
  */
 
 import { orMessage, request } from './apiBase';
@@ -70,6 +70,19 @@ export interface PeopleReport {
   }>;
 }
 
+/** A kept run with AI respondents. */
+export interface PretestRunSummary {
+  run_id: string;
+  created_at: string;
+  created_by: string | null;
+  people: number;
+  problems: number;
+}
+
+export interface PretestRun extends PretestRunSummary {
+  report: PeopleReport;
+}
+
 const path = (surveyId: string, what: string, labelColumn?: string | null) =>
   `/api/surveys/${surveyId}/${what}${labelColumn ? `?label_column=${encodeURIComponent(labelColumn)}` : ''}`;
 
@@ -80,9 +93,16 @@ export const pretestForm = (surveyId: string, labelColumn?: string | null) =>
     'Could not pre-test this form.'
   );
 
-/** Interviews with people the AI writes. Counts as one AI request. */
+/** Interviews with people the AI writes. Counts as one AI request, and the run is kept. */
 export const pretestWithPeople = (surveyId: string, labelColumn?: string | null) =>
   orMessage(
-    request<PeopleReport>(path(surveyId, 'pretest/people', labelColumn), { method: 'POST' }),
+    request<PretestRun>(path(surveyId, 'pretest/people', labelColumn), { method: 'POST' }),
     'Could not interview AI respondents.'
   );
+
+/** The runs kept, newest first. */
+export const fetchPretestRuns = (surveyId: string) =>
+  orMessage(request<PretestRunSummary[]>(path(surveyId, 'pretest/runs')), 'Could not load the earlier runs.');
+
+export const fetchPretestRun = (surveyId: string, runId: string) =>
+  orMessage(request<PretestRun>(path(surveyId, `pretest/runs/${runId}`)), 'Could not open this run.');

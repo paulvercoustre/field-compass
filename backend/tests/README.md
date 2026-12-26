@@ -11,7 +11,7 @@ make test
 
 # Or from backend directory
 cd backend
-pytest
+DATABASE_URL="sqlite:///:memory:" pytest
 ```
 
 ### Run specific test file
@@ -37,9 +37,8 @@ pytest -v
 ## Test Structure
 
 - `conftest.py`: Pytest configuration and shared fixtures
-- `test_data_merger.py`: Tests for data merging and parsing logic
-- `test_hfc_engine.py`: Tests for HFC engine, especially status determination
-- `test_api_endpoints.py`: Tests for FastAPI endpoints
+- `sqlite_compat.py`: Lets the PostgreSQL models run on SQLite
+- `test_<subject>.py`: One file per subject, named after the module or feature it covers
 
 ## Test Database
 

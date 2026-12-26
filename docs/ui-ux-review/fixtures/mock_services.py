@@ -1,10 +1,12 @@
 """
 Local mock of the two external services Field Compass calls, for the UI/UX review.
 
-    python mock_services.py            # serves on 127.0.0.1:8765
+    python mock_services.py            # serves on 127.0.0.1:8765, or MOCK_PORT
+
+Still in use: the verify skill (.claude/skills/verify) runs it as its Kobo and AI.
 
 - Kobo API v2 subset at  http://127.0.0.1:8765/api/v2
-    GET  /assets/                               (token test)
+    GET  /assets/                               (token test, and the project list)
     GET  /users/me/
     GET  /assets/{uid}/                         (form content, API dialect)
     GET  /assets/{uid}/data/?start=&limit=      (submissions)
@@ -25,6 +27,7 @@ Planted problems (so the QA surfaces have something to show):
 """
 
 import json
+import os
 import random
 import re
 import uuid as uuidlib
@@ -34,7 +37,7 @@ from urllib.parse import parse_qs, urlparse
 
 ASSET_UID = "aSynthHH2026Demo0000001"
 ASSET_UID_SMALL = "aSynthMarket2026Demo002"
-PORT = 8765
+PORT = int(os.environ.get("MOCK_PORT") or 8765)
 
 random.seed(20260929)
 
@@ -266,6 +269,45 @@ SMALL_FORM = {
 }
 
 
+PROJECTS = [
+    {"uid": uid, "name": name, "has_deployment": True, "deployment__active": True,
+     "deployment__submission_count": count, "owner__username": "synthetic_reviewer",
+     "date_modified": modified}
+    for uid, name, count, modified in (
+        (ASSET_UID, "Household Resilience Survey 2026 (synthetic)", len(SUBMISSIONS), "2026-09-28T09:00:00Z"),
+        (ASSET_UID_SMALL, "Market Price Monitor (synthetic)", 0, "2026-09-20T09:00:00Z"),
+    )
+]
+
+
+def _check(name, message, formula):
+    return {"name": name, "message": message, "formula": formula, "roster_name": None}
+
+
+def _people(prompt):
+    """Three respondents, answering the questions the prompt lists (AIService.describe_questions)."""
+    def codes(text):
+        return [option.split("=")[0].strip() for option in text.split("; ")]
+
+    shared = {m.group(1): codes(m.group(2)) for m in re.finditer(r"^- @(\S+): (.+)$", prompt, re.M)}
+    typed = {"decimal": "120", "date": "2026-09-01", "text": "We lost most of the harvest."}
+    people = []
+    for n, who in enumerate(("Farmer, 41, household of six", "Widow, 68, lives alone", "Trader, 29, unsure of much")):
+        answers = []
+        for m in re.finditer(r"^- (\w+): (\w+)(.*)$", prompt, re.M):
+            name, kind, rest = m.groups()
+            listed = re.search(r"\[choices: (@?)(.+)\]", rest)
+            if kind.startswith("select") and listed:
+                options = shared[listed.group(2)] if listed.group(1) else codes(listed.group(2))
+                answer = options[n % len(options)]
+            else:
+                answer = str(3 + n) if kind == "integer" else typed.get(kind)
+            if answer:
+                answers.append({"question": name, "answer": answer})
+        people.append({"who": who, "answers": answers, "repeats": []})
+    return {"people": people}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -288,7 +330,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, AUDITS[key].encode(), "text/csv")
             return self._send(404, {"detail": "no audit"})
         if p in ("/api/v2/assets/", "/api/v2/assets"):
-            return self._send(200, {"count": 2, "results": []})
+            return self._send(200, {"count": len(PROJECTS), "next": None, "results": PROJECTS})
         if p.startswith("/api/v2/users/me"):
             return self._send(200, {"username": "synthetic_reviewer", "email": "reviewer@example.org"})
         m = re.match(r"^/api/v2/assets/([^/]+)/data/(\d+)/enketo/edit/?$", p)
@@ -354,28 +396,21 @@ class Handler(BaseHTTPRequestHandler):
             name = (((body.get("response_format") or {}).get("json_schema") or {}).get("name"))
             user = next((m["content"] for m in body.get("messages", []) if m["role"] == "user"), "")
             if name == "validation_rule":
-                content = {"description": "Household size above 20",
-                           "issue_message": "Household size is implausibly large; confirm with the enumerator.",
-                           "conditions": [{"variable": "hh_size", "operator": ">", "value": "20", "valueType": "static"}],
-                           "roster_name": None}
+                content = _check("Household above 20 people",
+                                 "Household of ${hh_size}: confirm with the enumerator.", "${hh_size} > 20")
             elif name == "suggested_rules":
                 content = {"rules": [
-                    {"description": "Age out of plausible range",
-                     "issue_message": "Respondent age is below 15 or above 100.",
-                     "conditions": [{"variable": "resp_age", "operator": "<", "value": "15", "valueType": "static"},
-                                    {"joiner": "|"},
-                                    {"variable": "resp_age", "operator": ">", "value": "100", "valueType": "static"}],
-                     "roster_name": None},
-                    {"description": "No meals reported",
-                     "issue_message": "Household reports zero meals yesterday; check the answer.",
-                     "conditions": [{"variable": "meals_per_day", "operator": "==", "value": "0", "valueType": "static"}],
-                     "roster_name": None},
-                    {"description": "Income reported with no livestock and large household",
-                     "issue_message": "Check income: large household, zero income.",
-                     "conditions": [{"variable": "monthly_income", "operator": "==", "value": "0", "valueType": "static"},
-                                    {"joiner": "&"},
-                                    {"variable": "hh_size", "operator": ">", "value": "8", "valueType": "static"}],
-                     "roster_name": None}]}
+                    _check("Large household, no income",
+                           "Household of ${hh_size} with no income: check both answers.",
+                           "${monthly_income} = 0 and ${hh_size} > 8"),
+                    _check("No meals yesterday", "Zero meals reported: check the answer.", "${meals_per_day} = 0"),
+                    # The backend refuses this one and asks again: the repair path.
+                    _check("Unknown question", "Never saved.", "${not_in_this_form} = 1")]}
+            elif name == "answer_translation":
+                answer = user.rsplit(":\n", 1)[-1]
+                content = {"already_in_language": False, "translation": "[translated] " + answer}
+            elif name == "pretest_people":
+                content = _people(user)
             elif name == "qualitative_check_results":
                 issues = []
                 for block in user.split("\n\n"):

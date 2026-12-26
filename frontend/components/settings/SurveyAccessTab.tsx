@@ -145,6 +145,7 @@ const SurveyAccessTab: React.FC<SurveyAccessTabProps> = ({ surveyId, onError, on
                   ) : canManageAccess ? (
                     <>
                       <select
+                        aria-label={`Access for ${access.email}`}
                         value={access.permission_level}
                         onChange={(e) => handleUpdateAccess(access.user_id, e.target.value as SharedLevel)}
                         className="text-sm px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:text-white"
@@ -262,6 +263,7 @@ const SurveyAccessTab: React.FC<SurveyAccessTabProps> = ({ surveyId, onError, on
                   required
                 />
                 <select
+                  aria-label="Access level"
                   value={sharePermission}
                   onChange={(e) => setSharePermission(e.target.value as SharedLevel)}
                   className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-800 dark:text-white text-sm"
