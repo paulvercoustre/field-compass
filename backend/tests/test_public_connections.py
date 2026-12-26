@@ -13,13 +13,13 @@ from urllib3.util import connection as urllib3_connection
 from services import ai_client, ai_endpoints, kobo_servers
 from services.ai_client import AIClient, ResolvedProvider
 from services.kobo_servers import KoboAddressBlocked, kobo_session
-from services.public_connections import httpx_transport
+from services.public_connections import httpx_connections
 from tests.conftest import PUBLIC_IP
 
 
 @pytest.fixture(autouse=True)
 def no_proxy(monkeypatch):
-    for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"):
+    for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -71,18 +71,30 @@ class TestKobo:
 
 class TestAI:
     def test_connects_to_the_checked_address(self, connected):
-        transport = httpx_transport(lambda host, port: [PUBLIC_IP])
-        with httpx.Client(transport=transport) as client, pytest.raises(httpx.ConnectError):
+        options = httpx_connections(lambda host, port: [PUBLIC_IP])
+        with httpx.Client(**options) as client, pytest.raises(httpx.ConnectError):
             client.get("https://llm.example/v1/models")
         assert connected == [PUBLIC_IP]
 
     def test_a_name_that_turns_private_is_refused(self, monkeypatch, connected):
         monkeypatch.setattr(ai_endpoints.socket, "getaddrinfo", _answering(["169.254.169.254"]))
-        transport = httpx_transport(ai_endpoints.public_addresses)
+        options = httpx_connections(ai_endpoints.public_addresses)
         refused = pytest.raises(httpx.ConnectError, match="private or local")
-        with httpx.Client(transport=transport) as client, refused:
+        with httpx.Client(**options) as client, refused:
             client.get("https://llm.example/v1/models")
         assert connected == []
+
+    def test_a_proxy_connects_except_for_the_hosts_it_leaves_out(self, monkeypatch, connected):
+        monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:3128")
+        monkeypatch.setenv("NO_PROXY", "direct.example")
+        monkeypatch.setattr(ai_endpoints.socket, "getaddrinfo", _answering(["10.0.0.7"]))
+        with httpx.Client(**httpx_connections(ai_endpoints.public_addresses)) as client:
+            with pytest.raises(httpx.ConnectError, match="private or local"):
+                client.get("https://direct.example/v1/models")
+            assert connected == []
+            with pytest.raises(httpx.ConnectError, match="refused by the test"):
+                client.get("https://proxied.example/v1/models")
+            assert connected == ["127.0.0.1"]
 
     def test_a_users_endpoint_is_called_through_it(self, monkeypatch):
         own = ResolvedProvider(api_key="k", model="m", connection_id="c1")  # type: ignore[arg-type]

@@ -8,7 +8,7 @@ is checked, and the connection goes to one of those. The certificate is still
 checked against the name.
 
 Through an outgoing proxy (HTTPS_PROXY), the proxy looks names up and connects,
-so its own rules apply.
+so its own rules apply. Hosts in NO_PROXY are connected to directly, and checked.
 """
 
 from __future__ import annotations
@@ -16,10 +16,10 @@ from __future__ import annotations
 import socket
 from collections.abc import Callable, Iterable
 from typing import Any
-from urllib.request import getproxies
 
 import httpcore
 import httpx
+from httpx._utils import get_environment_proxies
 from urllib3 import HTTPSConnectionPool
 from urllib3.connection import HTTPSConnection
 from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
@@ -88,11 +88,13 @@ class _CheckedBackend(httpcore.NetworkBackend):
         self._sockets.sleep(seconds)
 
 
-def httpx_transport(lookup: Lookup) -> httpx.HTTPTransport | None:
-    """An httpx transport that connects through ``lookup``; None when a proxy does the connecting."""
-    proxies = getproxies()
-    if proxies.get("https") or proxies.get("all"):
-        return None
+def httpx_connections(lookup: Lookup) -> dict[str, Any]:
+    """
+    The ``transport`` and ``mounts`` of an httpx client that connects through
+    ``lookup``, except where the environment names a proxy. A client given a
+    transport ignores those, so they are mounted here, and a host NO_PROXY
+    leaves out is connected to directly, through ``lookup``.
+    """
     transport = httpx.HTTPTransport()
     # httpx has no option for it; httpcore, underneath, does.
     transport._pool = httpcore.ConnectionPool(
@@ -102,4 +104,8 @@ def httpx_transport(lookup: Lookup) -> httpx.HTTPTransport | None:
         keepalive_expiry=5.0,
         network_backend=_CheckedBackend(lookup),
     )
-    return transport
+    mounts = {
+        pattern: httpx.HTTPTransport(proxy=proxy) if proxy else None
+        for pattern, proxy in get_environment_proxies().items()
+    }
+    return {"transport": transport, "mounts": mounts}

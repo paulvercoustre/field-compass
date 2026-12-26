@@ -41,7 +41,7 @@ import openai
 
 from services.ai_endpoints import private_endpoints_allowed, public_addresses
 from services.ai_errors import BAD_REQUEST, BAD_RESPONSE, NOT_CONFIGURED, AIError, classify
-from services.public_connections import httpx_transport
+from services.public_connections import httpx_connections
 from settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -195,10 +195,9 @@ class AIClient:
         """For a user's own endpoint, one that only connects to an address the server may call."""
         if provider.connection_id is None or private_endpoints_allowed():
             return openai.DefaultHttpxClient(follow_redirects=False)
-        transport = httpx_transport(public_addresses)
-        if transport is None:
-            return openai.DefaultHttpxClient(follow_redirects=False)
-        return openai.DefaultHttpxClient(follow_redirects=False, transport=transport)
+        return openai.DefaultHttpxClient(
+            follow_redirects=False, **httpx_connections(public_addresses)
+        )
 
     def complete_json(
         self,
