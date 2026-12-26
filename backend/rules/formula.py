@@ -36,7 +36,7 @@ import regex as safe_regex
 
 from etl.dk_utils import is_dk_value
 from forms.answers import find_answer
-from forms.xpath import references, to_python
+from forms.xpath import to_python
 
 SYNTAX = "xlsform"
 MAX_FORMULA_LENGTH = 4000
@@ -1063,7 +1063,3 @@ def format_value(value: Any, context: Context | None = None) -> str:
     if isinstance(value, date):
         return value.isoformat()
     return str(value)
-
-
-def names_of(expression: str) -> list[str]:
-    return references(expression or "")

@@ -46,8 +46,9 @@ secrets.json
 id_rsa
 id_rsa.*
 
-# Local agent/editor tooling
-.claude/
+# Local agent/editor tooling, but for the skills the project shares
+.claude/*
+!.claude/skills/
 .cursor/
 
 # IDE
@@ -73,6 +74,7 @@ lerna-debug.log*
 
 # Testing
 coverage/
+.coverage
 .nyc_output/
 *.lcov
 
