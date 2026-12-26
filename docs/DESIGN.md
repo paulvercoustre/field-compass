@@ -6,7 +6,7 @@ Marks, as in PRODUCT.md: **Decided** by Paul, **Built** that way today, **Inferr
 
 ## The feel
 
-A calm work tool that people use for hours. Grey and quiet, so that the few coloured things are the ones that need attention. Dense enough to scan, never cramped. No decoration, celebration or gamification. *(Inferred from the interface)*
+A calm work tool that people use for hours. Grey and quiet, so that the few coloured things are the ones that need attention. Dense enough to scan, never cramped. No decoration, celebration or gamification. **Decided** (2026-12-26).
 
 ## Principles
 
@@ -29,13 +29,18 @@ A calm work tool that people use for hours. Grey and quiet, so that the few colo
 **Built.** One idea per sentence, one line per hint. Cut a label that repeats its heading. If a control needs a paragraph, redesign the control.
 
 ### 7. The common path first, the rest under Advanced
-**Decided** for outlier checks (2026-12-22); **Inferred** everywhere else. The page answers "is it on, what does it do, is it right for my data?" Method, thresholds and exceptions open below, with a short note on each choice.
+**Decided** (2026-12-26). The page answers "is it on, what does it do, is it right for my data?" Method, thresholds and exceptions open below, with a short note on each choice.
 
 ### 8. Show the data
-**Decided** for outlier checks (2026-12-22); **Inferred** everywhere else. Next to a limit or a check, show the distribution it cuts, how many submissions it would flag, and examples. People judge a rule by its effect on their data, before they save it.
+**Decided** (2026-12-26). Next to a limit or a check, show the distribution it cuts, how many submissions it would flag, and examples. People judge a rule by its effect on their data, before they save it.
 
 ### 9. Reversible beats confirmed
-**Decided** (2026-12-25). Prefer Undo to "Are you sure?". Keep a confirmation for what is destructive or costly, like deleting a survey, and for sending data to a new company *(that last one is Inferred)*. It says exactly what will happen, and the button names the action ("Delete survey", not "OK").
+**Decided** (2026-12-25). Prefer Undo to "Are you sure?". Keep a confirmation for what is destructive or costly, like deleting a survey, and for sending data to a company that hasn't received it before (2026-12-26). It says exactly what will happen, and the button names the action ("Delete survey", not "OK").
+
+**What saves by itself, and what needs Save.** **Built**; recommended to Paul on 2026-12-26.
+- *An action* takes effect at once, with Undo: a decision, turning one custom check on or off.
+- *Settings* are saved per section. Save and Cancel show once something differs, and "Saved 14:32" stays afterwards. A change re-checks the survey's submissions for the whole team, and several fields often change together, so people finish first and then save.
+- Never mix the two in one section: a switch beside a Save button leaves people unsure what is saved.
 
 ### 10. A page has one job
 **Decided** for the four main pages (2026-10-09). Before adding a page, a tab or a card, say which question it answers and for whom. If an existing page already answers it, improve that one.
@@ -100,7 +105,7 @@ A decision button is neutral until chosen. Never rely on colour alone: add a wor
 
 ## Words
 
-Write for someone who knows surveys, reads English as a second or third language, and is in a hurry. *(Inferred from the app's own wording)*
+Write for someone who knows surveys, reads English as a second or third language, and is in a hurry. **Decided** (2026-12-26).
 
 | Do | Don't |
 |---|---|
@@ -120,11 +125,12 @@ Write for someone who knows surveys, reads English as a second or third language
 
 ## Works for everyone, on the hardware they have
 
-What a new or changed screen must meet. Some older ones don't yet, so fix what you touch. *(Inferred from the review's findings and the fixes merged since)*
+What a new or changed screen must meet. Some older ones don't yet, so fix what you touch. **Decided** (2026-12-26).
 - Every action works from the keyboard, focus is visible, and tab order follows reading order.
 - Controls have names; changes are announced (`role="status"`, or `alert` for errors).
 - Text contrast is at least 4.5:1 in both themes.
 - Usable at 200% zoom, on a small laptop and on a tablet.
+- On a phone, nobody is blocked. Signing in, reviewing, progress, call sheets and notifications work well at 375 px; settings and check building can say "best on a computer".
 - On a slow connection, show the page first and fill it in. Load long lists in parts, and keep what's on screen while refreshing.
 
 ## Working on a design
@@ -136,7 +142,6 @@ What a new or changed screen must meet. Some older ones don't yet, so fix what y
 
 ## Still open
 
-- **Phones.** *Inferred, not agreed.* Working assumption: don't block them. Signing in, reviewing, progress, call sheets and notifications should work well at 375 px; settings and check building can say "best on a computer".
 - **Where the pre-test lives.** See [PRODUCT.md](PRODUCT.md#still-open).
 
 Past work to build on: the [2026 review](ui-ux-review/REPORT.md) and its [wireframes](ui-ux-review/wireframes). W6 replaces W2.

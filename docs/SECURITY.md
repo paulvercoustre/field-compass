@@ -8,11 +8,11 @@ The rest of this page is the threat model and the working rules for anyone, or a
 
 **This file is public.** Never write a known, unfixed weakness here, in an issue, a pull request, a commit message or a code comment. Tell Paul privately.
 
-**Marks.** The rules below describe the app as it is **built**, or promises already made to customers in the [privacy notice](../site/privacy/index.html) and [data processing agreement](../site/dpa/index.html). Rules marked *(Inferred)* are Claude's reading, for Paul to confirm.
+**Marks.** The rules below describe the app as it is **built**, or promises already made to customers in the [privacy notice](../site/privacy/index.html) and [data processing agreement](../site/dpa/index.html).
 
 ## What we protect
 
-In this order *(Inferred)*:
+In this order (**Decided**, 2026-12-26):
 
 1. **Respondents' answers, recordings and locations.** Many respondents are in vulnerable situations: displaced, in a conflict, survivors of violence. A form can hold names, phone numbers, GPS points, health or ethnicity. A leak can put someone in danger and can't be undone. They never signed up with us and can't protect themselves.
 2. **Kobo API keys.** One key opens every project its owner has in Kobo, not only the ones connected here.
@@ -88,16 +88,16 @@ Whatever a tool returns goes to the user's AI provider.
 ### The page and the server
 - The content security policy allows only the app's own origin. Don't widen it to add a widget, a font or analytics.
 - The database and Redis are reachable only inside the server's network. In production the API refuses to start with a public signing secret. Keep both.
-- Migrations and deploys run without anyone watching. A migration must not lose data, and must work while the previous version still runs. *(Inferred)*
+- Migrations and deploys run without anyone watching. A migration must not lose data, and must work while the previous version still runs. **Decided** (2026-12-26).
 
 ## Where caution isn't needed
 
-Being careful in the wrong place costs users time and protects no one. *(Inferred: Paul to confirm this list.)*
+Being careful in the wrong place costs users time and protects no one. **Decided** (2026-12-26).
 
 - **Users seeing their own data.** Someone with access to a survey may see its names, phone numbers and GPS points: they need them to call back. Don't mask, blur or add a warning.
 - **A form on its own** isn't personal data. Reading, testing or linting one needs no consent screen.
 - **Choice answers and counts** can go to a connected assistant. Only free text and whole submissions can't.
-- **Reversible actions** need Undo, not a confirmation or an extra role: a decision, a note, a check turned on or off.
+- **Reversible actions** need Undo, not a confirmation or an extra role: a decision, or a check turned on or off. Survey settings have a Save button per section ([DESIGN.md](DESIGN.md#9-reversible-beats-confirmed)).
 - **AI features that are on.** The owner turned it on and picked the questions. Don't ask again on each run or add disclaimers to each result.
 - **Made-up data**, sample surveys and pre-test respondents can be shown, exported and shared freely.
 - **Ordinary code.** Don't add validation for values our own code produced, settings nobody asked for, or a new role for one button.

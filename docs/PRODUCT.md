@@ -25,7 +25,7 @@ It is run by Fieldcompass.org, an NGO in Paris. It is free, open source (MIT) an
 | **Survey owner**, M&E lead | Connect a project, choose checks and targets, report | At the start, then weekly |
 | **Viewer**: manager, donor, partner | See progress and quality | Weekly, any device |
 
-When their needs conflict, the reviewer's daily loop comes first. *(Inferred)*
+When their needs conflict, the reviewer's daily loop comes first. **Decided** (2026-12-26).
 
 ## Principles
 
@@ -39,8 +39,8 @@ When their needs conflict, the reviewer's daily loop comes first. *(Inferred)*
 - Don't water an AI feature down out of caution. Build the strong version, and make its output easy to check and undo.
 
 ### 3. On by default, with the controls one step away
-**Decided** (2026-12-25): turn on what we think makes sense, rather than leaving people to find it. The exceptions are features that are destructive or that modify the data. The default should be right for someone who has never heard of the method. Experts keep every control, under Advanced, with a line on what each option does (**Decided** for outlier checks, 2026-12-22; **Inferred** everywhere else).
-- A feature that sends answers to another company, or spends the user's AI allowance, also waits for the owner to turn it on. *(Inferred)*
+**Decided** (2026-12-25): turn on what we think makes sense, rather than leaving people to find it. The exceptions are features that are destructive or that modify the data. The default should be right for someone who has never heard of the method. Experts keep every control, under Advanced, with a line on what each option does (2026-12-26, for every feature).
+- A feature that sends answers to another company, or spends the user's AI allowance, waits for the owner to turn it on: AI review, transcription, translation (2026-12-26).
 - Don't remove a power-user option to simplify a page. Move it.
 - Show the data behind an automatic choice: people want to see the distribution, not only the limit.
 - Start from how a user would expect it to work, not from how the engine does.
@@ -74,7 +74,7 @@ When their needs conflict, the reviewer's daily loop comes first. *(Inferred)*
 **Decided** as the test for new features (2026-12-22): could a user get this by uploading the form to Claude or ChatGPT? If so, it isn't enough. A chatbot reads the form's logic; Field Compass runs it, on real submissions as they come in, for the whole team, with a decision at the end.
 
 ### 12. A feature people can't find isn't finished
-**Decided** for the pre-test (2026-12-24); **Inferred** everywhere else. Before building, say where it lives, how someone gets there, and what they do next. Don't add a panel at the bottom of the nearest page.
+**Decided** (2026-12-26). Before building, say where it lives, how someone gets there, and what they do next. Don't add a panel at the bottom of the nearest page.
 
 ### 13. Useful before any commitment
 **Decided** (2026-12-22). Testing a form needs no account. AI respondents need one, because they cost money. A sample survey shows the whole app without a Kobo project. Ask for an account, a key or a setting only at the moment it's needed, and say why.
@@ -92,6 +92,7 @@ When their needs conflict, the reviewer's daily loop comes first. *(Inferred)*
 | Period | The whole survey by default. |
 | Field team | Shows enumerator IDs, not names. Submissions shows the answer's label. |
 | Not approved | A major signal. Never counts toward a target. |
+| Phones | Nobody is blocked. Review, progress and call sheets work well; settings can say "best on a computer" (2026-12-26). |
 | Outliers | Automatic limits by default. Method, threshold and log scale under Advanced. |
 | Pre-test respondents | Rule-made answers aren't good enough for open questions; a cheap AI model writes those. |
 | AI review of translated answers | Reads the original answer, not the translation. |
@@ -106,7 +107,6 @@ The reasoning is in [W6](ui-ux-review/wireframes/W6-field-team-data-quality-prog
 Don't settle these by building one answer. Ask, or keep the change neutral.
 
 - **Where the pre-test lives**: a page of its own, inside Submissions, or somewhere else.
-- **Phones**: how much of the app should work well on one. [DESIGN.md](DESIGN.md#still-open) has the working assumption.
 - **What synthetic data is for** beyond testing a form: showing checks in action, training the field team, giving analysts something to write scripts against.
 
 ## Not now
