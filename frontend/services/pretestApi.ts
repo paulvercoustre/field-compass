@@ -1,7 +1,7 @@
 /**
  * Pre-testing a form before the pilot: made-up interviews that show what its
- * skip logic, constraints and checks get wrong. No submission is read. Runs
- * with AI respondents are kept, apart from submissions.
+ * skip logic, constraints and checks get wrong. No submission is read. A test
+ * copy is a survey of its own, filled with made-up interviews.
  */
 
 import { orMessage, request } from './apiBase';
@@ -93,11 +93,14 @@ export const pretestForm = (surveyId: string, labelColumn?: string | null) =>
     'Could not pre-test this form.'
   );
 
-/** Interviews with people the AI writes. Counts as one AI request, and the run is kept. */
-export const pretestWithPeople = (surveyId: string, labelColumn?: string | null) =>
+/** A test copy of the survey, full of made-up interviews. With the AI, it counts as one AI request. */
+export const makeTestCopy = (surveyId: string, withAi: boolean) =>
   orMessage(
-    request<PretestRun>(path(surveyId, 'pretest/people', labelColumn), { method: 'POST' }),
-    'Could not interview AI respondents.'
+    request<{ survey_id: string; survey_name: string }>(`/api/surveys/${surveyId}/test-copies`, {
+      method: 'POST',
+      body: JSON.stringify({ with_ai: withAi }),
+    }),
+    'Could not make the test copy.'
   );
 
 /** The runs kept, newest first. */

@@ -22,7 +22,8 @@ find:
 A sample survey has no Kobo project and can't be given one: its submissions
 are made up, so nothing is pulled from Kobo and no review decision is sent
 there. It is marked in its config (``CONFIG_KEY``), which a settings save
-keeps, and it is left out of the usage figures (routers/admin.py).
+keeps, and it is left out of the usage figures (routers/admin.py). A test copy of
+someone's own survey (services/test_copies.py) is a sample too.
 """
 
 from __future__ import annotations
@@ -462,7 +463,8 @@ def add(db: Session, user: User, today: date | None = None) -> tuple[SurveyConfi
             for survey in db.query(SurveyConfig).filter(
                 SurveyConfig.user_id == user.user_id, SurveyConfig.kobo_asset_id.is_(None)
             )
-            if is_sample(survey)
+            # A test copy of a survey (services/test_copies.py) is marked with what it copies.
+            if is_sample(survey) and (survey.config_data or {}).get(CONFIG_KEY) is True
         ),
         None,
     )

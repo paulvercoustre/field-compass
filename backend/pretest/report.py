@@ -698,5 +698,5 @@ class Pretest:
             title,
             True,
             NOT_TESTED,
-            "It compares with the spread of real answers, so it starts once 30 are in.",
+            "It compares each answer with the others, so one test interview can't show it. It starts once 30 are in.",
         )

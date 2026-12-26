@@ -31,7 +31,7 @@ const PAGES = [
   ['form', `${SURVEY}/form`, 'Main source of drinking water', 'owner'],
   ['form/changes', `${SURVEY}/form/changes`, 'No form changes recorded yet', 'owner'],
   ['form/check', `${SURVEY}/form/check`, 'Is this form ready for fieldwork?', 'owner'],
-  ['form/pretest', `${SURVEY}/form/pretest`, 'Pre-test before the pilot', 'owner'],
+  ['form/pretest', `${SURVEY}/form/pretest`, 'Try the survey before the pilot', 'owner'],
   ['settings', `${SURVEY}/settings`, 'Survey profile', 'owner'],
   ['settings/access', `${SURVEY}/settings/access`, 'viewer@example.org', 'owner'],
   ['settings/quality', `${SURVEY}/settings/quality`, 'More young children than people', 'owner'],

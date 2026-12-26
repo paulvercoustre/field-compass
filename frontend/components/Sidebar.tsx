@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useSurvey } from '../contexts/SurveyContext';
 import { useActivity } from '../contexts/ActivityContext';
+import type { Survey } from '../services/progressApi';
 import { forgetSurveyId } from '../utils/selectedSurveyStorage';
 import { PRIVACY_NOTICE_URL } from '../constants/links';
 import { LogoTile } from './ui/Logo';
@@ -46,6 +47,20 @@ const PermissionBadge: React.FC<{ permission?: string }> = ({ permission }) => {
       {permission === 'editor' ? 'Editor' : 'Viewer'}
     </span>
   );
+};
+
+/** Each test copy right after the survey it copies; with the survey not in the list, where it was. */
+const withCopies = (surveys: Survey[]): Survey[] => {
+  const ids = new Set(surveys.map((s) => s.survey_id));
+  const isNested = (s: Survey) => Boolean(s.test_copy && ids.has(s.test_copy.of));
+  return surveys
+    .filter((s) => !isNested(s))
+    .flatMap((s) => [
+      s,
+      ...surveys
+        .filter((copy) => copy.test_copy?.of === s.survey_id)
+        .sort((a, b) => (a.test_copy?.number ?? 0) - (b.test_copy?.number ?? 0)),
+    ]);
 };
 
 const Sidebar: React.FC<SidebarProps> = ({
@@ -169,7 +184,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                 <div className="px-2 py-1.5 text-sm text-gray-500 dark:text-gray-400">No surveys yet.</div>
               ) : (
                 <div className="space-y-px">
-                  {surveys.map((survey) => {
+                  {withCopies(surveys).map((survey) => {
+                    const copy = survey.test_copy;
+                    const nested = Boolean(copy && surveys.some((s) => s.survey_id === copy.of));
                     // Account settings is not about any survey, so none is shown as open.
                     const isSelected = !isUserSettingsActive && selectedSurvey?.survey_id === survey.survey_id;
                     return (
@@ -177,14 +194,17 @@ const Sidebar: React.FC<SidebarProps> = ({
                         key={survey.survey_id}
                         onClick={() => handleSurveyClick(survey.survey_id)}
                         aria-current={isSelected ? 'true' : undefined}
-                        className={`w-full text-left px-2 py-1.5 rounded-md text-sm transition-colors ${
+                        title={nested ? survey.survey_name : undefined}
+                        className={`${nested ? 'ml-4 w-[calc(100%-1rem)]' : 'w-full'} text-left px-2 py-1.5 rounded-md text-sm transition-colors ${
                           isSelected
                             ? 'bg-white text-gray-900 shadow-xs ring-1 ring-gray-200 dark:bg-gray-800 dark:text-white dark:ring-gray-700'
                             : 'text-gray-600 hover:bg-gray-200/60 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800/70 dark:hover:text-white'
                         }`}
                       >
                         <div className="flex items-center gap-2">
-                          <span className="font-medium truncate">{survey.survey_name}</span>
+                          <span className="font-medium truncate">
+                            {nested ? `Test ${copy?.number}` : survey.survey_name}
+                          </span>
                           {isSurveyBusy(survey.survey_id) && (
                             <span
                               className="relative flex h-2 w-2 flex-shrink-0"
@@ -193,6 +213,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                             >
                               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-indigo-400 opacity-60" />
                               <span className="relative inline-flex h-2 w-2 rounded-full bg-indigo-500" />
+                            </span>
+                          )}
+                          {copy && (
+                            <span className="ml-auto flex-shrink-0 rounded bg-amber-50 px-1.5 py-px text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20">
+                              Made up
                             </span>
                           )}
                           <PermissionBadge permission={survey.permission} />

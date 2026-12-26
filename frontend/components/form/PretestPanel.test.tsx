@@ -4,15 +4,21 @@ import type { PeopleReport, PretestReport, PretestRun } from '../../services/pre
 import PretestPanel from './PretestPanel';
 
 const pretestForm = vi.fn();
-const pretestWithPeople = vi.fn();
 const fetchPretestRuns = vi.fn();
 const fetchPretestRun = vi.fn();
 
 vi.mock('../../services/pretestApi', () => ({
   pretestForm: (...args: unknown[]) => pretestForm(...args),
-  pretestWithPeople: (...args: unknown[]) => pretestWithPeople(...args),
   fetchPretestRuns: (...args: unknown[]) => fetchPretestRuns(...args),
   fetchPretestRun: (...args: unknown[]) => fetchPretestRun(...args),
+}));
+
+vi.mock('../onboarding/MakeTestCopy', () => ({
+  default: ({ surveyId, label }: { surveyId: string; label: string }) => (
+    <button type="button">
+      {label} of {surveyId}
+    </button>
+  ),
 }));
 
 const REPORT: PretestReport = {
@@ -80,58 +86,59 @@ describe('PretestPanel', () => {
     fetchPretestRuns.mockResolvedValue([]);
   });
 
-  it('shows what is wrong with the form, and the checks that need a look first', async () => {
+  it('lists what to fix in the form and its checks, and leaves out checks that work', async () => {
     pretestForm.mockResolvedValue(REPORT);
-    const view = render(<PretestPanel surveyId="s-1" canUseAi labelColumn="label::French (fr)" />);
-    fireEvent.click(view.getByRole('button', { name: 'Run pre-test' }));
+    const view = render(<PretestPanel surveyId="s-1" canEdit labelColumn="label::French (fr)" />);
+    expect(pretestForm).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole('button', { name: 'Only test the form' }));
 
-    await waitFor(() => expect(view.getByText('“Age of child” is never shown')).toBeTruthy());
+    await waitFor(() => expect(view.getByText('What to fix before the pilot (2)')).toBeTruthy());
     expect(pretestForm).toHaveBeenCalledWith('s-1', 'label::French (fr)');
-    expect(view.getByText(/reached 11 of 12 questions/)).toBeTruthy();
-    const always = view.getByText('Always flags');
-    const works = view.getByText('Works');
-    expect(always.compareDocumentPosition(works) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(view.getByText(/For example: hh_size = 4/)).toBeTruthy();
-    expect(view.getByText('Interview on a weekend')).toBeTruthy();
+    // The first is open.
+    expect(view.getByText('No interview met the condition.')).toBeTruthy();
+
+    fireEvent.click(view.getByRole('button', { name: /“Big household” flags every interview/ }));
+    expect(view.getAllByText(/For example: hh_size = 4/).length).toBeGreaterThan(0);
+    expect(view.queryByText('No interview met the condition.')).toBeNull();
   });
 
-  it('shows what happened to the AI respondents, and what they said', async () => {
-    pretestWithPeople.mockResolvedValue(aRun('r-1', 'The well dried up in June.'));
-    const view = render(<PretestPanel surveyId="s-1" canUseAi />);
-    fireEvent.click(view.getByRole('button', { name: 'Interview AI respondents' }));
+  it('opens the last kept run, and an earlier one from the menu', async () => {
+    const runs = [aRun('r-2', 'The road floods.'), aRun('r-1', 'The well dried up in June.')];
+    fetchPretestRuns.mockResolvedValue(runs);
+    fetchPretestRun.mockImplementation(async (_survey: string, id: string) => runs.find((run) => run.run_id === id));
+    const view = render(<PretestPanel surveyId="s-1" canEdit />);
+    await waitFor(() => expect(view.getAllByText('The road floods.').length).toBeGreaterThan(0));
 
-    await waitFor(() => expect(view.getByText('“Household size”')).toBeTruthy());
-    expect(view.getByText('2 of 12 respondents')).toBeTruthy();
-    expect(view.getByText('The well dried up in June.')).toBeTruthy();
+    fireEvent.change(view.getByRole('combobox', { name: 'Run' }), { target: { value: 'r-1' } });
+    await waitFor(() => expect(view.getAllByText('The well dried up in June.').length).toBeGreaterThan(0));
+    expect(view.queryByText('The road floods.')).toBeNull();
   });
 
-  it('opens the last run, and keeps it when new people are interviewed', async () => {
-    const earlier = aRun('r-1', 'The well dried up in June.');
-    fetchPretestRuns.mockResolvedValue([earlier]);
-    fetchPretestRun.mockResolvedValue(earlier);
-    pretestWithPeople.mockResolvedValue(aRun('r-2', 'The road floods.'));
-    const view = render(<PretestPanel surveyId="s-1" canUseAi />);
-    await waitFor(() => expect(view.getByText('The well dried up in June.')).toBeTruthy());
+  it('on a test copy, shows both kinds of result unasked, and tries again from the original', async () => {
+    pretestForm.mockResolvedValue(REPORT);
+    fetchPretestRuns.mockResolvedValue([aRun('r-1', 'The well dried up in June.')]);
+    fetchPretestRun.mockResolvedValue(aRun('r-1', 'The well dried up in June.'));
+    const view = render(<PretestPanel surveyId="copy-1" canEdit copyOf="s-1" />);
 
-    fireEvent.click(view.getByRole('button', { name: 'Interview new AI respondents' }));
-    await waitFor(() => expect(view.getByText('The road floods.')).toBeTruthy());
-    const menu = view.getByRole('combobox', { name: 'Run' }) as HTMLSelectElement;
-    expect([...menu.options].map((option) => option.value)).toEqual(['r-2', 'r-1']);
-
-    fireEvent.change(menu, { target: { value: 'r-1' } });
-    await waitFor(() => expect(view.getByText('The well dried up in June.')).toBeTruthy());
-    expect(fetchPretestRun).toHaveBeenLastCalledWith('s-1', 'r-1');
+    await waitFor(() => expect(view.getByText('What to fix before the pilot (3)')).toBeTruthy());
+    fireEvent.click(view.getByRole('button', { name: /“Household size” refuses an answer/ }));
+    expect(view.getByText('They answered: 14 · 16')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Try again with the latest form of s-1' })).toBeTruthy();
+    expect(view.queryByRole('button', { name: /Make a test copy/ })).toBeNull();
   });
 
-  it('says why when the AI could not be used', async () => {
-    pretestWithPeople.mockRejectedValue(new Error('AI features are not set up on this server.'));
-    const view = render(<PretestPanel surveyId="s-1" canUseAi />);
-    fireEvent.click(view.getByRole('button', { name: 'Interview AI respondents' }));
-    await waitFor(() => expect(view.getByRole('alert').textContent).toContain('not set up'));
+  it('still shows the kept run when the form could not be tested', async () => {
+    pretestForm.mockRejectedValue(new Error('This form is too complex.'));
+    fetchPretestRuns.mockResolvedValue([aRun('r-1', 'The road floods.')]);
+    fetchPretestRun.mockResolvedValue(aRun('r-1', 'The road floods.'));
+    const view = render(<PretestPanel surveyId="copy-1" canEdit copyOf="s-1" />);
+    await waitFor(() => expect(view.getByRole('alert').textContent).toContain('too complex'));
+    expect(view.getByText('What to fix before the pilot (1)')).toBeTruthy();
   });
 
-  it('leaves AI respondents out for viewers', () => {
-    const view = render(<PretestPanel surveyId="s-1" canUseAi={false} />);
-    expect(view.queryByRole('button', { name: 'Interview AI respondents' })).toBeNull();
+  it('leaves making a test copy out for viewers', () => {
+    const view = render(<PretestPanel surveyId="s-1" canEdit={false} />);
+    expect(view.queryByRole('button', { name: /Make a test copy/ })).toBeNull();
+    expect(view.getByRole('button', { name: 'Only test the form' })).toBeTruthy();
   });
 });

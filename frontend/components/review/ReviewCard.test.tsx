@@ -1,3 +1,4 @@
+import { cloneElement } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import ReviewCard from './ReviewCard';
@@ -65,6 +66,12 @@ describe('What a decision means', () => {
     expect(view.getByText('The data is fine to use.')).toBeTruthy();
     expect(view.getByText('You’re waiting for an answer from the field.')).toBeTruthy();
     expect(view.container.textContent).toContain('Your decision is saved in Kobo too.');
+  });
+
+  it('does not speak of Kobo on a sample survey', () => {
+    const view = render(cloneElement(card(1, null), { sentToKobo: false }));
+    expect(view.container.textContent).toContain('You can change your decision any time.');
+    expect(view.container.textContent).not.toContain('Kobo');
   });
 
   it('is tucked away after ten decisions, and comes back on request', () => {

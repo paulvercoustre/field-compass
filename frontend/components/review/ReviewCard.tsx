@@ -153,6 +153,8 @@ interface ReviewCardProps {
   /** A line saying a check is still under way and may add findings. */
   pending?: string;
   canEdit: boolean;
+  /** False on a sample survey, whose decisions stay in Field Compass. */
+  sentToKobo?: boolean;
   shortcuts: boolean;
   /** The note as typed, and as last saved. */
   note: string;
@@ -182,6 +184,7 @@ const ReviewCard: React.FC<ReviewCardProps> = ({
   onToggleAllChecks,
   pending,
   canEdit,
+  sentToKobo = true,
   shortcuts,
   note,
   onNoteChange,
@@ -385,7 +388,11 @@ const ReviewCard: React.FC<ReviewCardProps> = ({
             </div>
             {explain && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-gray-200 pt-2.5 text-[13px] text-gray-600 dark:border-gray-800 dark:text-gray-400">
-                <p>Your decision is saved in Kobo too. You can change it any time.</p>
+                <p>
+                  {sentToKobo
+                    ? 'Your decision is saved in Kobo too. You can change it any time.'
+                    : 'You can change your decision any time.'}
+                </p>
                 {explainAsked && (
                   <button
                     type="button"

@@ -30,7 +30,9 @@ export const useKoboUpdates = (onLanded?: () => void) => {
   const [startError, setStartError] = useState<string | null>(null);
 
   const surveyId = selectedSurvey?.survey_id;
-  const canPull = selectedSurvey?.permission !== 'viewer';
+  // A sample survey's submissions are made up: there is nothing to get from Kobo.
+  const fromKobo = !selectedSurvey?.is_sample;
+  const canPull = fromKobo && selectedSurvey?.permission !== 'viewer';
   const run = surveyId ? latestRunFor(surveyId) : null;
   const pulling = busy(run);
 
@@ -97,6 +99,7 @@ export const useKoboUpdates = (onLanded?: () => void) => {
     clearStartError: () => setStartError(null),
     disabled: !surveyId,
     canPull,
+    fromKobo,
     status,
   };
 };
@@ -124,6 +127,7 @@ const recheckLabel = (run: RunSummary | null): string | null => {
 const label = (updates: KoboUpdatesState): string | null => {
   const rechecking = recheckLabel(updates.run);
   if (rechecking) return rechecking;
+  if (!updates.fromKobo) return null;
   if (updates.pulling) return 'Updating from Kobo…';
   const { status } = updates;
   if (!status) return null;

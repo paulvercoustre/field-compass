@@ -222,16 +222,31 @@ const FLOWS = {
     await page.getByText('No meals yesterday').waitFor();
     assert(!(await page.getByText('Unknown question').isVisible()), 'ai: a suggestion the form refuses is not offered');
 
+    const submissions = async (id) => (await app.api('GET', `/submissions/facets?survey_id=${id}`)).body.tabs.all;
+    const before = await submissions('{kobo}');
     await app.go('/surveys/{kobo}/form/pretest');
-    const kept = async () => (await app.api('GET', '/surveys/{kobo}/pretest/runs')).body.length;
-    const before = await kept();
-    await page.getByRole('button', { name: /^Interview (new )?AI respondents$/ }).click();
-    await until('the run to be kept', async () => (await kept()) === before + 1);
-    // A run is still there after a reload.
-    await page.reload();
+    await page.getByRole('button', { name: 'Make a test copy' }).click();
+    await page.getByRole('button', { name: 'Make test copy' }).click();
+    // It opens by itself, on its submissions.
+    await page.getByText('Test copy.').waitFor({ timeout: 60_000 });
+    const copy = new URL(page.url()).pathname.split('/')[2];
+    assert((await submissions(copy)) > 80, 'ai: a test copy is full of made-up interviews');
+    assert((await submissions('{kobo}')) === before, 'ai: the survey it copies gets none of them');
+    await until('the made-up interviews to be checked', async () => {
+      await app.go(`/surveys/${copy}/submissions`);
+      return page.getByRole('tab', { name: /^Needs review [1-9]/ }).isVisible();
+    });
+    await app.shot('flow-ai-copy');
+
+    await page.getByRole('button', { name: 'See what to fix' }).click();
     await page.getByText('Widow, 68, lives alone').first().waitFor({ timeout: 60_000 });
-    await app.shot('flow-ai', { fullPage: true });
-    assert(true, 'ai: respondents are written, interviewed and kept');
+    await app.shot('flow-ai-fix', { fullPage: true });
+    assert(true, 'ai: what the form got wrong is listed, with who met it');
+
+    await page.getByRole('button', { name: 'Delete this copy' }).click();
+    await page.getByRole('button', { name: 'Delete copy', exact: true }).click();
+    await page.getByText('Test copy.').waitFor({ state: 'hidden' });
+    assert((await app.api('GET', `/surveys/${copy}`)).status === 404, 'ai: a test copy can be deleted');
   },
 };
 
