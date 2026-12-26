@@ -167,7 +167,7 @@ export const FormResults: React.FC<{ report: PretestReport }> = ({ report }) => 
       <CardHeader
         className="px-5 py-4"
         title="Test interviews"
-        description={`${count(report.interviews, 'made-up interview')} reached ${report.questions_reached} of ${count(report.questions, 'question')}. The shortest asked ${report.shortest}, the longest ${report.longest}.`}
+        description={`${count(report.interviews, 'simulated interview')} reached ${report.questions_reached} of ${count(report.questions, 'question')}. The shortest asked ${report.shortest}, the longest ${report.longest}.`}
       />
       <ul className={`border-t border-gray-100 dark:border-gray-800 ${LIST}`}>
         {report.findings.length === 0 && (

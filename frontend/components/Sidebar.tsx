@@ -217,7 +217,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                           )}
                           {copy && (
                             <span className="ml-auto flex-shrink-0 rounded bg-amber-50 px-1.5 py-px text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20">
-                              Made up
+                              Test data
                             </span>
                           )}
                           <PermissionBadge permission={survey.permission} />

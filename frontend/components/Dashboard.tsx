@@ -664,7 +664,7 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
                   Until then, see how your survey will look with data in it, and find what your form gets wrong.
                 </p>
                 <div className="mt-5">
-                  <MakeTestCopy surveyId={surveyId} label="Try it with made-up data" />
+                  <MakeTestCopy surveyId={surveyId} label="Try it with test data" />
                 </div>
               </>
             )}

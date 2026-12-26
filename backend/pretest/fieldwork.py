@@ -174,7 +174,7 @@ class _Household(MadeUp):
             yield f"{rng.uniform(0, 0.2):.5f} {rng.uniform(0, 0.2):.5f} 0 {rng.randint(3, 12)}"
         elif kind == "text" and not item.question.constraint:
             words = self.survey.words.get(item.name)
-            yield self.survey.next_words(item.name, words) if words else "Made-up answer"
+            yield self.survey.next_words(item.name, words) if words else "Test answer"
 
     def _weights(self, item: Item, options: Sequence[Choice]) -> list[float]:
         favoured = self.survey.ways_in.get(item.name)

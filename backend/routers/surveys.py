@@ -292,7 +292,7 @@ def update_survey(
     if survey_update.kobo_asset_id and sample_survey.is_sample(survey):
         raise HTTPException(
             status_code=400,
-            detail="A sample survey can't be linked to Kobo: its submissions are made up. "
+            detail="A sample survey can't be linked to Kobo: its submissions are samples, not real answers. "
             "Add a survey for your Kobo project instead.",
         )
     if survey_update.kobo_asset_id is not None:

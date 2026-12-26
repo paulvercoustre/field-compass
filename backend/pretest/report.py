@@ -528,7 +528,7 @@ class Pretest:
             )
         return result(
             NEVER,
-            f"No made-up answers made it flag, in {TRIES} tries aimed at it. Check its formula.",
+            f"No simulated answers made it flag, in {TRIES} tries aimed at it. Check its formula.",
         )
 
     def _built_in(self, walks: list[Walk]) -> list[CheckResult]:
@@ -555,7 +555,7 @@ class Pretest:
                 results.append(tests[key](copy.deepcopy(longest.data)))
             else:
                 why = {
-                    "sampling": "Made-up answers can't stand in for your sampling frame.",
+                    "sampling": "Simulated answers can't stand in for your sampling frame.",
                     "ai_review": "The AI review reads real answers.",
                 }
                 results.append(CheckResult(key, True, NOT_TESTED, why.get(key, "")))

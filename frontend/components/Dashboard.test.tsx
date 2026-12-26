@@ -238,7 +238,7 @@ describe('Dashboard review loop', () => {
     }));
     const view = render(<Dashboard />);
     await waitFor(() => expect(view.getByText('No submissions yet')).toBeTruthy());
-    expect(view.getByRole('button', { name: 'Try it with made-up data' })).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Try it with test data' })).toBeTruthy();
     expect(view.queryByRole('tab', { name: /Needs review/ })).toBeNull();
   });
 

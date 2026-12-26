@@ -46,7 +46,7 @@ const RunSelect: React.FC<{ runs: PretestRunSummary[]; value: string; onChange: 
 
 /**
  * Testing the form before the pilot. On a survey: make a test copy, or only
- * try the form's logic. On a test copy: what its made-up interviews ran into.
+ * try the form's logic. On a test copy: what its simulated interviews ran into.
  * Runs with AI respondents are kept: the newest is open, with more than one
  * the others are in a menu.
  */
@@ -125,7 +125,7 @@ const PretestPanel: React.FC<PretestPanelProps> = ({ surveyId, canEdit, labelCol
           <CardHeader
             className=""
             title="Try the survey before the pilot"
-            description="A test copy is this survey with made-up interviews in it: see how every page will look, what the checks catch, and what to fix in the form. Nothing is added to your submissions or sent to Kobo."
+            description="A test copy is this survey with simulated interviews in it: see how every page will look, what the checks catch, and what to fix in the form. Nothing is added to your submissions or sent to Kobo."
           />
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {canEdit && <MakeTestCopy surveyId={surveyId} label="Make a test copy" />}

@@ -79,8 +79,8 @@ const WhatToFix: React.FC<WhatToFixProps> = ({ form, people, actions }) => {
             title={fixes.length > 0 ? `What to fix before the pilot (${fixes.length})` : 'Nothing to fix'}
             description={
               fixes.length > 0
-                ? 'What the made-up interviews ran into, in the form and in the checks.'
-                : 'Every made-up interview got through the form, and the checks behaved.'
+                ? 'What the simulated interviews ran into, in the form and in the checks.'
+                : 'Every simulated interview got through the form, and the checks behaved.'
             }
           />
           {actions}
@@ -122,7 +122,7 @@ const WhatToFix: React.FC<WhatToFixProps> = ({ form, people, actions }) => {
         <Card>
           <CardHeader
             title="The respondents"
-            description={`${count(people.people, 'person', 'people')} the AI made up, and everything they answered.`}
+            description={`${count(people.people, 'person', 'people')} simulated by AI, and everything they answered.`}
           />
           <Interviews interviews={people.interviews} />
         </Card>

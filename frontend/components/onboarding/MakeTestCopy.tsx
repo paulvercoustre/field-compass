@@ -9,8 +9,8 @@ import Dialog from '../ui/Dialog';
 const CONTENTS = [
   ['Your form, settings and checks', 'Copied as they are now. Your survey itself is not touched.'],
   [
-    '100 made-up interviews',
-    'By six made-up enumerators, over two and a half weeks. One of them rushes on purpose, so you see what the checks catch.',
+    '100 simulated interviews',
+    'By six simulated enumerators, over two and a half weeks. One of them rushes on purpose, so you see what the checks catch.',
   ],
   [
     'What to fix in the form',
@@ -24,7 +24,7 @@ interface MakeTestCopyProps {
   variant?: 'primary' | 'secondary';
 }
 
-/** Makes a test copy of the survey, full of made-up interviews, and opens it. */
+/** Makes a test copy of the survey, full of simulated interviews, and opens it. */
 const MakeTestCopy: React.FC<MakeTestCopyProps> = ({ surveyId, label, variant = 'primary' }) => {
   const { refreshSurveys, setSelectedSurvey } = useSurvey();
   const { navigate } = useNavigation();

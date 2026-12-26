@@ -54,7 +54,7 @@ INSTRUCTIONS = """Field Compass runs data quality checks on KoboToolbox surveys.
 Setting up, when the user is new or list_surveys has nothing:
 1. get_setup says what is done and what is still to do, with the page for each step.
 2. Connecting Kobo happens in Field Compass, on the page get_setup links to. Never ask the user for their Kobo API key or password in the chat: send them to that page.
-3. Without a Kobo project at hand, add_sample_survey adds a survey of made-up submissions to try everything on.
+3. Without a Kobo project at hand, add_sample_survey adds a survey of sample submissions to try everything on.
 4. list_kobo_projects, then add_survey for the project the user picks. Its submissions start coming in from Kobo on their own, and its suggested checks turn on by themselves once enough are in; turn_on_suggested_checks does it now.
 5. get_survey_settings shows a survey's identifiers, "don't know" codes, collection period, interview length and built-in checks; its owner can change them with update_survey_settings.
 
@@ -71,7 +71,7 @@ Writing checks:
 4. test_check each check before saving: it says what is wrong with the formula and how many submissions it would flag, with examples.
 5. create_checks to save them. They run on the survey's submissions seconds later.
 
-Before the pilot, pretest_form tests the form and its checks with made-up interviews. Run it without people first: it finds questions no one reaches, constraints that refuse everything and checks that never fire. Then read the form and play realistic people who differ from one another, open answers included, and give it their answers: it says what the form refused, skipped or flagged. Write what each person would really say, not what the skip logic and constraints want.
+Before the pilot, pretest_form tests the form and its checks with simulated interviews. Run it without people first: it finds questions no one reaches, constraints that refuse everything and checks that never fire. Then read the form and play realistic people who differ from one another, open answers included, and give it their answers: it says what the form refused, skipped or flagged. Write what each person would really say, not what the skip logic and constraints want.
 
 Prefer checks of consistency between answers. Single-answer ranges belong in the form's own constraints. Use list_checks to see what exists before adding."""
 
@@ -325,11 +325,11 @@ def pretest_form(
         list[PersonInput] | None,
         Field(
             max_length=MAX_PEOPLE,
-            description="People you play, with their answers; omit to try every question and check with made-up answers",
+            description="People you play, with their answers; omit to try every question and check with simulated answers",
         ),
     ] = None,
 ) -> dict[str, Any]:
-    """Test the form and its checks before fieldwork, with made-up interviews. Without people: which questions no one reaches, which constraints refuse everything, and which checks never fire. With people you play: what the form refused, skipped or flagged. Nothing is saved or sent to Kobo, and no submission is read."""
+    """Test the form and its checks before fieldwork, with simulated interviews. Without people: which questions no one reaches, which constraints refuse everything, and which checks never fire. With people you play: what the form refused, skipped or flagged. Nothing is saved or sent to Kobo, and no submission is read."""
     with _session() as db:
         user = _caller(db, _TESTS)
         survey = _survey(db, user, survey_id)

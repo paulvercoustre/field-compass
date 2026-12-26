@@ -261,7 +261,7 @@ const FormTestPage: React.FC = () => {
         {running === 'form' && (
           <div role="status" className="flex items-center justify-center gap-3 py-10 text-gray-600 dark:text-gray-400">
             <Spinner size="sm" />
-            Checking the form and running made-up interviews through it…
+            Checking the form and running simulated interviews through it…
           </div>
         )}
 

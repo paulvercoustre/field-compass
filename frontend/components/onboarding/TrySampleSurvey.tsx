@@ -36,8 +36,8 @@ const TrySampleSurvey: React.FC = () => {
       <div className="min-w-0 flex-[1_1_16rem]">
         <p className="text-sm font-semibold text-gray-900 dark:text-white">No Kobo project at hand?</p>
         <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
-          Try everything on a sample survey: made-up submissions from a household survey, with problems for the checks
-          to find.
+          Try everything on a sample survey: submissions from a household survey (not real answers), with problems for
+          the checks to find.
         </p>
         {error && (
           <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">

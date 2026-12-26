@@ -43,7 +43,8 @@ const DeleteCopy: React.FC<{ surveyId: string; name: string; of: string }> = ({ 
         onCancel={() => setOpen(false)}
       >
         <p>
-          {name}, its made-up interviews and what they found are deleted for good. The survey it copies is not touched.
+          {name}, its simulated interviews and what they found are deleted for good. The survey it copies is not
+          touched.
         </p>
         {error && <Banner tone="error">{error}</Banner>}
       </ConfirmDialog>
@@ -52,7 +53,7 @@ const DeleteCopy: React.FC<{ surveyId: string; name: string; of: string }> = ({ 
 };
 
 /**
- * Along the top of a sample survey's pages: its submissions are made up, and
+ * Along the top of a sample survey's pages: its submissions are samples, and
  * what is decided here stays here. Says how to start on real data; on a test
  * copy, how to be rid of it.
  */
@@ -66,8 +67,8 @@ const SampleSurveyBanner: React.FC = () => {
       <p>
         <span className="font-semibold">{copy ? 'Test copy.' : 'Sample survey.'}</span>{' '}
         {copy
-          ? 'These interviews are made up from your form. What you do here stays here: nothing goes to Kobo or to your real survey.'
-          : 'Its submissions are made up, and what you approve or flag here stays here: nothing goes to Kobo.'}
+          ? 'Simulated interviews, generated from your form. No real respondents. Nothing you do here goes to Kobo or to your real survey.'
+          : 'Its submissions are samples, not real answers, and what you approve or flag here stays here: nothing goes to Kobo.'}
       </p>
       {copy ? (
         <>
