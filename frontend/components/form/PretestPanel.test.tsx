@@ -1,14 +1,18 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PeopleReport, PretestReport } from '../../services/pretestApi';
+import type { PeopleReport, PretestReport, PretestRun } from '../../services/pretestApi';
 import PretestPanel from './PretestPanel';
 
 const pretestForm = vi.fn();
 const pretestWithPeople = vi.fn();
+const fetchPretestRuns = vi.fn();
+const fetchPretestRun = vi.fn();
 
 vi.mock('../../services/pretestApi', () => ({
   pretestForm: (...args: unknown[]) => pretestForm(...args),
   pretestWithPeople: (...args: unknown[]) => pretestWithPeople(...args),
+  fetchPretestRuns: (...args: unknown[]) => fetchPretestRuns(...args),
+  fetchPretestRun: (...args: unknown[]) => fetchPretestRun(...args),
 }));
 
 const REPORT: PretestReport = {
@@ -57,9 +61,24 @@ const PEOPLE: PeopleReport = {
   ],
 };
 
+const aRun = (run_id: string, said: string): PretestRun => ({
+  run_id,
+  created_at: '2026-12-24T10:00:00Z',
+  created_by: 'paul',
+  people: 12,
+  problems: 1,
+  report: {
+    ...PEOPLE,
+    interviews: [{ ...PEOPLE.interviews[0], answers: [{ question: '“Comments”', answer: said }] }],
+  },
+});
+
 describe('PretestPanel', () => {
   afterEach(cleanup);
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fetchPretestRuns.mockResolvedValue([]);
+  });
 
   it('shows what is wrong with the form, and the checks that need a look first', async () => {
     pretestForm.mockResolvedValue(REPORT);
@@ -77,13 +96,31 @@ describe('PretestPanel', () => {
   });
 
   it('shows what happened to the AI respondents, and what they said', async () => {
-    pretestWithPeople.mockResolvedValue(PEOPLE);
+    pretestWithPeople.mockResolvedValue(aRun('r-1', 'The well dried up in June.'));
     const view = render(<PretestPanel surveyId="s-1" canUseAi />);
     fireEvent.click(view.getByRole('button', { name: 'Interview AI respondents' }));
 
     await waitFor(() => expect(view.getByText('“Household size”')).toBeTruthy());
     expect(view.getByText('2 of 12 respondents')).toBeTruthy();
     expect(view.getByText('The well dried up in June.')).toBeTruthy();
+  });
+
+  it('opens the last run, and keeps it when new people are interviewed', async () => {
+    const earlier = aRun('r-1', 'The well dried up in June.');
+    fetchPretestRuns.mockResolvedValue([earlier]);
+    fetchPretestRun.mockResolvedValue(earlier);
+    pretestWithPeople.mockResolvedValue(aRun('r-2', 'The road floods.'));
+    const view = render(<PretestPanel surveyId="s-1" canUseAi />);
+    await waitFor(() => expect(view.getByText('The well dried up in June.')).toBeTruthy());
+
+    fireEvent.click(view.getByRole('button', { name: 'Interview new AI respondents' }));
+    await waitFor(() => expect(view.getByText('The road floods.')).toBeTruthy());
+    const menu = view.getByRole('combobox', { name: 'Run' }) as HTMLSelectElement;
+    expect([...menu.options].map((option) => option.value)).toEqual(['r-2', 'r-1']);
+
+    fireEvent.change(menu, { target: { value: 'r-1' } });
+    await waitFor(() => expect(view.getByText('The well dried up in June.')).toBeTruthy());
+    expect(fetchPretestRun).toHaveBeenLastCalledWith('s-1', 'r-1');
   });
 
   it('says why when the AI could not be used', async () => {

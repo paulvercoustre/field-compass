@@ -638,6 +638,25 @@ CREATE INDEX idx_form_changes_survey_detected ON form_changes(survey_id, detecte
 COMMENT ON TABLE form_changes IS 'Detected changes to a survey''s Kobo form during collection (pull or manual refresh)';
 
 -- ============================================================================
+-- Table: pretest_runs
+-- ============================================================================
+
+CREATE TABLE pretest_runs (
+    run_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    survey_id UUID NOT NULL REFERENCES survey_configs(survey_id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID REFERENCES users(user_id) ON DELETE SET NULL,
+    people INTEGER NOT NULL,
+    problems INTEGER NOT NULL,
+    respondents JSONB NOT NULL,
+    report JSONB NOT NULL
+);
+
+CREATE INDEX idx_pretest_runs_survey_created ON pretest_runs(survey_id, created_at DESC);
+
+COMMENT ON TABLE pretest_runs IS 'Interviews with AI respondents, made up to test a survey''s form: never submissions';
+
+-- ============================================================================
 -- Indexes for Performance
 -- ============================================================================
 

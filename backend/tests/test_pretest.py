@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from database.models import AIUsage, SubmissionCurrent, SurveyConfig, ValidationRule
+from database.models import AIUsage, PretestRun, SubmissionCurrent, SurveyConfig, ValidationRule
 from forms.schema import load_form_schema
 from pretest import writer
 from pretest.expressions import Unreadable, constants, evaluate, holds
@@ -224,6 +224,15 @@ class TestTheForm:
         # Someone played has no more entries than they gave.
         walk = interview(source, {"size": 5, "people": [{"fifth": "x"}]})
         assert "fifth" not in walk.shown
+
+    @pytest.mark.parametrize("count", ["0", 0])
+    def test_a_repeat_the_form_sets_to_none(self, count):
+        source = form(
+            {"type": "begin_repeat", "name": "people", "repeat_count": count},
+            _q("text", "name"),
+            {"type": "end_repeat"},
+        )
+        assert ("never_shown", "name") in kinds(pretested(source))
 
     def test_a_question_no_one_reaches(self):
         assert ("never_shown", "child_age") in kinds(pretested(UNREACHABLE))
@@ -595,11 +604,48 @@ class TestFromTheApp:
         ):
             reply = client.post(f"/api/surveys/{survey_id}/pretest/people")
         assert reply.status_code == 200, reply.text
-        flagged = [p for p in reply.json()["problems"] if p["kind"] == "flagged_by_check"]
+        run = reply.json()
+        flagged = [p for p in run["report"]["problems"] if p["kind"] == "flagged_by_check"]
         assert "More young children than people" in [p["subject"] for p in flagged]
         with TestingSessionLocal() as db:
             rows = db.query(AIUsage).filter(AIUsage.feature == "pretest").all()
             assert [row.output_tokens for row in rows] == [2000 * len(writer.KINDS)]
+
+    def test_every_run_with_people_is_kept(self, client):  # noqa: F811
+        with TestingSessionLocal() as db:
+            survey_id, other = (str(_survey(db, HEALTHY).survey_id) for _ in range(2))
+        runs = f"/api/surveys/{survey_id}/pretest/runs"
+        assert client.get(runs).json() == []
+        before = _stored_rows()
+        with (
+            patch("routers.pretest.provider_for", return_value=None),
+            patch("pretest.writer.operator_provider", return_value=SimpleNamespace()),
+        ):
+            made = []
+            for age in ("40", "130"):
+                with patch.object(ai_service, "ai", _AI(_reply("a farmer", age=age))):
+                    reply = client.post(f"/api/surveys/{survey_id}/pretest/people")
+                assert reply.status_code == 200, reply.text
+                made.append(reply.json())
+
+        listed = client.get(runs).json()
+        assert [row["run_id"] for row in listed] == [made[1]["run_id"], made[0]["run_id"]]
+        assert "report" not in listed[0]
+        for run in made:
+            kept = client.get(f"{runs}/{run['run_id']}").json()
+            assert kept["report"] == run["report"]
+            assert (kept["people"], kept["problems"]) == (
+                len(run["report"]["interviews"]),
+                len(run["report"]["problems"]),
+            )
+        with TestingSessionLocal() as db:
+            row = db.get(PretestRun, uuid.UUID(made[1]["run_id"]))
+            assert row and row.respondents[0]["answers"]["age"] == "130"
+        # Never among the submissions, nor in another survey's runs.
+        assert _stored_rows() == before
+        assert client.get(f"/api/surveys/{other}/pretest/runs").json() == []
+        missing = client.get(f"/api/surveys/{other}/pretest/runs/{made[0]['run_id']}")
+        assert missing.status_code == 404
 
     def test_the_ai_failing_is_said_in_words(self, client):  # noqa: F811
         survey_id = _sample()
