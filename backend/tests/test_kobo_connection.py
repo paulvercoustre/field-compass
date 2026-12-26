@@ -2,7 +2,7 @@
 Connecting a Kobo account: server and API key saved together, only once Kobo
 accepts the key.
 
-Kobo itself is replaced by a fake `requests.get`; everything else -- auth,
+Kobo itself is replaced by a fake `Session.get`; everything else -- auth,
 encryption, the database -- is the real stack from test_auth_endpoints.
 """
 
@@ -39,7 +39,7 @@ def kobo(monkeypatch):
     calls = []
     state = {"assets_status": None, "raise": None, "location": None}
 
-    def fake_get(url, params=None, headers=None, timeout=None, allow_redirects=True):
+    def fake_get(_session, url, params=None, headers=None, timeout=None, allow_redirects=True):
         # Checked addresses only: where an answer redirects to was not.
         assert allow_redirects is False
         calls.append(url)
@@ -55,7 +55,7 @@ def kobo(monkeypatch):
             return FakeResponse(200, {"username": "jdoe", "email": "jdoe@example.org"})
         return FakeResponse(404)
 
-    monkeypatch.setattr(users_router.requests, "get", fake_get)
+    monkeypatch.setattr(users_router.requests.Session, "get", fake_get)
     return {"calls": calls, "state": state}
 
 

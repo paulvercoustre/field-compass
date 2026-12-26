@@ -57,7 +57,7 @@
       <article class="legal__body">
         <p class="eyebrow">Legal</p>
         <h1>Data processing agreement</h1>
-        <p class="legal__meta">Last updated: 9 December 2026 · Part of the <a href="/terms/">terms of service</a> · <a href="#annex-ii">Security measures</a> · <a href="/privacy/#sub-processors">Sub-processors</a></p>
+        <p class="legal__meta">Last updated: 26 December 2026 · Part of the <a href="/terms/">terms of service</a> · <a href="#annex-ii">Security measures</a> · <a href="/privacy/#sub-processors">Sub-processors</a></p>
 
         <h2 id="parties">1. Parties, roles and scope</h2>
         <p><span class="legal__n">1.1</span> This agreement is between Fieldcompass.org, an NGO based in Paris, France ("we"), and the organisation that uses Field Compass to process survey data (the "customer"). It forms part of the Field Compass <a href="/terms/">terms of service</a>, and the person who creates an account for the customer accepts it with them. A customer can ask for a copy signed by both parties at <a href="mailto:privacy@fieldcompass.org">privacy@fieldcompass.org</a>.</p>
@@ -172,7 +172,7 @@
               <tr><td data-label="Area">Backups</td><td data-label="Measure">Nightly, to Azure Blob storage, with an add-only key: the server cannot read, replace or delete them. Daily copies are kept 14 days, weekly ones 90 days, and deleted copies 7 more days.</td></tr>
               <tr><td data-label="Area">Data minimisation</td><td data-label="Measure">AI review reads only the questions the owner picks, and skips don't-know answers. Owners can use their own AI provider, or leave AI off, and can turn external AI assistant access off per survey. Recordings are processed in a temporary folder deleted after each job.</td></tr>
               <tr><td data-label="Area">Deletion</td><td data-label="Measure">Deleting a survey deletes all its data in one transaction. Deleting an account deletes the surveys it owns. Backup copies are gone within 97 days.</td></tr>
-              <tr><td data-label="Area">Logs</td><td data-label="Measure">Logs name users by ID, not email, and each service keeps at most 5 files of 10 MB. The app uses no analytics or error-tracking services.</td></tr>
+              <tr><td data-label="Area">Logs</td><td data-label="Measure">Logs name users by ID, not email, and each service keeps at most 5 files of 10 MB. Errors are recorded with Sentry (Annex III), without request contents, cookies or the data being processed, and with email and IP addresses removed before sending. The app uses no analytics services.</td></tr>
               <tr><td data-label="Area">Breach response</td><td data-label="Measure">A written procedure: customers are told within 48 hours of Field Compass becoming aware of a breach, and the CNIL within 72 hours when users' own data is at risk.</td></tr>
             </tbody>
           </table>
