@@ -223,10 +223,15 @@ const FLOWS = {
     assert(!(await page.getByText('Unknown question').isVisible()), 'ai: a suggestion the form refuses is not offered');
 
     await app.go('/surveys/{kobo}/form/pretest');
-    await page.getByRole('button', { name: 'Interview AI respondents' }).click();
+    const kept = async () => (await app.api('GET', '/surveys/{kobo}/pretest/runs')).body.length;
+    const before = await kept();
+    await page.getByRole('button', { name: /^Interview (new )?AI respondents$/ }).click();
+    await until('the run to be kept', async () => (await kept()) === before + 1);
+    // A run is still there after a reload.
+    await page.reload();
     await page.getByText('Widow, 68, lives alone').first().waitFor({ timeout: 60_000 });
     await app.shot('flow-ai', { fullPage: true });
-    assert(true, 'ai: respondents are written and interviewed');
+    assert(true, 'ai: respondents are written, interviewed and kept');
   },
 };
 
