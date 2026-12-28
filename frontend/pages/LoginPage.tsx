@@ -194,6 +194,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start }) => {
                     id="username"
                     type="text"
                     autoComplete="username"
+                    maxLength={100}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     required
@@ -210,6 +211,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start }) => {
                     id="fullName"
                     type="text"
                     autoComplete="name"
+                    maxLength={255}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className={inputClass}

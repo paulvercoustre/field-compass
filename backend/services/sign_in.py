@@ -39,7 +39,13 @@ from sqlalchemy.orm import Session
 
 from database.models import User, UserIdentity
 from services import invitations
-from services.auth import ALGORITHM, SECRET_KEY, TERMS_VERSION, get_user_by_email
+from services.auth import (
+    ALGORITHM,
+    MAX_FULL_NAME,
+    SECRET_KEY,
+    TERMS_VERSION,
+    get_user_by_email,
+)
 from settings import get_settings
 
 GOOGLE = "google"
@@ -395,7 +401,7 @@ def create_account(
         email=person.email,
         username=unique_username(db, person.email),
         password_hash=None,
-        full_name=(full_name or person.name or "").strip() or None,
+        full_name=(full_name or person.name or "").strip()[:MAX_FULL_NAME] or None,
         terms_accepted_at=now,
         terms_version=TERMS_VERSION,
     )

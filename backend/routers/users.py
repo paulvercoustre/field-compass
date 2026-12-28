@@ -24,6 +24,8 @@ from services import (
 )
 from services.auth import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
+    MAX_FULL_NAME,
+    MAX_USERNAME,
     TERMS_VERSION,
     CurrentUser,
     EmailVerification,
@@ -84,6 +86,27 @@ def auth_options():
     }
 
 
+def _clean_username(username: str) -> str:
+    """The username as it is stored: compare this one with those already taken."""
+    username = username.strip()
+    if not username:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Enter a username")
+    if len(username) > MAX_USERNAME:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Use a username of {MAX_USERNAME} characters or fewer",
+        )
+    return username
+
+
+def _check_full_name(full_name: str | None) -> None:
+    if full_name and len(full_name) > MAX_FULL_NAME:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Use a full name of {MAX_FULL_NAME} characters or fewer",
+        )
+
+
 @router.post("/auth/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 @limiter.limit("10/hour")
 def register(
@@ -108,8 +131,11 @@ def register(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered"
         )
 
+    username = _clean_username(user_data.username)
+    _check_full_name(user_data.full_name)
+
     # Check if username already exists
-    if get_user_by_username(db, user_data.username):
+    if get_user_by_username(db, username):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken"
         )
@@ -124,7 +150,7 @@ def register(
     # Create new user
     user = User(
         email=user_data.email.lower().strip(),
-        username=user_data.username.strip(),
+        username=username,
         password_hash=get_password_hash(user_data.password),
         full_name=user_data.full_name,
         terms_accepted_at=datetime.utcnow(),
@@ -384,13 +410,16 @@ def update_current_user_profile(
     Update the current user's profile.
     """
     # Check username uniqueness if being changed
-    if user_update.username and user_update.username != current_user.username:
-        existing = get_user_by_username(db, user_update.username)
-        if existing:
+    username = current_user.username
+    if user_update.username is not None and user_update.username != username:
+        username = _clean_username(user_update.username)
+        existing = get_user_by_username(db, username)
+        if existing and existing.user_id != current_user.user_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken"
             )
-        current_user.username = user_update.username.strip()
+    _check_full_name(user_update.full_name)
+    current_user.username = username
 
     if user_update.full_name is not None:
         current_user.full_name = user_update.full_name

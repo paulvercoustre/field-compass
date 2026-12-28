@@ -160,6 +160,35 @@ class TestRegister:
         assert response.status_code == 400
         assert response.json()["detail"] == "Username already taken"
 
+    # Phone keyboards add a space after a completed word.
+    @pytest.mark.parametrize(
+        ("name", "detail"),
+        [
+            ({"username": "alice "}, "Username already taken"),
+            ({"username": "   "}, "Enter a username"),
+            ({"username": "a" * 101}, "Use a username of 100 characters or fewer"),
+            ({"full_name": "a" * 256}, "Use a full name of 255 characters or fewer"),
+        ],
+    )
+    def test_a_name_that_cannot_be_stored_is_refused_with_a_reason(self, client, name, detail):
+        register(client)
+        signing_up = {"email": "bob@example.com", "username": "bob"} | name
+        response = register(client, **signing_up)
+        assert (response.status_code, response.json()["detail"]) == (400, detail)
+
+        register(client, email="bob@example.com", username="bob")
+        response = client.put(
+            "/api/users/me", json=name, headers=sign_in(client, "bob@example.com")
+        )
+        assert (response.status_code, response.json()["detail"]) == (400, detail)
+
+    def test_a_space_around_a_free_username_is_dropped(self, client):
+        assert register(client, username=" alice ").json()["username"] == "alice"
+        alice = sign_in(client, "alice@example.com")
+        for typed in ("alice ", "alice"):
+            response = client.put("/api/users/me", json={"username": typed}, headers=alice)
+            assert (response.status_code, response.json()["username"]) == (200, "alice")
+
     def test_duplicate_email_in_different_case_is_rejected_cleanly(self, client):
         """Must be a 400, not a 500.
 

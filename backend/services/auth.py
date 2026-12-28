@@ -94,6 +94,11 @@ class TokenData(BaseModel):
 TERMS_VERSION = "2026-12-26"
 
 
+# What their columns hold (database/models.py).
+MAX_USERNAME = 100
+MAX_FULL_NAME = 255
+
+
 class UserCreate(BaseModel):
     email: str
     username: str
