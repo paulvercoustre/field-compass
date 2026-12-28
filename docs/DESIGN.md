@@ -140,8 +140,4 @@ What a new or changed screen must meet. Some older ones don't yet, so fix what y
 3. **Look at it running**, with the sample survey, in light and dark, wide and at 375 px. A passing test says nothing about layout.
 4. **Put before and after screenshots** in the pull request.
 
-## Still open
-
-- **Where the pre-test lives.** See [PRODUCT.md](PRODUCT.md#still-open).
-
 Past work to build on: the [2026 review](ui-ux-review/REPORT.md) and its [wireframes](ui-ux-review/wireframes). W6 replaces W2.

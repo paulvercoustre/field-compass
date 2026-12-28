@@ -20,7 +20,7 @@ vi.mock('../contexts/NavigationContext', () => ({
   useNavigation: () => ({ navigate }),
 }));
 
-vi.mock('../components/linter/FormLintPanel', () => ({
+vi.mock('../components/form/FormCheckPanel', () => ({
   default: ({ autoRunKey }: { autoRunKey?: number }) => <div>Form check, run {autoRunKey}</div>,
 }));
 

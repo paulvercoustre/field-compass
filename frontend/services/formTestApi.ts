@@ -32,4 +32,4 @@ export const testForm = (form: XlsForm) =>
 
 /** Interviews with people the AI writes. Needs an account, and counts as one AI request. */
 export const testFormWithPeople = (form: XlsForm) =>
-  send<PeopleReport>('/api/form-test/people', form, 'Could not interview AI respondents.');
+  send<PeopleReport>('/api/form-test/people', form, 'Could not interview simulated respondents.');

@@ -303,8 +303,8 @@ class Pretest:
                     "never_shown",
                     ERROR,
                     what,
-                    f"No interview met the condition {' and '.join(f'`{g}`' for g in gates)}, "
-                    f"in {TRIES} tries aimed at it with the values it names.{more}",
+                    f"It appears only when {' and '.join(f'`{g}`' for g in gates)}. "
+                    f"That never came true, in {TRIES} tries aimed at it.{more}",
                     names,
                 )
             )

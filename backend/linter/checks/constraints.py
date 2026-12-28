@@ -267,8 +267,8 @@ def check_unreachable_question(schema: FormSchema, ctx: LintContext) -> Iterable
             question=question,
             message=f"“{headline_label(question, ctx.language)}” can never be shown",
             details=(
-                f"`{question.name}` is relevant when `{ref_name}` is `{value}`, "
-                f"but that value is not in the `{list_name}` list."
+                f"It waits for the answer `{value}` to `{ref_name}`, but `{value}` is not "
+                f"one of the choices (list `{list_name}`)."
             ),
             why_it_matters=(
                 "The question can never display, so it will always be "

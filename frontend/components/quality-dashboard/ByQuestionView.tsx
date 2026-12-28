@@ -358,7 +358,9 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
           {data.timed_submissions > 0 && `, ${data.timed_submissions} with an audit log`}:
         </p>
         <p className="text-sm text-gray-600 dark:text-gray-300">
-          Form check, before collection: {data.form_findings} finding{data.form_findings === 1 ? '' : 's'}
+          {data.form_findings > 0
+            ? 'Form check has things to fix in the form'
+            : 'Form check found nothing in the questions'}
           {onOpenFormCheck && (
             <>
               {' · '}

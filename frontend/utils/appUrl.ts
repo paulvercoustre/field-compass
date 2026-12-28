@@ -72,7 +72,6 @@ export const FORM_TABS = [
   { id: 'questions', label: 'Questions' },
   { id: 'changes', label: 'Changes' },
   { id: 'check', label: 'Form check' },
-  { id: 'pretest', label: 'Pre-test' },
 ] as const;
 
 export type FormTab = (typeof FORM_TABS)[number]['id'];
@@ -113,6 +112,8 @@ export function placeFrom(location: { pathname: string; search: string }): Place
     const view = (Object.keys(SEGMENTS) as SurveyView[]).find((v) => SEGMENTS[v] === parts[2]) ?? 'dashboard';
     const place: Place = { view, surveyId: parts[1] };
     if (TABBED.includes(view)) place.tab = parts[3];
+    // It was a tab of its own; the form check does both.
+    if (view === 'form' && place.tab === 'pretest') place.tab = 'check';
     if (view === 'dashboard') {
       const id = Number(parts[3]);
       place.submissionId = parts[3] && Number.isInteger(id) ? id : null;

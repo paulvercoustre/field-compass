@@ -44,7 +44,7 @@ export const PAGE_HELP: Partial<Record<View, PageHelp>> = {
     lines: [
       'Browse the questionnaire under Questions, including choices, skip logic and constraints.',
       'See every Kobo deployment detected before or during collection under Changes, with any affected checks.',
-      'Run Form check to catch skip-logic, constraint or wording issues in the XLSForm.',
+      'Run Form check before fieldwork for one list of what to fix, and make a test copy to see the survey with data in it.',
     ],
   },
   settings: {

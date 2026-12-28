@@ -66,14 +66,15 @@ describe('FormTestPage', () => {
   it('tests a form without an account, and says nothing of quality checks it has none of', async () => {
     const page = render(<FormTestPage />);
     fireEvent.click(page.getByText('Try it with a sample form'));
-    await page.findByText('“Which other source?” is never shown');
-    expect(page.queryByText('The quality checks')).toBeNull();
+    await page.findByRole('button', { name: /“Which other source\?” is never shown/ });
+    expect(page.getByText('1 thing to fix in your form')).toBeTruthy();
+    expect(page.queryByText(/quality check/)).toBeNull();
   });
 
   it('asks for an account before AI respondents, and still has the form afterwards', async () => {
     const page = render(<FormTestPage />);
     fireEvent.click(page.getByText('Try it with a sample form'));
-    fireEvent.click(await page.findByText('Sign up to interview them'));
+    fireEvent.click(await page.findByText('Create a free account'));
     expect(page.getByText('Create your account')).toBeTruthy();
     expect(page.getByText('Continue with Google').closest('a')?.href).toContain('next=%2Ftest-form');
     expect(testFormWithPeople).not.toHaveBeenCalled();
@@ -83,8 +84,8 @@ describe('FormTestPage', () => {
     user = { email: 'ada@example.org' };
     testFormWithPeople.mockResolvedValue({ people: 12, problems: [], interviews: [] });
     const back = render(<FormTestPage />);
-    fireEvent.click(await back.findByText('Interview them'));
-    await back.findByText('Everyone got through, and no check flagged them.');
+    fireEvent.click(await back.findByRole('button', { name: 'Interview simulated respondents' }));
+    await back.findByText('What the 12 simulated respondents answered');
     expect(testFormWithPeople.mock.calls[0][0]).toEqual(testForm.mock.calls[0][0]);
   });
 
@@ -93,6 +94,6 @@ describe('FormTestPage', () => {
     const page = render(<FormTestPage />);
     fireEvent.click(page.getByText('Try it with a sample form'));
     fireEvent.click(await page.findByText('Try again'));
-    await waitFor(() => expect(page.getByText('Test interviews')).toBeTruthy());
+    await waitFor(() => expect(page.getByText('1 thing to fix in your form')).toBeTruthy());
   });
 });
