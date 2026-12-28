@@ -61,7 +61,8 @@ Use this checklist to ensure all deployment steps are completed.
 - [ ] `alembic upgrade head` verified against a copy of the production
       database, not only against an empty one
 - [ ] Postgres volume backed up before the first deploy that carries a
-      migration -- the deploy rolls back code, never schema
+      migration -- a failed deploy steps the schema back too, which can drop
+      what the migration added (VM_DEPLOYMENT_AZURE.md, "What a deploy does")
 
 ### Security
 - [ ] Database firewall rules configured
@@ -97,10 +98,9 @@ Use this checklist to ensure all deployment steps are completed.
 ## Post-Deployment
 
 ### Monitoring
-- [ ] Application Insights configured (optional)
 - [ ] Logging working correctly
 - [ ] Health check monitoring set up
-- [ ] Error alerts configured (optional)
+- [ ] Error alerts configured in Sentry ([docs/monitoring.md](docs/monitoring.md))
 
 ### Documentation
 - [ ] Deployment URL documented
@@ -131,19 +131,18 @@ If deployment fails:
 2. [ ] Check application logs
 3. [ ] Verify environment variables
 4. [ ] Test database connectivity
-5. [ ] Rollback to previous deployment if needed
+5. [ ] The deploy rolls back by itself when its health check fails; to do it by hand, see VM_DEPLOYMENT_AZURE.md, "Rolling back by hand"
 6. [ ] Fix issues and redeploy
 
 ## Notes
 
 - **Authentication**: ✅ Fully implemented with JWT tokens, user registration, and login.
 - **Kobo API Keys**: ✅ Per-user encrypted storage (no longer uses global ENV variable).
-- **Testing**: ~60 automated tests in backend. Frontend tests not yet implemented.
-- **Monitoring**: Basic health checks only. Consider Application Insights for production.
+- **Testing**: Backend and frontend tests run in CI on every pull request, and before every deploy.
+- **Monitoring**: Uptime, errors and the nightly backup: see [docs/monitoring.md](docs/monitoring.md).
 
 ---
 
-**Last Updated**: January 2025
 **Deployed By**: ________________
 **Deployment Date**: ________________
 

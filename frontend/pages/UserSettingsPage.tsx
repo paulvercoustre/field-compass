@@ -185,6 +185,7 @@ const UserSettingsPage: React.FC<UserSettingsPageProps> = ({ requestedTab, onTab
                   <input
                     id="account-username"
                     type="text"
+                    maxLength={100}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     className="w-full px-4 py-2.5 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg shadow-xs text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
@@ -201,6 +202,7 @@ const UserSettingsPage: React.FC<UserSettingsPageProps> = ({ requestedTab, onTab
                   <input
                     id="account-full-name"
                     type="text"
+                    maxLength={255}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="w-full px-4 py-2.5 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg shadow-xs text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
