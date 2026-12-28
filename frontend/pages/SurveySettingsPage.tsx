@@ -430,7 +430,8 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
       switch (section) {
         case 'basicInfo':
           update.survey_name = surveyName;
-          update.kobo_asset_id = pickedAssetId;
+          // None on a sample survey: null leaves it so.
+          update.kobo_asset_id = pickedAssetId || null;
           cd.global_parameters = {
             ...cd.global_parameters,
             data_collection_start_date: gp.data_collection_start_date,
@@ -468,7 +469,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
    */
   const saveSection = async (section: SettingsSection) => {
     if (!selectedSurvey) return;
-    if (section === 'basicInfo' && !pickedAssetId) {
+    if (section === 'basicInfo' && !pickedAssetId && !selectedSurvey.is_sample) {
       throw new Error('Choose the Kobo project this survey reads, or paste its link.');
     }
     const projectChanged = section === 'basicInfo' && pickedAssetId !== (config?.kobo_asset_id || '');
@@ -645,7 +646,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
                 </div>
               )}
             </div>
-            {canEditSurvey ? (
+            {selectedSurvey.is_sample ? null : canEditSurvey ? (
               <div>
                 <KoboProjectPicker
                   value={koboAssetId}
@@ -721,7 +722,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
           </div>
         </section>
 
-        {selectedSurvey && (
+        {!selectedSurvey.is_sample && (
           <KoboUpdatesSection surveyId={selectedSurvey.survey_id} onError={setError} onSuccess={setSuccess} />
         )}
 

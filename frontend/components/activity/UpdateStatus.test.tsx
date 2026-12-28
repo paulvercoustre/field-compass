@@ -67,6 +67,17 @@ describe('UpdateStatus', () => {
     expect(view.queryByRole('button', { name: /Refresh from Kobo/ })).toBeNull();
   });
 
+  it('has nothing to say or refresh on a sample survey', async () => {
+    vi.mocked(useSurvey).mockReturnValue({
+      selectedSurvey: { survey_id: 's1', permission: 'owner', is_sample: true },
+    } as unknown as ReturnType<typeof useSurvey>);
+    updates({});
+    const view = render(<Harness />);
+    await waitFor(() => expect(getKoboUpdates).toHaveBeenCalled());
+    expect(view.queryByText('Not updated from Kobo yet')).toBeNull();
+    expect(view.queryByRole('button', { name: /Refresh from Kobo/ })).toBeNull();
+  });
+
   it('shows an update under way, automatic ones included', async () => {
     as('editor');
     activity.run = { status: 'running', stage: 'fetching', automatic: true };

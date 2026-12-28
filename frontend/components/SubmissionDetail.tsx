@@ -152,6 +152,7 @@ const SubmissionDetail: React.FC<SubmissionDetailProps> = ({
   empty,
 }) => {
   const { selectedSurvey } = useSurvey();
+  const isSample = Boolean(selectedSurvey?.is_sample);
   const [rules, setRules] = useState<ValidationRule[]>([]);
   const [allChecksOpen, setAllChecksOpen] = useState(false);
   // What the edits made in Kobo changed, under the header.
@@ -338,7 +339,7 @@ const SubmissionDetail: React.FC<SubmissionDetailProps> = ({
               ›
             </Button>
           </div>
-          {canEdit && (
+          {canEdit && !isSample && (
             <Button
               size="sm"
               onClick={openInKobo}
@@ -410,6 +411,7 @@ const SubmissionDetail: React.FC<SubmissionDetailProps> = ({
               onToggleAllChecks={() => setAllChecksOpen((open) => !open)}
               pending={pending}
               canEdit={canEdit}
+              sentToKobo={!isSample}
               shortcuts={shortcuts}
               note={note}
               onNoteChange={onNoteChange}

@@ -33,6 +33,7 @@ from services import (
     sample_survey,
     suggested_checks,
     survey_settings,
+    test_copies,
 )
 from services.ai_providers import survey_connection
 from services.auth import CurrentUser, get_user_by_email
@@ -138,6 +139,8 @@ def get_surveys(
                 "is_owner": survey.user_id == current_user.user_id,
                 # Made-up submissions, to try the app (services/sample_survey.py).
                 "is_sample": sample_survey.is_sample(survey),
+                # The survey it is a made-up copy of (services/test_copies.py), or null.
+                "test_copy": test_copies.mark_of(survey),
             }
         )
 
@@ -289,7 +292,7 @@ def update_survey(
     if survey_update.kobo_asset_id and sample_survey.is_sample(survey):
         raise HTTPException(
             status_code=400,
-            detail="A sample survey can't be linked to Kobo: its submissions are made up. "
+            detail="A sample survey can't be linked to Kobo: its submissions are samples, not real answers. "
             "Add a survey for your Kobo project instead.",
         )
     if survey_update.kobo_asset_id is not None:

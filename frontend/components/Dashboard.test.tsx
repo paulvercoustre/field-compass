@@ -32,6 +32,9 @@ vi.mock('../contexts/SetupContext', () => ({ useSetup: vi.fn(() => null) }));
 vi.mock('../contexts/NavigationContext', () => ({
   useNavigation: () => ({ navigate: vi.fn(), reportPlace: vi.fn() }),
 }));
+vi.mock('./onboarding/MakeTestCopy', () => ({
+  default: ({ label }: { label: string }) => <button type="button">{label}</button>,
+}));
 vi.mock('./activity/UpdateStatus', () => ({
   useKoboUpdates: () => ({ run: undefined, pulling: false }),
   UpdateStatus: () => null,
@@ -224,6 +227,19 @@ describe('Dashboard review loop', () => {
     expect(view.getByRole('button', { name: 'Turn on checks' })).toBeTruthy();
     expect(view.queryByRole('button', { name: /^Approve 3 clean/ })).toBeNull();
     vi.mocked(useSetup).mockReturnValue(null);
+  });
+
+  it('before any submission, offers to try the survey with made-up data', async () => {
+    store = [];
+    vi.mocked(api.getSubmissionFacets).mockImplementation(async () => ({
+      ...facets('all'),
+      tabs: { needs_review: 0, on_hold: 0, reviewed: 0, all: 0 },
+      clean: { ready: 0, waiting: 0 },
+    }));
+    const view = render(<Dashboard />);
+    await waitFor(() => expect(view.getByText('No submissions yet')).toBeTruthy());
+    expect(view.getByRole('button', { name: 'Try it with test data' })).toBeTruthy();
+    expect(view.queryByRole('tab', { name: /Needs review/ })).toBeNull();
   });
 
   it('loads a long queue in parts, and J reads on past the end of what is loaded', async () => {

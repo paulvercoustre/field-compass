@@ -12,6 +12,7 @@ let mockSelectedSurvey = {
 vi.mock('../contexts/SurveyContext', () => ({
   useSurvey: () => ({
     selectedSurvey: mockSelectedSurvey,
+    surveys: [mockSelectedSurvey],
   }),
 }));
 

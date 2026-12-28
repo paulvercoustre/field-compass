@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { FormResults, PeopleResults } from '../components/form/PretestPanel';
+import { FormResults, PeopleResults } from '../components/form/PretestResults';
 import { LintResults } from '../components/linter/FormLintPanel';
 import VerifyEmailBanner from '../components/onboarding/VerifyEmailBanner';
 import Banner from '../components/ui/Banner';
@@ -261,14 +261,14 @@ const FormTestPage: React.FC = () => {
         {running === 'form' && (
           <div role="status" className="flex items-center justify-center gap-3 py-10 text-gray-600 dark:text-gray-400">
             <Spinner size="sm" />
-            Checking the form and running made-up interviews through it…
+            Checking the form and running simulated interviews through it…
           </div>
         )}
 
         {report && open && (
           <>
             {report.pretest ? (
-              <FormResults report={report.pretest} ofSurvey={false} />
+              <FormResults report={report.pretest} />
             ) : (
               <Banner tone="warning">
                 This form is too complex to interview in the time a free test gets. The form check below still read all

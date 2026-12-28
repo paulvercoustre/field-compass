@@ -1,7 +1,7 @@
 /**
- * Pre-testing a form before the pilot: made-up interviews that show what its
- * skip logic, constraints and checks get wrong. No submission is read. Runs
- * with AI respondents are kept, apart from submissions.
+ * Pre-testing a form before the pilot: simulated interviews that show what its
+ * skip logic, constraints and checks get wrong. No submission is read. A test
+ * copy is a survey of its own, filled with simulated interviews.
  */
 
 import { orMessage, request } from './apiBase';
@@ -86,18 +86,21 @@ export interface PretestRun extends PretestRunSummary {
 const path = (surveyId: string, what: string, labelColumn?: string | null) =>
   `/api/surveys/${surveyId}/${what}${labelColumn ? `?label_column=${encodeURIComponent(labelColumn)}` : ''}`;
 
-/** Interviews made up by rules: free, and the same every time for the same form. */
+/** Interviews simulated by rules: free, and the same every time for the same form. */
 export const pretestForm = (surveyId: string, labelColumn?: string | null) =>
   orMessage(
     request<PretestReport>(path(surveyId, 'pretest', labelColumn), { method: 'POST' }),
     'Could not pre-test this form.'
   );
 
-/** Interviews with people the AI writes. Counts as one AI request, and the run is kept. */
-export const pretestWithPeople = (surveyId: string, labelColumn?: string | null) =>
+/** A test copy of the survey, full of simulated interviews. With the AI, it counts as one AI request. */
+export const makeTestCopy = (surveyId: string, withAi: boolean) =>
   orMessage(
-    request<PretestRun>(path(surveyId, 'pretest/people', labelColumn), { method: 'POST' }),
-    'Could not interview AI respondents.'
+    request<{ survey_id: string; survey_name: string }>(`/api/surveys/${surveyId}/test-copies`, {
+      method: 'POST',
+      body: JSON.stringify({ with_ai: withAi }),
+    }),
+    'Could not make the test copy.'
   );
 
 /** The runs kept, newest first. */

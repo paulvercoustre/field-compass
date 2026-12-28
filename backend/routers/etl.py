@@ -92,7 +92,7 @@ def run_etl_pipeline(
     if sample_survey.is_sample(survey):
         raise HTTPException(
             status_code=400,
-            detail="This is a sample survey: its submissions are made up, so there is nothing to bring in from Kobo.",
+            detail="This is a sample survey: its submissions are samples, not real answers, so there is nothing to bring in from Kobo.",
         )
     if not get_user_kobo_token(current_user):
         raise HTTPException(

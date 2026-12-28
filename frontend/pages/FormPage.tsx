@@ -240,10 +240,11 @@ const ChangeCard: React.FC<{
 /**
  * Top-level Form page: the single home for the survey's Kobo questionnaire
  * (Questions), deployed version history (Changes), XLSForm readiness linter
- * (Form check), made-up interviews (Pre-test), label language, and Refresh form & history.
+ * (Form check), trying the survey out (Pre-test), label language, and Refresh form & history.
  */
 const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
-  const { selectedSurvey } = useSurvey();
+  const { selectedSurvey, surveys } = useSurvey();
+  const copy = selectedSurvey?.test_copy;
   const { navigate } = useNavigation();
   const [tab, setTab] = useState<FormTab>(() => (isFormTab(requestedTab?.tab) ? requestedTab.tab : 'questions'));
   const [config, setConfig] = useState<SurveyConfig | null>(null);
@@ -471,7 +472,7 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
             <div
               role="group"
               aria-label="Form view"
-              className="inline-flex gap-0.5 rounded-lg bg-gray-100 p-0.5 dark:bg-gray-900"
+              className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-lg bg-gray-100 p-0.5 dark:bg-gray-900"
             >
               {FORM_TABS.map((t) => (
                 <SubTabButton<FormTab> key={t.id} tabId={t.id} activeTab={tab} onClick={setTab}>
@@ -543,7 +544,13 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
 
           {tab === 'pretest' && surveyId && (
             <section aria-label="Pre-test">
-              <PretestPanel key={surveyId} surveyId={surveyId} canUseAi={canSync} labelColumn={labelColumn} />
+              <PretestPanel
+                key={surveyId}
+                surveyId={surveyId}
+                canEdit={canSync}
+                labelColumn={labelColumn}
+                copyOf={copy ? (surveys.some((survey) => survey.survey_id === copy.of) ? copy.of : null) : undefined}
+              />
             </section>
           )}
 

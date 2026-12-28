@@ -574,7 +574,7 @@ def get_kobo_edit_url(
     if sample_survey.is_sample(survey_config):
         raise HTTPException(
             status_code=400,
-            detail="This is a sample survey: its submissions are made up, so they can't be edited in Kobo.",
+            detail="This is a sample survey: its submissions are samples, not real answers, so they can't be edited in Kobo.",
         )
     if not survey_config.kobo_asset_id:
         raise HTTPException(

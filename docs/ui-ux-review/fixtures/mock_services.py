@@ -299,13 +299,24 @@ def _people(prompt):
             listed = re.search(r"\[choices: (@?)(.+)\]", rest)
             if kind.startswith("select") and listed:
                 options = shared[listed.group(2)] if listed.group(1) else codes(listed.group(2))
-                answer = options[n % len(options)]
+                # Everyone agrees to take part, or there is nothing to see.
+                answer = options[0 if "consent" in name else n % len(options)]
             else:
                 answer = str(3 + n) if kind == "integer" else typed.get(kind)
             if answer:
                 answers.append({"question": name, "answer": answer})
         people.append({"who": who, "answers": answers, "repeats": []})
     return {"people": people}
+
+
+def _words(prompt):
+    """Answers to each open question the prompt lists (pretest/writer.py)."""
+    said = ("The well dried up in June.", "Nothing to add.", "We sold two goats to pay the school fees.",
+            "Prices went up again and my husband has no work this season.", "The road floods when it rains.")
+    return {"questions": [
+        {"question": name, "answers": [f"{text} ({n})" if n else text for n in range(5) for text in said]}
+        for name in re.findall(r"^- ([^:\s]+): ", prompt, re.M)
+    ]}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -411,6 +422,8 @@ class Handler(BaseHTTPRequestHandler):
                 content = {"already_in_language": False, "translation": "[translated] " + answer}
             elif name == "pretest_people":
                 content = _people(user)
+            elif name == "pretest_words":
+                content = _words(user)
             elif name == "qualitative_check_results":
                 issues = []
                 for block in user.split("\n\n"):

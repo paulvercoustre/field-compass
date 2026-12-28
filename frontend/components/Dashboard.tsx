@@ -19,6 +19,7 @@ import ColumnResizer from './ui/ColumnResizer';
 import ConfirmDialog from './ui/ConfirmDialog';
 import { Spinner } from './Spinner';
 import PageHeader from './ui/PageHeader';
+import MakeTestCopy from './onboarding/MakeTestCopy';
 import { columnStyle, columnWidthClass, useColumnWidth } from '../hooks/useColumnWidth';
 
 // The list loads this many at a time, more as the reviewer gets near its end.
@@ -644,6 +645,34 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
   ) : notice ? (
     <ReviewToast message={notice} shortcuts={shortcuts} onDismiss={dismissToast} />
   ) : null;
+
+  // Before collection starts there is no queue to show, only what comes next.
+  const filtered = narrowed || filters.aiReview || filters.transcript;
+  if (surveyId && facets?.tabs.all === 0 && !loading && !error && !filtered && !selectedSurvey?.is_sample) {
+    return (
+      <div className="flex h-full flex-col">
+        <PageHeader title="Submissions" actions={<UpdateStatus updates={updates} />}>
+          <UpdateNotices updates={updates} />
+        </PageHeader>
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-lg px-6 py-16 text-sm text-gray-600 md:py-24 dark:text-gray-400">
+            <h2 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white">No submissions yet</h2>
+            <p className="mt-2">{noSubmissionsYet(updates)}</p>
+            {canEdit && (
+              <>
+                <p className="mt-2">
+                  Until then, see how your survey will look with data in it, and find what your form gets wrong.
+                </p>
+                <div className="mt-5">
+                  <MakeTestCopy surveyId={surveyId} label="Try it with test data" />
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col">

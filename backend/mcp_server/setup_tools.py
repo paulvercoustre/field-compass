@@ -183,7 +183,7 @@ def get_setup() -> dict[str, Any]:
             # Before any survey: everything can be tried on made-up data first.
             "try_without_kobo": None
             if visible
-            else "add_sample_survey adds a household survey with made-up submissions, "
+            else "add_sample_survey adds a household survey with sample submissions, not real answers, "
             "to try the checks and the review queue without a Kobo project.",
         }
 
@@ -393,7 +393,7 @@ def update_survey_settings(
 
 
 def add_sample_survey() -> dict[str, Any]:
-    """Add a sample survey: a household survey with made-up submissions and problems planted in them, with its checks on, to try Field Compass without a Kobo project. Each account has one; asking again gives the same survey."""
+    """Add a sample survey: a household survey with sample submissions (not real answers), problems planted in them and its checks on, to try Field Compass without a Kobo project. Each account has one; asking again gives the same survey."""
     with _session() as db:
         user = _caller(db)
         survey, created = sample_survey.add(db, user)
@@ -407,7 +407,7 @@ def add_sample_survey() -> dict[str, Any]:
             "name": survey.survey_name,
             "added_now": created,
             "submissions": count,
-            "about": "Its submissions are made up, with problems planted in them: rushed interviews, "
+            "about": "Its submissions are samples, not real answers, with problems planted in them: rushed interviews, "
             "a Saturday, incomes typed with extra zeros, impossible household answers. Its checks "
             "run on them within seconds. It has no Kobo project: nothing is pulled from Kobo or sent there.",
             "links": {
