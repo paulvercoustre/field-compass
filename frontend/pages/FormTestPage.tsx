@@ -99,7 +99,7 @@ const DropZone: React.FC<{ onFile: (file: File) => void; onSample: () => void }>
 /**
  * "Test your form": anyone can have an XLSForm checked, with simulated
  * interviews; with an account, respondents written by AI too. The marketing site's
- * /test-your-form/ page leads here.
+ * "Test your form" buttons lead here.
  */
 const FormTestPage: React.FC = () => {
   const { user } = useAuth();

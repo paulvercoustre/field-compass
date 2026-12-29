@@ -603,7 +603,7 @@ jobs:
         # just a broken link. Retried like the home page: the first deploy that
         # adds one may still be building. Each page is checked for one of its
         # own anchors, so a fallback page can't pass for it.
-        for page in "privacy/ sub-processors" "terms/ liability" "dpa/ annex-ii" "assistant/ connect" "test-your-form/ what-it-tests"; do
+        for page in "privacy/ sub-processors" "terms/ liability" "dpa/ annex-ii" "assistant/ connect"; do
           set -- $page
           C=000
           for i in $(seq 1 20); do
@@ -621,6 +621,18 @@ jobs:
           fi
           echo "✓ /$1 published"
         done
+
+        # site/_redirects: the form test's old address leads to the app's page.
+        for i in $(seq 1 20); do
+          TO=$(curl -s -o /dev/null -w '%{redirect_url}' --max-time 15 "$BASE/test-your-form/" || true)
+          if [ "$TO" = "$APP/test-form" ]; then break; fi
+          echo "  attempt $i: /test-your-form/ leads to '$TO' — retrying"
+          sleep 6
+        done
+        if [ "$TO" != "$APP/test-form" ]; then
+          echo "::error::/test-your-form/ does not lead to $APP/test-form"; exit 1
+        fi
+        echo "✓ /test-your-form/ leads to the form test"
 
         # site/.assetsignore keeps these out of the upload.
         for p in set-app-url.sh README.md link-preview.html; do
