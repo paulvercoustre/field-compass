@@ -112,8 +112,8 @@ const Details: React.FC<DetailsProps> = ({ fix, interviews, adopt }) => {
 
 /** What was done to the form, whatever it found. */
 const howItWasChecked = (read: boolean, interviewed: boolean): string => {
-  if (!read) return 'Field Compass ran simulated interviews through your form.';
-  return `Field Compass read your form${interviewed ? ', then ran simulated interviews through it' : ''}.`;
+  if (!read) return 'Field Compass ran simulated interviews.';
+  return `Field Compass read your form${interviewed ? ', then ran simulated interviews' : ''}.`;
 };
 
 interface WhatToFixProps {

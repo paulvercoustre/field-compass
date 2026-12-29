@@ -139,7 +139,7 @@ const explanation = (status: KoboUpdates | undefined): string | undefined => {
   if (!status) return undefined;
   const when = status.checked_at ? `Last read from Kobo ${new Date(status.checked_at).toLocaleString()}. ` : '';
   if (status.stopped) return `${when}${status.stopped.text}`;
-  if (status.automatic) return `${when}New submissions come in by themselves, about every hour while they arrive.`;
+  if (status.automatic) return `${when}Updates run about every hour during collection.`;
   return `${when}Automatic updates are off for this survey: refresh to read Kobo now.`;
 };
 
@@ -229,17 +229,16 @@ export const UpdateNotices: React.FC<{ updates: KoboUpdatesState }> = ({ updates
 };
 
 /**
- * What a page with no submissions says, instead of which button to press:
- * they come in by themselves.
+ * What to know on a page with no submissions. Null when there is nothing to do
+ * and nothing wrong: submissions arrive without anyone's help.
  */
-export const noSubmissionsYet = (updates: KoboUpdatesState): string => {
+export const noSubmissionsYet = (updates: KoboUpdatesState): string | null => {
   if (updates.pulling) return 'Getting your submissions from Kobo…';
   const { status } = updates;
   if (status?.stopped) return 'Automatic updates from Kobo have stopped: see the note above.';
-  if (status && !status.checked_at)
-    return status.automatic
-      ? 'They come in from Kobo by themselves, in a few minutes.'
-      : 'Automatic updates are off for this survey: refresh to get them from Kobo.';
-  if (status && !status.automatic) return 'Kobo had none at the last update. Refresh to look again.';
-  return 'Kobo has none yet. New ones show up here by themselves.';
+  if (status && !status.automatic)
+    return status.checked_at
+      ? 'Kobo had no submissions at the last update. Refresh to look again.'
+      : 'Automatic updates are off for this survey. Refresh to get submissions from Kobo.';
+  return null;
 };

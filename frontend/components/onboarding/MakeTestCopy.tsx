@@ -7,14 +7,14 @@ import Button from '../ui/Button';
 import Dialog from '../ui/Dialog';
 
 const CONTENTS = [
-  ['Your form, settings and checks', 'Copied as they are now. Your survey itself is not touched.'],
+  ['Your form, settings and checks', 'Copied as they are now. Your survey does not change.'],
   [
     'Simulated interviews',
-    'As a small field team would collect them over a few weeks. One enumerator rushes on purpose, so you see what the checks catch.',
+    'A few weeks of data from a small field team. One enumerator rushes on purpose, to show what the checks catch.',
   ],
   [
     'What to fix in the form',
-    'Questions no one reaches, good answers it refuses, and checks that flag good interviews.',
+    'Questions no one reaches, good answers the form refuses, and checks that flag good interviews.',
   ],
 ];
 
@@ -100,7 +100,7 @@ const MakeTestCopy: React.FC<MakeTestCopyProps> = ({ surveyId, label, variant = 
             <span className="font-medium text-gray-900 dark:text-white">Let AI write the simulated respondents</span>
             <span className="mt-0.5 block text-gray-600 dark:text-gray-400">
               {withAi
-                ? 'Their answers fit together, open questions included. It reads your form, never your submissions, and uses one AI request.'
+                ? 'Realistic answers, open questions included. AI reads your form, never your submissions. Uses one AI request.'
                 : 'Answers will be random, and open questions get placeholder text. No AI request is used.'}
             </span>
           </span>

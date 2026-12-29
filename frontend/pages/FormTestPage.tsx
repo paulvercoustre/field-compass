@@ -260,7 +260,7 @@ const FormTestPage: React.FC = () => {
         {running === 'form' && (
           <div role="status" className="flex items-center justify-center gap-3 py-10 text-gray-600 dark:text-gray-400">
             <Spinner size="sm" />
-            Reading the form and running simulated interviews through it…
+            Reading the form and running simulated interviews…
           </div>
         )}
 
@@ -268,8 +268,8 @@ const FormTestPage: React.FC = () => {
           <>
             {!report.pretest && (
               <Banner tone="warning">
-                This form is too complex to run simulated interviews through in the time a free test gets. What reading
-                it found is below.
+                This form is too complex to run simulated interviews on in the time a free test gets. The problems found
+                by reading the form are below.
               </Banner>
             )}
             <WhatToFix reading={report.lint} interviews={report.pretest} people={people} isSurvey={false} />
@@ -281,7 +281,7 @@ const FormTestPage: React.FC = () => {
                   description={
                     running === 'people'
                       ? 'Writing the respondents and interviewing them. This can take a minute or two.'
-                      : 'Simulated respondents, written by AI, answer in their own words, so you see how your open questions work. What they run into is added to the list. Our AI provider reads the form’s questions, and it uses one of your monthly AI requests.'
+                      : 'Simulated respondents, written by AI, answer in their own words, so you see how your open questions work. Any problems are added to the list. Our AI provider reads the form’s questions. Uses one of your monthly AI requests.'
                   }
                 />
                 <Button
@@ -316,7 +316,7 @@ const FormTestPage: React.FC = () => {
             )}
             {user && (
               <p className="pb-4 text-center text-gray-600 dark:text-gray-400">
-                Collecting with KoboToolbox? Field Compass checks every submission as it comes in.{' '}
+                Collecting with KoboToolbox? Field Compass checks every submission during collection.{' '}
                 <a href="/new" className={link}>
                   Add your project
                 </a>

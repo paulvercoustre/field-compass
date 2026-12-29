@@ -120,7 +120,7 @@ describe('FormCheckPanel', () => {
     await waitFor(() => expect(view.getByText('3 things to fix in your form')).toBeTruthy());
     expect(lintSurvey).toHaveBeenCalledWith('s-1', FRENCH);
     expect(pretestForm).toHaveBeenCalledWith('s-1', FRENCH);
-    expect(view.getByText('Field Compass read your form, then ran simulated interviews through it.')).toBeTruthy();
+    expect(view.getByText('Field Compass read your form, then ran simulated interviews.')).toBeTruthy();
     const first = view.getByRole('region', { name: 'Fix before collecting' });
     expect(first.textContent).toContain('“Age of child” is never shown');
     expect(first.textContent).toContain('“Big household” flags every interview');
@@ -180,7 +180,7 @@ describe('FormCheckPanel', () => {
     const view = render(<FormCheckPanel surveyId="s-1" canEdit canAdopt />);
     fireEvent.change(await view.findByRole('combobox', { name: 'Earlier run' }), { target: { value: 'r-1' } });
     await waitFor(() => expect(view.getAllByText('The well dried up in June.').length).toBeGreaterThan(0));
-    expect(view.getByText('Field Compass ran simulated interviews through your form.')).toBeTruthy();
+    expect(view.getByText('Field Compass ran simulated interviews.')).toBeTruthy();
   });
 
   it('leaves making a test copy out for viewers', () => {

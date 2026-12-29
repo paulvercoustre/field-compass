@@ -179,7 +179,7 @@ const FormCheckPanel: React.FC<FormCheckPanelProps> = ({
           <CardHeader
             className="flex-[1_1_20rem]"
             title="Is your form ready for fieldwork?"
-            description="Field Compass reads your form, then runs simulated interviews through it and its quality checks, and lists what to fix. Nothing is added to your submissions or sent to Kobo."
+            description="Field Compass reads your form, runs simulated interviews and lists what to fix. Nothing is added to your submissions or sent to Kobo."
           />
           <Button variant={result ? 'secondary' : 'primary'} loading={checking} onClick={() => void check()}>
             {result ? 'Check again' : 'Check the form'}
@@ -189,7 +189,7 @@ const FormCheckPanel: React.FC<FormCheckPanelProps> = ({
       {error && <Banner tone="error">{error}</Banner>}
       {checking && !result && (
         <p role="status" className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-          <Spinner size="sm" /> Reading the form and running simulated interviews through it…
+          <Spinner size="sm" /> Reading the form and running simulated interviews…
         </p>
       )}
       {result && (
@@ -210,7 +210,7 @@ const FormCheckPanel: React.FC<FormCheckPanelProps> = ({
           <CardHeader
             className="flex-[1_1_20rem]"
             title="See the survey with data in it"
-            description="A test copy is this survey filled with simulated interviews: see how every page will look, what the checks catch, and how respondents get through your form."
+            description="Make a copy of this survey filled with simulated interviews, to see how each page looks and what the checks catch."
           />
           <MakeTestCopy surveyId={surveyId} label="Make a test copy" variant="secondary" />
         </Card>
@@ -221,7 +221,7 @@ const FormCheckPanel: React.FC<FormCheckPanelProps> = ({
             <CardHeader
               className="flex-[1_1_20rem]"
               title="Earlier runs with simulated respondents"
-              description="What they met in the form as it was then."
+              description="Results for the form as it was at the time."
             />
             <RunSelect runs={runs} value={people?.run_id ?? ''} onChange={(runId) => void openRun(runId)} />
           </Card>
