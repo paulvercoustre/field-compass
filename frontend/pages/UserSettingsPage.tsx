@@ -77,9 +77,9 @@ const UserSettingsPage: React.FC<UserSettingsPageProps> = ({ requestedTab, onTab
         username: username !== user?.username ? username : undefined,
         full_name: fullName,
       });
-      setProfileSuccess('Profile updated successfully');
+      setProfileSuccess('Profile saved.');
     } catch (err) {
-      setProfileError(err instanceof Error ? err.message : 'Failed to update profile');
+      setProfileError(err instanceof Error ? err.message : 'Could not save the profile');
     } finally {
       setIsUpdatingProfile(false);
     }
@@ -100,7 +100,7 @@ const UserSettingsPage: React.FC<UserSettingsPageProps> = ({ requestedTab, onTab
       await deleteAccount();
       setShowDeleteConfirm(false);
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : 'Failed to delete account');
+      setDeleteError(err instanceof Error ? err.message : 'Could not delete the account');
     } finally {
       setIsDeletingAccount(false);
     }
@@ -130,12 +130,12 @@ const UserSettingsPage: React.FC<UserSettingsPageProps> = ({ requestedTab, onTab
 
     try {
       await changePassword(currentPassword, newPassword);
-      setPasswordSuccess('Password changed successfully');
+      setPasswordSuccess('Password changed.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmNewPassword('');
     } catch (err) {
-      setPasswordError(err instanceof Error ? err.message : 'Failed to change password');
+      setPasswordError(err instanceof Error ? err.message : 'Could not change the password');
     } finally {
       setIsChangingPassword(false);
     }
@@ -144,7 +144,7 @@ const UserSettingsPage: React.FC<UserSettingsPageProps> = ({ requestedTab, onTab
   if (!user) {
     return (
       <div className="flex items-center justify-center h-full">
-        <p className="text-gray-500">Please log in to view settings</p>
+        <p className="text-gray-500">Sign in to see your settings</p>
       </div>
     );
   }
@@ -363,7 +363,7 @@ const UserSettingsPage: React.FC<UserSettingsPageProps> = ({ requestedTab, onTab
                 Delete account
               </h2>
               <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-                Permanently deletes your account and its data. This cannot be undone.
+                Deletes your account and the surveys you own, for good.
               </p>
 
               <button
@@ -419,8 +419,10 @@ const UserSettingsPage: React.FC<UserSettingsPageProps> = ({ requestedTab, onTab
         onConfirm={handleDeleteAccountConfirm}
         onCancel={handleDeleteAccountCancel}
       >
-        <p>This can't be undone. Your account and everything in it are deleted for good.</p>
-        <p>That includes the surveys you own and all their submissions, for everyone you shared them with.</p>
+        <p>
+          Your account, the surveys you own and all submissions in those surveys are deleted for good, for everyone with
+          access.
+        </p>
         {deleteError && (
           <p role="alert" className="text-red-700 dark:text-red-400">
             {deleteError}

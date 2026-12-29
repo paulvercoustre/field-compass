@@ -372,7 +372,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
 
       await customChecks.reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load survey configuration');
+      setError(err instanceof Error ? err.message : 'Could not load the survey’s settings');
     } finally {
       setIsLoading(false);
     }
@@ -545,7 +545,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
   };
 
   const handleSurveyDeleted = async () => {
-    setSuccess('Survey deleted successfully!');
+    setSuccess('Survey deleted.');
     setSelectedSurvey(null);
     await refreshSurveys();
     // Don't auto-select a survey after deletion - let user choose
@@ -563,7 +563,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
             <SuccessMessage message={success} onDismiss={() => setSuccess(null)} autoHide={true} autoHideDelay={5000} />
           </div>
           <p className="text-gray-600 dark:text-gray-400 text-lg mb-2">No survey selected</p>
-          <p className="text-gray-500 text-sm">Please select a survey from the sidebar to view its settings.</p>
+          <p className="text-gray-500 text-sm">Choose a survey from the list on the left.</p>
         </div>
       </div>
     );
@@ -655,7 +655,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
                 />
                 {config?.kobo_asset_id && pickedAssetId && pickedAssetId !== config.kobo_asset_id && (
                   <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-                    Submissions already in from the current project stay. Once saved, updates read the new one.
+                    Submissions already in stay. After you save, updates come from the new project.
                   </p>
                 )}
               </div>

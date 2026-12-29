@@ -900,7 +900,7 @@ def stop_run(db: Session, run: Run, user: User) -> list[str]:
     queueing after the submission it is on. Returns the job ids to revoke.
     """
     name = user_name(user) or "someone"
-    message = f"cancelled: Stopped by {name}. It runs again when someone refreshes from Kobo."
+    message = f"cancelled: Stopped by {name} until someone refreshes from Kobo."
     update_stats(run, stop_requested=True)
     run.stopped_by_user_id = user.user_id
 

@@ -35,7 +35,7 @@ const DeleteSurveySection: React.FC<DeleteSurveySectionProps> = ({ surveyId, sur
       setConfirming(false);
       await onDeleted();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete survey');
+      setError(err instanceof Error ? err.message : 'Could not delete the survey');
     } finally {
       setIsDeleting(false);
     }
@@ -45,7 +45,7 @@ const DeleteSurveySection: React.FC<DeleteSurveySectionProps> = ({ surveyId, sur
     <section className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-red-200 dark:border-red-900/50 p-6">
       <h2 className="text-base font-semibold tracking-tight text-gray-900 dark:text-white mb-2">Delete survey</h2>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-        Permanently deletes the survey and its data. This cannot be undone.
+        Deletes the survey and all submissions here, for good.
       </p>
       <button
         type="button"
@@ -71,11 +71,8 @@ const DeleteSurveySection: React.FC<DeleteSurveySectionProps> = ({ surveyId, sur
               Delete survey
             </h2>
             <p className="text-gray-700 dark:text-gray-300 mb-4">
-              Are you sure you want to delete <strong className="text-gray-900 dark:text-white">{surveyName}</strong>?
-              <br />
-              <br />
-              This action cannot be undone. This will permanently delete the survey configuration and all associated
-              data.
+              <strong className="text-gray-900 dark:text-white">{surveyName}</strong>, with all submissions, settings
+              and checks here, is deleted for good. Nothing is deleted in Kobo.
             </p>
             <div className="mb-4">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">

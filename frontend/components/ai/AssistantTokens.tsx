@@ -176,7 +176,7 @@ const AssistantTokens: React.FC<AssistantTokensProps> = ({ fresh, onFresh, onMad
       {fresh && (
         <div className="mt-4 space-y-3 rounded-md border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
           <p className="text-sm font-medium text-gray-900 dark:text-white">
-            Your token. Copy it now: it won't be shown again.
+            Copy your token now: a token is shown only once.
           </p>
           <CopyBlock mono text={fresh.text} label="Copy the token" />
           <div className="flex flex-wrap gap-1" role="group" aria-label="Set up">
@@ -199,8 +199,8 @@ const AssistantTokens: React.FC<AssistantTokensProps> = ({ fresh, onFresh, onMad
           <p className="text-sm text-gray-600 dark:text-gray-300">{WHERE[client]}</p>
           <CopyBlock mono text={setup(client, url, fresh.text)} label={`Copy the ${CLIENTS[client]} setup`} />
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Then ask it, for example: "Suggest consistency checks for my survey, test them on the data, and add the good
-            ones." Checks it adds are marked Assistant and run on your submissions seconds later.
+            Then ask, for example: "Suggest consistency checks for my survey, test them on the data, and add the good
+            ones." New checks are marked Assistant and run on your submissions within seconds.
           </p>
           <Button size="sm" variant="ghost" onClick={() => onFresh(null)}>
             Done

@@ -330,9 +330,7 @@ def test_a_failed_recheck_is_tried_again_after_a_wait(db, survey, monkeypatch):
 
     (failed,) = _runs(db)
     assert failed.status == "failed"
-    assert failed.error == (
-        "The re-check failed: the database went away It is tried again in 5 minutes."
-    )
+    assert failed.error == ("The re-check failed: the database went away Next try in 5 minutes.")
     due = _due(db, survey)
     assert _minutes_from(started, due) == 5
     assert rechecks.recheck(db, survey.survey_id, due - timedelta(minutes=1)) == "later"
@@ -382,7 +380,7 @@ def test_a_failure_before_checking_shows_and_waits_too(db, survey, monkeypatch, 
     assert _recheck(db, survey) == "failed"
 
     (failed,) = _runs(db)
-    assert failed.status == "failed" and "tried again in 5 minutes" in failed.error
+    assert failed.status == "failed" and "Next try in 5 minutes" in failed.error
     # Due in five minutes, not overdue: beat does not send it every minute meanwhile.
     rechecks_sent.sent.clear()
     assert rechecks.dispatch_due() == 0
@@ -432,9 +430,7 @@ def test_a_recheck_that_lost_its_worker_is_tried_again(db, survey):
 
     (failed,) = _runs(db)
     assert failed.status == "failed"
-    assert failed.error == (
-        "The re-check stopped without finishing. It is tried again in 5 minutes."
-    )
+    assert failed.error == ("The re-check stopped without finishing. Next try in 5 minutes.")
     assert _due(db, survey) == now + timedelta(minutes=5)
 
 

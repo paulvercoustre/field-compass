@@ -27,7 +27,7 @@ export function useSectionEditor<S extends string>({ save, restore, onError }: S
     try {
       await save(section);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Failed to save');
+      onError(err instanceof Error ? err.message : 'Could not save');
     } finally {
       setSaving((prev) => ({ ...prev, [section]: false }));
     }

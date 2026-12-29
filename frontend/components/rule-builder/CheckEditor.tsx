@@ -364,7 +364,7 @@ const PreviewResult: React.FC<{ preview: CheckPreview }> = ({ preview }) => {
       {preview.error && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{preview.error}</p>}
       {share >= 30 && preview.submissions >= 10 && (
         <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-          That's a lot of flags: check the formula describes the problem, not the normal case.
+          Many flags: make sure the formula describes the problem, not the normal case.
         </p>
       )}
       {preview.examples.length > 0 && (

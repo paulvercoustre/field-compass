@@ -86,7 +86,7 @@ def require_included_ai(db: Session, user: User, *, otherwise: str = "") -> None
             status_code=429,
             detail=(
                 f"You've used this month's {rule_requests_per_user_month()} included AI rule requests. "
-                f"They reset on {resets.day} {resets:%B}{otherwise}."
+                f"The limit resets on {resets.day} {resets:%B}{otherwise}."
             ),
         )
 
@@ -153,7 +153,7 @@ def generate_rule_from_natural_language(
     if not kobo_variables:
         raise HTTPException(
             status_code=400,
-            detail="No variables found in survey configuration. Please ensure the survey is properly configured.",
+            detail="This survey has no form yet. Read the form from the Kobo project first.",
         )
 
     # Get existing rules (including inactive ones, since rule names are unique per survey)
@@ -209,7 +209,7 @@ def generate_rule_from_natural_language(
         logger.error(f"Unexpected error generating rule: {e}", exc_info=True)
         raise HTTPException(
             status_code=500,
-            detail="An unexpected error occurred while generating the rule. Please try again.",
+            detail="Could not write the check. Try again.",
         ) from e
 
 
@@ -258,7 +258,7 @@ def suggest_validation_rules(
     if not kobo_variables:
         raise HTTPException(
             status_code=400,
-            detail="No variables found in survey configuration. Please ensure the survey is properly configured.",
+            detail="This survey has no form yet. Read the form from the Kobo project first.",
         )
 
     # Get existing rules (including inactive ones, since rule names are unique per survey)
@@ -306,7 +306,7 @@ def suggest_validation_rules(
         logger.error(f"Unexpected error generating suggestions: {e}", exc_info=True)
         raise HTTPException(
             status_code=500,
-            detail="An unexpected error occurred while generating suggestions. Please try again.",
+            detail="Could not get suggestions. Try again.",
         ) from e
 
 

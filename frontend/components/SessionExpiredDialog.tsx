@@ -67,7 +67,7 @@ const SessionExpiredDialog: React.FC<SessionExpiredDialogProps> = ({
         </h2>
         <p id="session-expired-text" className="mb-4 text-sm text-gray-700 dark:text-gray-300">
           {hasPassword
-            ? 'Your session has expired. Sign in again and Field Compass carries on where you were; nothing on this page is lost.'
+            ? 'Your session has expired. Sign in again to continue: nothing on this page is lost.'
             : 'Your session has expired. Sign in again to carry on from this page.'}
         </p>
 

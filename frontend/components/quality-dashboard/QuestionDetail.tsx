@@ -14,7 +14,7 @@ const link = 'rounded font-medium text-indigo-700 hover:underline dark:text-indi
 const VARIETY: Term = {
   name: 'Answer variety',
   definition:
-    'How evenly the answers spread over the options: 0% when everyone gives the same answer, 100% when every option is chosen as often (normalised entropy). Very low variety on a question whose answers should differ can mean it is assumed rather than asked.',
+    'How evenly the answers spread over the options: 0% when everyone gives the same answer, 100% when every option is chosen as often (normalised entropy). Very low variety where answers should differ can mean the answer was assumed, not asked.',
 };
 
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
@@ -194,7 +194,7 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
             ? 'Can never be shown, Form check says'
             : `Asked in ${shareText(q.asked, total)} of submissions`}
           {q.asked_from_answers
-            ? ': answered in; its condition can’t be worked out'
+            ? ', counted from the answers: the question’s condition can’t be worked out'
             : q.condition
               ? `, if ${q.condition}`
               : ', of everyone'}
@@ -243,7 +243,7 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
         )}
       </Section>
 
-      <Section title="Checks" note={`of the ${q.asked} it was asked in`}>
+      <Section title="Checks" note={`of the ${q.asked} where the question was asked`}>
         {checks.length > 0 ? (
           <ul className="space-y-1.5">
             {checks.map(([check, count]) => (
@@ -258,7 +258,7 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-gray-500">No check has flagged it.</p>
+          <p className="text-xs text-gray-500">No check has flagged this question.</p>
         )}
         {(q.type === 'integer' || q.type === 'decimal') && !q.outlier_check && (
           <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -267,7 +267,7 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
               <>
                 {' '}
                 <button type="button" onClick={onOpenSettings} className={link}>
-                  Turn it on in Settings
+                  Turn on in Settings
                 </button>
               </>
             )}
@@ -276,7 +276,7 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
         {days > 0 && q.flagged > 0 && (
           <div>
             <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">
-              Share of the submissions it was asked in that were flagged, last 14 days
+              Share flagged, out of the submissions where the question was asked, last 14 days
             </p>
             <Sparkline
               bars={flagDays}
@@ -379,7 +379,7 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
           <p className="text-xs text-gray-500 dark:text-gray-400">
             {timedSubmissions === 0
               ? 'Not measured: no audit logs. Time comes from the Kobo audit log.'
-              : 'No time recorded for it.'}
+              : 'No time recorded for this question.'}
           </p>
         )}
       </Section>
@@ -393,8 +393,8 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
                 {f.check_id === 'unreachable_question' && q.answered > 0 && (
                   <span className="text-gray-500 dark:text-gray-400">
                     {' '}
-                    — yet it was answered {q.answered} time{q.answered === 1 ? '' : 's'}: the form changed since, or the
-                    stored form differs from the one used.
+                    — yet the question was answered {q.answered} time{q.answered === 1 ? '' : 's'}: the form changed
+                    since, or the stored form differs from the one used.
                   </span>
                 )}
               </li>

@@ -11,15 +11,15 @@ export const PAGE_HELP: Partial<Record<View, PageHelp>> = {
     title: 'Reviewing submissions',
     lines: [
       'The list shows what your checks flagged, most issues first.',
-      'Open one to see what looks wrong, next to the answers.',
-      'Approve it, mark it not approved or put it on hold. Your decision is saved in Kobo too, and the next one opens.',
+      'Open a submission to see what looks wrong, next to the answers.',
+      'Approve, mark not approved or put on hold. Your decision is saved in Kobo too, and the next submission opens.',
     ],
   },
   qualityOverview: {
     title: 'Data quality',
     lines: [
       'Which checks flag the most, and on which questions.',
-      'Click a bar to see the submissions behind it.',
+      'Click a bar to see those submissions.',
       'Many flags on one question can mean the question is unclear, not that the team is careless.',
     ],
   },
@@ -28,14 +28,14 @@ export const PAGE_HELP: Partial<Record<View, PageHelp>> = {
     lines: [
       'How many submissions you have, against your targets.',
       'Set the targets in Settings, under General.',
-      'Submissions marked not approved don’t count towards them.',
+      'Submissions marked not approved don’t count towards the targets.',
     ],
   },
   enumeratorPerformance: {
     title: 'Field team',
     lines: [
       'Each enumerator’s submissions, flags and interview length, next to the team’s.',
-      'A number is highlighted when it’s at least twice the team’s.',
+      'Numbers at least twice the team’s are highlighted.',
       'Open an enumerator for a call sheet to follow up with them.',
     ],
   },
@@ -59,7 +59,7 @@ export const PAGE_HELP: Partial<Record<View, PageHelp>> = {
   userSettings: {
     title: 'Account settings',
     lines: [
-      'Your Kobo connection, under Kobo connection.',
+      'Connect or change your Kobo account under Kobo connection.',
       'Connect Claude, ChatGPT or Gemini under AI integration.',
       'Choose what you’re notified about under Notifications.',
     ],
@@ -69,7 +69,7 @@ export const PAGE_HELP: Partial<Record<View, PageHelp>> = {
     lines: [
       'Pick the project from your Kobo account.',
       'Tell Field Compass which questions hold the enumerator and the interview times.',
-      'Its submissions start arriving once it’s added.',
+      'Submissions start arriving once the survey is added.',
     ],
   },
 };

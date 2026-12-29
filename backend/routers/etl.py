@@ -92,12 +92,12 @@ def run_etl_pipeline(
     if sample_survey.is_sample(survey):
         raise HTTPException(
             status_code=400,
-            detail="This is a sample survey: its submissions are samples, not real answers, so there is nothing to bring in from Kobo.",
+            detail="A sample survey has nothing to bring in from Kobo.",
         )
     if not get_user_kobo_token(current_user):
         raise HTTPException(
             status_code=400,
-            detail="Kobo API key not configured. Please set your API key in user settings.",
+            detail="Add your Kobo API key in Account settings first.",
         )
     if not survey.kobo_asset_id:
         raise HTTPException(

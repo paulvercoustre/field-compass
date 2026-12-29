@@ -39,7 +39,7 @@ const describeTranslation = (translation: Translation): { tone: Tone; text: stri
     case 'cancelled':
       return {
         tone: 'muted',
-        text: 'Translation stopped before it ran. It runs again when someone refreshes from Kobo.',
+        text: 'Translation stopped until someone refreshes from Kobo.',
       };
     default: {
       const reasons: Record<string, string> = {
@@ -51,7 +51,7 @@ const describeTranslation = (translation: Translation): { tone: Tone; text: stri
       };
       return {
         tone: 'warn',
-        text: reasons[category] ?? "Couldn't translate this time. It will be tried again at the next update from Kobo.",
+        text: reasons[category] ?? "Couldn't translate this time. The next update from Kobo tries again.",
       };
     }
   }
@@ -86,10 +86,10 @@ export const TranslationBlock: React.FC<TranslationBlockProps> = ({ translation,
       )}
       {translation.out_of_date && (
         <p className={`text-xs ${toneClass.warn}`}>
-          Made from an earlier transcript: the transcript was corrected since.{' '}
+          The transcript was corrected after this translation.{' '}
           {translation.origin === 'kobo'
-            ? 'Kept as Kobo has it until the survey owner translates out-of-date answers again (Survey settings › Open answers › More).'
-            : 'It is translated again at the next update from Kobo.'}
+            ? 'The survey owner can translate out-of-date answers again (Survey settings › Open answers › More).'
+            : 'The next update from Kobo translates the answer again.'}
         </p>
       )}
       {kobo && <p className={`text-xs ${toneClass[kobo.tone]}`}>{kobo.text}</p>}

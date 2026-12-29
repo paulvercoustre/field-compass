@@ -114,7 +114,7 @@ export const NoChecksNotice: React.FC<{ checks: ChecksInUse; onOpenSettings?: ()
 }) =>
   checks.checks_on.length + checks.custom_checks > 0 ? null : (
     <p className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-gray-800 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-gray-200">
-      No checks are on, so nothing has been flagged. That doesn’t mean the submissions are clean.{' '}
+      No checks are on, so submissions with problems aren’t flagged.{' '}
       {onOpenSettings && (
         <button
           type="button"

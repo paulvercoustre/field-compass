@@ -144,8 +144,8 @@ def _resume_day(now: datetime | None) -> str:
 def paused_detail(now: datetime | None = None) -> str:
     """Shown to someone who asks for AI on Field Compass's keys while they are paused."""
     return (
-        f"Field Compass's included AI is paused until {_resume_day(now)}. It's back then, "
-        "or straight away with your own AI provider in Account Settings."
+        f"Field Compass's included AI is paused until {_resume_day(now)}. To continue now, add "
+        "your own AI provider in Account settings."
     )
 
 
@@ -153,7 +153,7 @@ def paused_message(now: datetime | None = None, own_key: str = "your own AI key"
     """Stored as the error of work held back while the budget is spent."""
     return (
         f"allowance: Field Compass's included AI is paused until {_resume_day(now)}. "
-        f"It runs then, or straight away with {own_key}."
+        f"To continue now, use {own_key}."
     )
 
 

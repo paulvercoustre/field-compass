@@ -214,7 +214,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     if (response.status === 401) {
       // Token expired or invalid
       logout();
-      throw new Error('Session expired. Please login again.');
+      throw new Error('Your session has expired. Sign in again.');
     }
 
     return response;
@@ -361,7 +361,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     });
 
     if (!response.ok) {
-      throw new Error(await errorDetail(response, 'Failed to delete API key'));
+      throw new Error(await errorDetail(response, 'Could not delete the API key'));
     }
 
     const userData = await response.json();
@@ -373,7 +373,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const response = await authFetch('/api/users/me/kobo-api-key/test');
 
     if (!response.ok) {
-      throw new Error(await errorDetail(response, 'Failed to test API key'));
+      throw new Error(await errorDetail(response, 'Could not test the API key'));
     }
 
     return response.json();
@@ -392,7 +392,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     });
 
     if (!response.ok) {
-      throw new Error(await errorDetail(response, 'Failed to change password'));
+      throw new Error(await errorDetail(response, 'Could not change the password'));
     }
   };
 
@@ -402,7 +402,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     });
 
     if (!response.ok) {
-      throw new Error(await errorDetail(response, 'Failed to delete account'));
+      throw new Error(await errorDetail(response, 'Could not delete the account'));
     }
 
     logout();

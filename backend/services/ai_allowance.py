@@ -215,7 +215,7 @@ def not_run_message(now: datetime | None = None) -> str:
     month = month_start(now).strftime("%B")
     return (
         f"allowance: The included AI reviews for {month}, shared by all of the owner's surveys, "
-        "are used up. They resume next month, or straight away with your own AI key."
+        "are used up. Reviews resume next month, or straight away with your own AI key."
     )
 
 
@@ -270,6 +270,6 @@ def translation_not_run_message(now: datetime | None = None) -> str:
     month = month_start(now).strftime("%B")
     return (
         f"allowance: The included translations for {month}, shared by all of the owner's "
-        "surveys, are used up. They resume next month, or straight away with your own AI key "
-        "for translation."
+        "surveys, are used up. Translations resume next month, or straight away with your own "
+        "AI key."
     )

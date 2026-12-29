@@ -28,7 +28,7 @@ export const GLOSSARY = {
   },
   onHold: {
     name: 'On hold',
-    definition: 'A reviewer marked it On hold in Kobo.',
+    definition: 'Marked On hold in Kobo by a reviewer.',
   },
   clean: {
     name: 'Clean',
@@ -37,15 +37,15 @@ export const GLOSSARY = {
   reviewed: {
     name: 'Reviewed',
     definition:
-      'A reviewer marked it Approved or Not approved in Kobo. This says how far review has got, not how good the interviews were.',
+      'Marked Approved or Not approved in Kobo by a reviewer. Shows how far review has got, not how good the interviews were.',
   },
   approved: {
     name: 'Approved',
-    definition: 'A reviewer marked it Approved in Kobo.',
+    definition: 'Marked Approved in Kobo by a reviewer.',
   },
   notApproved: {
     name: 'Not approved',
-    definition: 'A reviewer marked it Not approved in Kobo. Never counted toward the target.',
+    definition: 'Marked Not approved in Kobo by a reviewer. Never counted toward the target.',
   },
   done: {
     name: 'Done',
@@ -55,7 +55,7 @@ export const GLOSSARY = {
   duration: {
     name: 'Duration',
     definition:
-      'The median length of an interview: its active time from the audit log or, without one, the time from its start question to its end question, pauses included. The duration check measures it the same way.',
+      'The median length of an interview: active time from the audit log or, without one, the time from the start question to the end question, pauses included. The duration check uses the same measure.',
   },
   dkRate: {
     name: 'Don’t-know rate',

@@ -130,9 +130,7 @@ class ETLPipeline:
             # Create fetcher from provided token
             self.kobo_fetcher = KoboFetcher(api_token=kobo_api_token, api_url=self.kobo_api_url)
         else:
-            raise ValueError(
-                "Kobo API token is required. Please configure your API key in user settings."
-            )
+            raise ValueError("Add your Kobo API key in Account settings first.")
 
     def run_pipeline(
         self,
@@ -168,7 +166,7 @@ class ETLPipeline:
             raise ValueError(f"Survey configuration not found: {survey_id}")
 
         if not survey_config.kobo_asset_id:
-            raise ValueError(f"Survey {survey_id} does not have a kobo_asset_id configured")
+            raise ValueError("This survey is not linked to a Kobo project.")
 
         logger.info(
             f"Starting ETL pipeline for survey: {survey_config.survey_name} (ID: {survey_id})"

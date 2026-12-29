@@ -22,7 +22,7 @@ export const describeAiCheck = (
     // Stored as "cancelled: Stopped by Amina. It runs again when someone refreshes from Kobo."
     return {
       tone: 'muted',
-      title: providerMessage ?? 'Stopped before it ran. It runs again when someone refreshes from Kobo.',
+      title: providerMessage ?? 'AI review stopped until someone refreshes from Kobo.',
     };
   }
   if (status === 'success') {
@@ -47,7 +47,7 @@ export const describeAiCheck = (
     };
     return {
       tone: 'warn',
-      title: reasons[category] ?? "Couldn't review this time. It will be tried again at the next update from Kobo.",
+      title: reasons[category] ?? "Couldn't review this time. The next update from Kobo tries again.",
       detail: providerMessage ?? lastError ?? undefined,
     };
   }

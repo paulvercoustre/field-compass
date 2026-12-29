@@ -147,7 +147,7 @@ class TestWithAiRespondents:
 
     def test_not_past_the_monthly_limit(self, member):
         ai, reply = self.ask(member, remaining=0)
-        assert reply.status_code == 429 and "reset on 1 " in reply.json()["detail"]
+        assert reply.status_code == 429 and "resets on 1 " in reply.json()["detail"]
         assert ai.calls == []
 
     def test_a_form_too_long_for_the_ai_is_refused_before_it_is_asked(self, member):

@@ -234,7 +234,7 @@ const AIKeyDialog: React.FC<AIKeyDialogProps> = ({ connection, initialKind = 're
 
           <p className="text-xs text-gray-500 dark:text-gray-400">
             The key is checked with the provider, stored encrypted, and never shown again. Your provider bills you for
-            what the surveys you choose use.
+            the surveys that use the key.
           </p>
         </div>
 

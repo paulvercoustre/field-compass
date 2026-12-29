@@ -62,12 +62,12 @@ const AIBudgetCard: React.FC<{ budget: AIBudget }> = ({ budget }) => {
           ? 'No monthly budget: set AI_MONTHLY_BUDGET_USD to pause the included AI at a ceiling.'
           : budget.paused
             ? `Paused for everyone until ${resumes}. Raise AI_MONTHLY_BUDGET_USD to resume now.`
-            : `The included AI pauses for everyone if it reaches the budget, until ${resumes}. You're emailed at 80% and 100%.`}
+            : `The included AI pauses for everyone at the budget, until ${resumes}. You're emailed at 80% and 100%.`}
       </p>
       {budget.unpriced.length > 0 && (
         <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-          Not in the price table, so counted at its highest price:{' '}
-          {budget.unpriced.map((item) => `${item.model} (${item.calls} calls)`).join(', ')}. Add them to
+          Not in the price table, so counted at the highest price there:{' '}
+          {budget.unpriced.map((item) => `${item.model} (${item.calls} calls)`).join(', ')}. Add the missing prices to
           services/ai_prices.json.
         </p>
       )}
@@ -308,7 +308,7 @@ const UsageTab: React.FC = () => {
         <Card>
           <CardHeader
             title="How far people get"
-            description={`Every account, all time; each step counts the accounts that have done it. ${
+            description={`How many accounts have done each step, all time. ${
               usage.review_tracking_since
                 ? `Review decisions are counted from ${shortDate(usage.review_tracking_since)}.`
                 : 'Review decisions are counted from the first one recorded.'

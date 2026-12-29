@@ -62,11 +62,11 @@ Used word for word on every screen; the ⓘ text is the definition. `services/me
 | Flagged | At least one check found an issue, whatever a reviewer decided. | |
 | Issues | What the checks found. A flagged submission can have several. | |
 | Needs review | Flagged, and no decision in Kobo yet. | The Submissions tab. |
-| On hold | A reviewer marked it On hold in Kobo. | |
+| On hold | Marked On hold in Kobo by a reviewer. | |
 | Clean | Not flagged, and no decision in Kobo yet. | |
-| Reviewed | A reviewer marked it Approved or Not approved in Kobo. | Approved + Not approved. |
-| Approved | A reviewer marked it Approved in Kobo. | |
-| Not approved | A reviewer marked it Not approved in Kobo. | Never counted toward the target. |
+| Reviewed | Marked Approved or Not approved in Kobo by a reviewer. | Approved + Not approved. |
+| Approved | Marked Approved in Kobo by a reviewer. | |
+| Not approved | Marked Not approved in Kobo by a reviewer. | Never counted toward the target. |
 
 Submissions = Needs review + On hold + Clean + Approved + Not approved, always.
 

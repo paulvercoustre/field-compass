@@ -228,7 +228,7 @@ const CreateSurveyPage: React.FC = () => {
         config_data: configData,
       });
 
-      setSuccess('Survey created successfully!');
+      setSuccess('Survey added.');
       // Its submissions are on their way from Kobo already: show it.
       if (newSurvey.first_pull) trackRun(newSurvey.first_pull);
 
@@ -240,7 +240,7 @@ const CreateSurveyPage: React.FC = () => {
         navigate({ view: 'dashboard', survey: created });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create survey');
+      setError(err instanceof Error ? err.message : 'Could not add the survey');
     } finally {
       setIsSaving(false);
     }

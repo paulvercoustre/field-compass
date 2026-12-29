@@ -144,7 +144,7 @@ const explanation = (status: KoboUpdates | undefined): string | undefined => {
 };
 
 const busyLabel = (updates: KoboUpdatesState): string => {
-  if (recheckLabel(updates.run)) return 'Re-checking the submissions: refresh from Kobo once it ends';
+  if (recheckLabel(updates.run)) return 'Re-checking the submissions: refresh from Kobo afterwards';
   return updates.pulling ? 'Updating from Kobo' : 'Refresh from Kobo now';
 };
 

@@ -36,8 +36,8 @@ const NotificationSettings: React.FC = () => {
     <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-card dark:border-gray-800 dark:bg-gray-900">
       <h2 className="text-base font-semibold tracking-tight text-gray-900 dark:text-white">Notifications</h2>
       <p className="mb-5 mt-1 text-sm text-gray-500 dark:text-gray-400">
-        The bell at the top of every page tells you when a pull and its checks finish, when a pull fails, and when work
-        stops for a reason someone must fix.
+        The bell at the top of every page shows when an update from Kobo finishes or fails, and when something needs
+        fixing.
       </p>
       <div className="flex items-start gap-3">
         <input
@@ -53,7 +53,7 @@ const NotificationSettings: React.FC = () => {
             Also tell me in the browser
           </label>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            When a pull you started finishes while Field Compass is in another tab. This browser only.
+            When an update you started finishes while you’re in another tab. This browser only.
           </p>
           {permission === 'denied' && (
             <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">

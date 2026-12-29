@@ -43,7 +43,7 @@ const DataCollectionProgressPage: React.FC<DataCollectionProgressPageProps> = ({
         setProgressData(progress);
         setSurveyConfig(config);
       } catch (e) {
-        setError('Failed to fetch tracking data.');
+        setError('Could not load progress.');
         console.error(e);
       } finally {
         setIsLoading(false);

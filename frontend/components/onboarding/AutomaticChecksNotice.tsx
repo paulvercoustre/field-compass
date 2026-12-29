@@ -52,7 +52,7 @@ const AutomaticChecksNotice: React.FC = () => {
       await undoSuggestedChecks(surveyId);
       setupContext?.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not turn them off.');
+      setError(err instanceof Error ? err.message : 'Could not turn the checks off.');
     } finally {
       setUndoing(false);
     }

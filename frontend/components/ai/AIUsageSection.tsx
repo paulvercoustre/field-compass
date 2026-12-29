@@ -109,7 +109,7 @@ const AIUsageSection: React.FC<AIUsageSectionProps> = ({ usage, error, refreshKe
                     month: 'long',
                     timeZone: 'UTC',
                   })}
-                  . It's back then, or straight away with your own AI provider above.
+                  . To continue now, add your own AI provider above.
                 </p>
               )}
               <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">

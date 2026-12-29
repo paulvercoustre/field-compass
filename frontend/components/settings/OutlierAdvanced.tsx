@@ -26,7 +26,7 @@ export const METHODS: Record<Exclude<Method, 'auto'>, MethodGuide & { short: str
     name: 'IQR (interquartile range)',
     short: 'IQR',
     how: 'Distance from the middle half of the answers.',
-    when: 'A good general choice: a few extreme numbers barely move it.',
+    when: 'A good general choice: a few extreme numbers barely move the limits.',
     threshold: '3 flags only far-out numbers; 1.5, the textbook value, flags many more.',
   },
   mad: {
@@ -138,9 +138,9 @@ const OutlierAdvanced: React.FC<OutlierAdvancedProps> = ({ checks, setChecks, ca
           <div>
             <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Log scale</p>
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              For numbers with a long tail, such as incomes or land area: most are small and a few are far larger. It
-              stops ordinary large answers being flagged and finds ones that are far too small.
-              {canEdit && ' Tick it beside a question above.'}
+              For numbers with a long tail, such as incomes or land area: most are small and a few are far larger. A log
+              scale keeps ordinary large answers from being flagged and finds answers that are far too small.
+              {canEdit && ' Tick “Log scale” beside a question above.'}
             </p>
             {canEdit && checks.outlier_variables.length > 1 && (
               <p className="mt-1.5 flex gap-3 text-xs">
@@ -152,7 +152,7 @@ const OutlierAdvanced: React.FC<OutlierAdvancedProps> = ({ checks, setChecks, ca
                     }
                     className={LINK}
                   >
-                    Use it for all
+                    Use for all
                   </button>
                 )}
                 {onLogScale.length > 0 && (
@@ -161,7 +161,7 @@ const OutlierAdvanced: React.FC<OutlierAdvancedProps> = ({ checks, setChecks, ca
                     onClick={() => setChecks({ ...checks, outlier_log_transform_variables: [] })}
                     className={LINK}
                   >
-                    Use it for none
+                    Use for none
                   </button>
                 )}
               </p>

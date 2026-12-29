@@ -15,9 +15,9 @@ export function connectRequestFrom(location: { pathname: string; search: string 
 
 const CAN = [
   'See the surveys you can open, their forms and summaries of their answers (counts and ranges, never text answers)',
-  'See the projects in your Kobo account and add them as surveys, using the Kobo key saved here (never shown to it)',
+  'See the projects in your Kobo account and add them as surveys, using the Kobo key saved here (never shown to the app)',
   'Test checks on your data, seeing the answers those checks read for a few submissions',
-  "See which submissions were flagged, by whom they were collected and what the checks found (text answers only as their length), and each enumerator's results",
+  'See flagged submissions, with the enumerator and what the checks found (text answers only as their length), and each enumerator’s results',
   'Approve submissions, or mark them not approved or on hold, here and in Kobo, on surveys you can edit',
   'Add, turn on, change, switch off and delete checks on surveys you can edit',
   'Change the settings of surveys you own, such as the codes that mean "don\'t know"',
@@ -80,7 +80,7 @@ const ConnectAssistantPage: React.FC<{ request: string }> = ({ request }) => {
             <>
               <p className="text-sm text-gray-700 dark:text-gray-300">
                 <strong className="text-gray-900 dark:text-white">{asked.client_name}</strong> wants to work with your
-                Field Compass account, <strong className="text-gray-900 dark:text-white">{user.email}</strong>. It
+                Field Compass account, <strong className="text-gray-900 dark:text-white">{user.email}</strong>. The app
                 could:
               </p>
               <ul className="list-disc space-y-1 pl-5 text-sm text-gray-700 dark:text-gray-300">
@@ -89,9 +89,9 @@ const ConnectAssistantPage: React.FC<{ request: string }> = ({ request }) => {
                 ))}
               </ul>
               <p className="text-xs text-gray-500 dark:text-gray-400">
-                What it reads goes to that app's AI provider. You'll go back to{' '}
+                Everything the app reads goes to the app’s AI provider. You'll go back to{' '}
                 <strong className="font-mono text-gray-700 dark:text-gray-300">{asked.redirect_host}</strong>. You can
-                disconnect it any time in Account settings › AI integration.
+                disconnect the app any time in Account settings › AI integration.
               </p>
               <div className="flex justify-end gap-2 pt-2">
                 <Button

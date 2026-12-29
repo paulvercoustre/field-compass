@@ -27,7 +27,7 @@ const submissions = (count: number) => `${number(count)} submission${count === 1
 
 /** A question's limits in a line: "Flags below 2,232 (except 0) or above 8,355,421 · 9 submissions". */
 const limitsText = (limits: QuestionLimits, truncated: boolean): string => {
-  if (limits.no_limits === 'few_answers') return 'Not checked yet: it needs at least 30 answers.';
+  if (limits.no_limits === 'few_answers') return 'Not checked yet: needs at least 30 answers.';
   if (limits.no_limits === 'same_answers') return 'Not checked: most answers are the same number.';
   const sides = [
     limits.lower !== null && `below ${number(limits.lower)}${limits.zero_allowed ? ' (except 0)' : ''}`,
@@ -226,8 +226,7 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
                   </p>
                 ) : (
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    Limits are set from each question's own answers. They follow them as more come in, and settle as the
-                    survey grows.
+                    Limits are set from each question’s answers, and updated as more come in.
                   </p>
                 )}
               </div>

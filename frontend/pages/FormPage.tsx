@@ -286,7 +286,7 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
       setChangesData(changes);
     } catch (err) {
       if (currentSurveyId.current !== targetSurveyId || loadSeq.current !== seq) return;
-      setError(err instanceof Error ? err.message : 'Failed to load form details.');
+      setError(err instanceof Error ? err.message : 'Could not load the form.');
     } finally {
       if (currentSurveyId.current === targetSurveyId && loadSeq.current === seq) {
         setLoading(false);
@@ -509,8 +509,7 @@ const FormPage: React.FC<FormPageProps> = ({ requestedTab, onTabChange }) => {
                     No form changes recorded yet
                   </h2>
                   <p className="text-sm text-gray-500 dark:text-gray-400">
-                    Every Kobo pull syncs deployed form versions and logs added, removed, or edited questions here,
-                    along with any active checks they affect.
+                    Questions added, removed or edited in Kobo are listed here, with the active checks affected.
                   </p>
                   {canSync && activeConfig?.kobo_asset_id && (
                     <button

@@ -198,12 +198,12 @@ const KoboProjectPicker: React.FC<KoboProjectPickerProps> = ({ value, onChange, 
 
       {selected?.status === 'draft' && (
         <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-          This form is not deployed in Kobo yet, so there are no submissions to check until it is.
+          This form is not deployed in Kobo yet, so there are no submissions to check.
         </p>
       )}
       {selected?.status === 'archived' && (
         <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-          This project is archived in Kobo, so it no longer receives submissions.
+          This project is archived in Kobo, so no new submissions arrive.
         </p>
       )}
       {selected?.existing_survey_name && selected.uid !== currentAssetId && (

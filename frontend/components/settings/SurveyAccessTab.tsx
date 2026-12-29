@@ -79,7 +79,7 @@ const SurveyAccessTab: React.FC<SurveyAccessTabProps> = ({ surveyId, onError, on
     let invited = false;
     const shared = await change(async () => {
       invited = (await shareSurvey(surveyId, email, sharePermission))?.status === 'invited';
-    }, 'Failed to share survey');
+    }, 'Could not share the survey');
     if (shared) {
       onSuccess(invited ? `Invitation sent to ${email}` : `Survey shared with ${email}`);
       setShareEmail('');
@@ -88,20 +88,20 @@ const SurveyAccessTab: React.FC<SurveyAccessTabProps> = ({ surveyId, onError, on
   };
 
   const handleResend = async (invitation: SurveyInvitation) => {
-    if (await change(() => resendInvitation(surveyId, invitation.invitation_id), 'Failed to resend the invitation')) {
+    if (await change(() => resendInvitation(surveyId, invitation.invitation_id), 'Could not resend the invitation')) {
       onSuccess(`Invitation sent again to ${invitation.email}`);
     }
   };
 
   const handleWithdraw = (invitation: SurveyInvitation) =>
-    change(() => withdrawInvitation(surveyId, invitation.invitation_id), 'Failed to withdraw the invitation');
+    change(() => withdrawInvitation(surveyId, invitation.invitation_id), 'Could not withdraw the invitation');
 
   const handleUpdateAccess = (userId: string, newLevel: SharedLevel) =>
-    change(() => updateSurveyAccess(surveyId, userId, newLevel), 'Failed to update access');
+    change(() => updateSurveyAccess(surveyId, userId, newLevel), 'Could not change the access');
 
   const handleRevokeAccess = (userId: string, userEmail: string) => {
     if (!confirm(`Are you sure you want to revoke ${userEmail}'s access?`)) return;
-    change(() => revokeSurveyAccess(surveyId, userId), 'Failed to revoke access');
+    change(() => revokeSurveyAccess(surveyId, userId), 'Could not remove the access');
   };
 
   return (
@@ -283,8 +283,7 @@ const SurveyAccessTab: React.FC<SurveyAccessTabProps> = ({ surveyId, onError, on
             <p className="text-xs text-gray-500 dark:text-gray-400">
               <strong>Viewer:</strong> Can see the submissions and reports. <strong>Editor:</strong> Can also pull from
               Kobo and review submissions.
-              {emailEnabled &&
-                ' Someone without a Field Compass account is emailed an invitation, and gets access when they accept it.'}
+              {emailEnabled && ' Someone without a Field Compass account gets an invitation by email.'}
             </p>
           </form>
         )}

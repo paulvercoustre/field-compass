@@ -59,7 +59,7 @@ export function useCustomChecks(surveyId: string | undefined, onError: (message:
         }
         await reload();
       } catch (err) {
-        report(err, 'Failed to save the check');
+        report(err, 'Could not save the check');
         throw err;
       }
     },
@@ -73,7 +73,7 @@ export function useCustomChecks(surveyId: string | undefined, onError: (message:
       try {
         await updateValidationRule(surveyId, checkId, { is_active: isActive });
       } catch (err) {
-        report(err, isActive ? 'Failed to turn the check on' : 'Failed to turn the check off');
+        report(err, isActive ? 'Could not turn the check on' : 'Could not turn the check off');
       }
       await reload();
     },
@@ -88,7 +88,7 @@ export function useCustomChecks(surveyId: string | undefined, onError: (message:
         setChecks((current) => current.filter((c) => c.id !== checkId));
         await reload();
       } catch (err) {
-        report(err, 'Failed to delete the check');
+        report(err, 'Could not delete the check');
       }
     },
     [surveyId, reload, report]
@@ -108,7 +108,7 @@ export function useCustomChecks(surveyId: string | undefined, onError: (message:
         await reload();
       } catch (err) {
         await reload();
-        onError(err instanceof Error ? err.message : 'Failed to add the suggested checks');
+        onError(err instanceof Error ? err.message : 'Could not add the suggested checks');
         throw err;
       }
     },

@@ -152,8 +152,7 @@ const AIKeysSection: React.FC<AIKeysSectionProps> = ({ onChange }) => {
         <div>
           <h2 className="text-base font-semibold tracking-tight text-gray-900 dark:text-white">Your keys</h2>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Which surveys use each key, and for what: untick one to put it back on the included usage. A survey's owner
-            can also pick the key in that survey's settings.
+            Which surveys use each key, and for what. Untick a survey to go back to the included usage.
           </p>
         </div>
         <Button variant="secondary" icon={<PlusIcon />} onClick={() => setEditing({ kind: 'review' })}>
@@ -230,7 +229,7 @@ const AIKeysSection: React.FC<AIKeysSectionProps> = ({ onChange }) => {
                               >
                                 {describeAIError(connection.last_error)}{' '}
                                 {connection.status === 'failing'
-                                  ? 'Its surveys are paused until it passes a check.'
+                                  ? 'Surveys on this key are paused until the key passes a check.'
                                   : 'Nothing is paused; check again later.'}
                               </p>
                             )}
@@ -363,8 +362,7 @@ const AIKeysSection: React.FC<AIKeysSectionProps> = ({ onChange }) => {
         {deleting && (
           <>
             <p>
-              <strong className="text-gray-900 dark:text-white">{deleting.label}</strong> is deleted and its stored key
-              can't be recovered.
+              <strong className="text-gray-900 dark:text-white">{deleting.label}</strong> is deleted for good.
             </p>
             {deleting.surveys.length > 0 && (
               <p>{deleting.surveys.map((s) => s.survey_name).join(', ')} go back to the included usage.</p>

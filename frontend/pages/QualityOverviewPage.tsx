@@ -80,7 +80,7 @@ const QualityOverviewPage: React.FC<QualityOverviewPageProps> = ({
             ? err.message
             : err && typeof err === 'object' && 'detail' in err
               ? String((err as { detail: unknown }).detail)
-              : 'Failed to load quality data'
+              : 'Could not load data quality'
         );
       } finally {
         setLoading(false);
@@ -113,7 +113,7 @@ const QualityOverviewPage: React.FC<QualityOverviewPageProps> = ({
       const key = `${selectedSurvey.survey_id}|${period}`;
       setQuestions({ key, data: await fetchQualityQuestions(selectedSurvey.survey_id, periodDates(period)) });
     } catch {
-      setQuestionsError('Failed to load the questions.');
+      setQuestionsError('Could not load the questions.');
     }
   }, [selectedSurvey, period]);
   useEffect(() => {
@@ -130,9 +130,7 @@ const QualityOverviewPage: React.FC<QualityOverviewPageProps> = ({
       <div className="h-full flex items-center justify-center p-8">
         <div className="text-center">
           <h2 className="text-sm font-medium text-gray-900 dark:text-white mb-1">No Survey Selected</h2>
-          <p className="text-gray-500 dark:text-gray-400">
-            Please select a survey from the sidebar to view quality overview.
-          </p>
+          <p className="text-gray-500 dark:text-gray-400">Choose a survey from the list on the left.</p>
         </div>
       </div>
     );

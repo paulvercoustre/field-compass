@@ -68,7 +68,7 @@ const SampleSurveyBanner: React.FC = () => {
         <span className="font-semibold">{copy ? 'Test copy.' : 'Sample survey.'}</span>{' '}
         {copy
           ? 'Simulated interviews, generated from your form. No real respondents. Nothing you do here goes to Kobo or to your real survey.'
-          : 'Its submissions are samples, not real answers, and what you approve or flag here stays here: nothing goes to Kobo.'}
+          : 'Sample submissions, not real answers. Nothing you do here goes to Kobo.'}
       </p>
       {copy ? (
         <>

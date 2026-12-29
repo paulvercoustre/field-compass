@@ -70,7 +70,7 @@ const parseCsvLine = (line: string): string[] => {
 export const parseSamplingFrame = async (file: File): Promise<SamplingFrame> => {
   const kind = extension(file);
   if (kind === 'xls') {
-    throw new Error('Old Excel files (.xls) cannot be read. Save it as .xlsx or CSV and upload it again.');
+    throw new Error('Old Excel files (.xls) cannot be read. Save the file as .xlsx or CSV and try again.');
   }
   if (kind === 'xlsx') {
     const { readSheet } = await import('read-excel-file/browser');

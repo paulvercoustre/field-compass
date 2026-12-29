@@ -31,7 +31,7 @@ const SignInMethodsSection: React.FC = () => {
       await removeSignInMethod(provider);
       await refreshUser();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not remove it');
+      setError(err instanceof Error ? err.message : 'Could not remove the sign-in method');
     } finally {
       setBusy(null);
     }
@@ -80,7 +80,11 @@ const SignInMethodsSection: React.FC = () => {
               type="button"
               className={action}
               disabled={busy !== null || onlyWayIn(provider)}
-              title={onlyWayIn(provider) ? 'Set a password first: it is your only way to sign in.' : undefined}
+              title={
+                onlyWayIn(provider)
+                  ? `Set a password first: ${PROVIDER_LABELS[provider]} is your only way to sign in.`
+                  : undefined
+              }
               onClick={() => remove(provider)}
             >
               {busy === provider ? 'Removing…' : 'Remove'}

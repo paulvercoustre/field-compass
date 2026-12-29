@@ -20,8 +20,8 @@ export const CORE_IDENTIFIER_HINTS: Record<string, string> = {
   end_time: 'Used with the start time to estimate duration.',
   consent: 'Used to check that interviews only continued with consent.',
   dk_value:
-    'The numbers entered when the respondent doesn’t know, e.g. -99. Add every one your form uses, or none. Leave out refusal codes such as -98: they are not don’t-knows.',
+    'The numbers entered when the respondent doesn’t know, e.g. -99. Add every one your form uses, or none. Leave out refusal codes such as -98.',
   dk_text_values:
-    'What enumerators type in text questions when the respondent doesn’t know, e.g. ne sait pas. It must be the whole answer; capitals and accents don’t matter.',
+    'What enumerators type in text questions when the respondent doesn’t know, e.g. ne sait pas. Only whole answers match; capitals and accents don’t matter.',
   dk_string_value: 'The answer options that mean “don’t know”, e.g. dk. Add every one your form uses.',
 };
