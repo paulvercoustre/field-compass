@@ -65,7 +65,7 @@ describe('What a decision means', () => {
     expect(approve.getAttribute('aria-describedby')).toBeTruthy();
     expect(view.getByText('The data is fine to use.')).toBeTruthy();
     expect(view.getByText('You’re waiting for an answer from the field.')).toBeTruthy();
-    expect(view.container.textContent).toContain('Your decision is saved in Kobo too.');
+    expect(view.container.textContent).toContain('Your decision is saved in Kobo too');
   });
 
   it('does not speak of Kobo on a sample survey', () => {
