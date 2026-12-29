@@ -131,7 +131,7 @@ describe('An invitation', () => {
     const page = render(<InvitePage token="tok" />);
 
     expect(await page.findByText(/Alice invited you to/)).toBeTruthy();
-    expect(page.getByRole('heading', { name: 'Create your account' })).toBeTruthy();
+    expect(page.getByRole('heading', { name: 'Create your free account' })).toBeTruthy();
     expect(account.acceptInvitation).not.toHaveBeenCalled();
   });
 

@@ -28,9 +28,7 @@ function openSignUp() {
   const field = (id: string, value: string) =>
     fireEvent.change(page.container.querySelector(`#${id}`) as HTMLInputElement, { target: { value } });
   field('email', 'alice@example.org');
-  field('username', 'alice');
   field('password', 'Str0ngPassw0rd!23');
-  field('confirmPassword', 'Str0ngPassw0rd!23');
   return page;
 }
 
@@ -60,6 +58,16 @@ describe('Sign-up', () => {
     expect(auth.register).not.toHaveBeenCalled();
   });
 
+  it('asks for an email and a password only, and can show the password', () => {
+    const page = openSignUp();
+    const password = page.container.querySelector('#password') as HTMLInputElement;
+
+    expect(page.container.querySelectorAll('input')).toHaveLength(3); // and the terms
+    expect(password.type).toBe('password');
+    fireEvent.click(page.getByRole('button', { name: 'Show password' }));
+    expect(password.type).toBe('text');
+  });
+
   it('sends the acceptance with the account', async () => {
     const page = openSignUp();
 
@@ -67,14 +75,7 @@ describe('Sign-up', () => {
     fireEvent.submit(page.getByRole('button', { name: 'Create account' }));
 
     await waitFor(() =>
-      expect(auth.register).toHaveBeenCalledWith(
-        'alice@example.org',
-        'alice',
-        'Str0ngPassw0rd!23',
-        undefined,
-        true,
-        undefined
-      )
+      expect(auth.register).toHaveBeenCalledWith('alice@example.org', 'Str0ngPassw0rd!23', true, undefined)
     );
   });
 });
@@ -147,21 +148,12 @@ describe('From an invitation', () => {
     expect(email.readOnly).toBe(true);
     const field = (id: string, value: string) =>
       fireEvent.change(page.container.querySelector(`#${id}`) as HTMLInputElement, { target: { value } });
-    field('username', 'carol');
     field('password', 'Str0ngPassw0rd!23');
-    field('confirmPassword', 'Str0ngPassw0rd!23');
     fireEvent.click(page.getByRole('checkbox'));
     fireEvent.submit(page.getByRole('button', { name: 'Create account' }));
 
     await waitFor(() =>
-      expect(auth.register).toHaveBeenCalledWith(
-        'carol@example.org',
-        'carol',
-        'Str0ngPassw0rd!23',
-        undefined,
-        true,
-        'tok'
-      )
+      expect(auth.register).toHaveBeenCalledWith('carol@example.org', 'Str0ngPassw0rd!23', true, 'tok')
     );
   });
 

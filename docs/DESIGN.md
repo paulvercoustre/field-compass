@@ -122,6 +122,16 @@ Write for someone who knows surveys, reads English as a second or third language
 - Say when AI did something: "AI review", "translated by AI". Never dress it up as certain.
 - Before data goes to another company, name the company and what is sent.
 - Findings describe the interview, not the person.
+- Simulated interviews, respondents and submissions are called "simulated" or "sample", never "made-up" or "fake", with no count of them in introductions. Say once that AI writes the respondents. **Decided** (2026-12-27 and 12-28).
+
+## The website
+
+**Decided** (2026-12-26 to 12-29).
+- What it promises, in order: speed (straight to analysis once fieldwork ends), quality, control over AI, transparency, an easy start. Headings say the benefit.
+- Leading with AI is right, shown as reasonable: a layer on top of the checks, with a person deciding.
+- The form test is a main way in.
+- On the home page, say "our AI providers" without naming them. The privacy notice names them.
+- Don't ask for the Kobo API key upfront.
 
 ## Works for everyone, on the hardware they have
 

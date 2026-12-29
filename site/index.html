@@ -15,15 +15,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Field Compass — Data quality for KoboToolbox surveys</title>
-  <meta name="description" content="Field Compass checks KoboToolbox submissions while data collection is under way: quality checks set from your own data, AI review of open answers, a review queue synced to Kobo, and your AI assistant (Claude, ChatGPT or Gemini) to set it all up.">
+  <title>Field Compass — Data quality checks for KoboToolbox surveys</title>
+  <meta name="description" content="Field Compass runs high-frequency checks on every KoboToolbox submission as it comes in, with an AI layer you control. Fix problems during fieldwork and go straight to analysis. Free and open source.">
   <meta name="theme-color" content="#070b16">
   <link rel="canonical" href="https://fieldcompass.org/">
 
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Field Compass — Data quality for KoboToolbox surveys">
-  <meta property="og:description" content="Catch bad field data while the team is still in the field. Quality checks, AI review of open answers and enumerator insight on top of KoboToolbox, set up from the app or your AI assistant.">
+  <meta property="og:title" content="Data quality checks for your survey, with an AI layer you control">
+  <meta property="og:description" content="High-frequency checks on every KoboToolbox submission as it comes in. Fix problems during fieldwork and go straight to analysis. Free and open source.">
   <meta property="og:url" content="https://fieldcompass.org/">
+  <meta property="og:image" content="https://fieldcompass.org/link-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Field Compass. Data quality checks, with an AI layer you control. For KoboToolbox surveys. Free and open source.">
   <meta name="twitter:card" content="summary_large_image">
 
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23818cf8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z'/%3E%3C/svg%3E">
@@ -48,16 +52,28 @@
       </a>
 
       <nav class="nav__links" aria-label="Main">
-        <a href="#features">Features</a>
-        <a href="#how">How it works</a>
-        <a href="#flow">Quality loop</a>
         <a href="/test-your-form/">Test your form</a>
+        <a href="#ai">AI you control</a>
+        <a href="#start">What it does</a>
+        <a href="#how">How it works</a>
         <a href="/assistant/">AI assistants</a>
       </nav>
 
       <div class="nav__actions">
-        <a class="btn btn--quiet" href="https://app.fieldcompass.org">Log in</a>
+        <a class="btn btn--quiet nav__login" href="https://app.fieldcompass.org">Log in</a>
         <a class="btn btn--primary" href="https://app.fieldcompass.org/#register">Get started</a>
+        <!-- On phones, in place of the links above. -->
+        <details class="menu">
+          <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+          <nav class="menu__panel" aria-label="Menu">
+            <a href="/test-your-form/">Test your form</a>
+            <a href="#ai">AI you control</a>
+            <a href="#start">What it does</a>
+            <a href="#how">How it works</a>
+            <a href="/assistant/">AI assistants</a>
+            <a href="https://app.fieldcompass.org">Log in</a>
+          </nav>
+        </details>
       </div>
     </div>
   </header>
@@ -67,373 +83,96 @@
     <section class="hero" id="top">
       <div class="container hero__grid">
         <div>
-          <h1>Know your survey data is sound&nbsp;— <em>before the team leaves the field</em>.</h1>
-
+          <h1>Data quality checks for your survey, with an <em>AI layer you control</em></h1>
           <p class="hero__sub">
-            Field Compass pulls your KoboToolbox submissions and audit logs, runs your
-            quality checks on every record, and shows you exactly which
-            submissions, which questions, and which enumerators need a second look.
+            Field Compass runs high-frequency checks on every KoboToolbox submission as it comes in.
+            You fix problems during fieldwork and go straight to analysis when it ends.
           </p>
-
           <div class="hero__cta">
-            <a class="btn btn--primary btn--lg" href="https://app.fieldcompass.org/#register">Create an account</a>
-            <a class="btn btn--ghost btn--lg" href="https://app.fieldcompass.org">Log in</a>
+            <a class="btn btn--primary btn--lg" href="/test-your-form/">Test your form</a>
+            <a class="btn btn--ghost btn--lg" href="https://app.fieldcompass.org/#register">Create a free account</a>
           </div>
-
           <p class="hero__note">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-            Open source, and self-hostable when your data must stay on your own servers.
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+            <span>Free and <a href="https://github.com/paulvercoustre/field-compass">open source</a>. The form test needs no account.</span>
           </p>
         </div>
 
-        <!-- Dashboard mock: pure CSS/HTML, no image assets. -->
-        <div class="mock" role="img" aria-label="Screenshot-style illustration of the Field Compass quality dashboard, showing 1,284 submissions, a 94% pass rate, 47 open flags, a daily chart of submissions with flagged records highlighted, and a list of recently flagged submissions.">
-          <div class="mock__bar" aria-hidden="true">
-            <span class="mock__dot"></span><span class="mock__dot"></span><span class="mock__dot"></span>
-            <span class="mock__title">Data quality overview — Household Survey 2026</span>
+        <!-- An illustration in HTML and CSS. It plays once, on load. -->
+        <div class="review" role="img" aria-label="Illustration of a submission being checked. Two findings come from checks and one from AI. The reviewer puts it on hold, and the decision is sent to Kobo.">
+          <div class="review__head">
+            <strong>Submission #4821</strong>
+            <span class="swap"><span class="swap__before swap--checked">Checking…</span><span class="swap__after swap--checked">3 things to check</span></span>
           </div>
-
-          <div class="mock__body" aria-hidden="true">
-            <div class="mock__stats">
-              <div class="stat">
-                <div class="stat__label">Submissions</div>
-                <div class="stat__value">1,284</div>
-              </div>
-              <div class="stat">
-                <div class="stat__label">Pass rate</div>
-                <div class="stat__value stat__value--ok">94%</div>
-              </div>
-              <div class="stat">
-                <div class="stat__label">Open flags</div>
-                <div class="stat__value stat__value--warn">47</div>
-              </div>
-            </div>
-
-            <div class="panel">
-              <div class="panel__head">
-                <h4>Submissions per day</h4>
-                <span>Flagged in red</span>
-              </div>
-              <div class="chart">
-                <div class="chart__col"><div class="chart__bar chart__bar--flag" style="height:6px;animation-delay:.05s"></div><div class="chart__bar chart__bar--base" style="height:38%;animation-delay:.05s"></div></div>
-                <div class="chart__col"><div class="chart__bar chart__bar--flag" style="height:9px;animation-delay:.1s"></div><div class="chart__bar chart__bar--base" style="height:56%;animation-delay:.1s"></div></div>
-                <div class="chart__col"><div class="chart__bar chart__bar--flag" style="height:5px;animation-delay:.15s"></div><div class="chart__bar chart__bar--base" style="height:47%;animation-delay:.15s"></div></div>
-                <div class="chart__col"><div class="chart__bar chart__bar--flag" style="height:14px;animation-delay:.2s"></div><div class="chart__bar chart__bar--base" style="height:72%;animation-delay:.2s"></div></div>
-                <div class="chart__col"><div class="chart__bar chart__bar--flag" style="height:7px;animation-delay:.25s"></div><div class="chart__bar chart__bar--base" style="height:61%;animation-delay:.25s"></div></div>
-                <div class="chart__col"><div class="chart__bar chart__bar--flag" style="height:4px;animation-delay:.3s"></div><div class="chart__bar chart__bar--base" style="height:84%;animation-delay:.3s"></div></div>
-                <div class="chart__col"><div class="chart__bar chart__bar--flag" style="height:8px;animation-delay:.35s"></div><div class="chart__bar chart__bar--base" style="height:69%;animation-delay:.35s"></div></div>
-              </div>
-              <div class="chart__labels">
-                <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
-              </div>
-            </div>
-
-            <div class="panel">
-              <div class="panel__head">
-                <h4>Recently flagged</h4>
-                <span>3 of 47</span>
-              </div>
-              <div class="rows">
-                <div class="row">
-                  <span class="row__id">#4821</span>
-                  <span class="row__text">Interview completed in 4 min</span>
-                  <span class="tag tag--bad">Speeding</span>
-                </div>
-                <div class="row">
-                  <span class="row__id">#4817</span>
-                  <span class="row__text">Household size 24 out of range</span>
-                  <span class="tag tag--warn">Outlier</span>
-                </div>
-                <div class="row">
-                  <span class="row__id">#4802</span>
-                  <span class="row__text">Age edited after submission</span>
-                  <span class="tag tag--ok">Reviewed</span>
-                </div>
-              </div>
-            </div>
+          <div class="find" style="--at: 0.4s">
+            <div class="find__top"><strong>Interview too short</strong><span class="src">Check</span></div>
+            <p>Completed in 4 minutes. The team’s median is 31.</p>
+          </div>
+          <div class="find" style="--at: 1.2s">
+            <div class="find__top"><strong>More children than people</strong><span class="src">Your check</span></div>
+            <p>5 children in a household of 4.</p>
+          </div>
+          <div class="find" style="--at: 2s">
+            <div class="find__top"><strong>Answer is off-topic</strong><span class="src src--ai">AI review</span></div>
+            <p>“What is your main source of water?” was answered <q>Yes, every day</q>.</p>
+          </div>
+          <div class="decide">
+            <strong>Your decision</strong>
+            <div class="decide__row"><span>Approve</span><span class="decide__pick">On hold</span><span>Not approved</span></div>
+            <p class="swap"><span class="swap__before swap--saved">It goes to Kobo, where your field team already works.</span><span class="swap__after swap--saved decide__saved"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>Saved, and marked on hold in Kobo.</span></p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ======================================================= strip === -->
-    <div class="strip">
-      <div class="strip__item">
-        <h3>Connect, don't migrate</h3>
-        <p>Point Field Compass at your existing KoboToolbox project. Nothing about your forms or workflow changes.</p>
-      </div>
-      <div class="strip__item">
-        <h3>Checks set from your data</h3>
-        <p>Interview length, weekends and outliers are read from your first submissions, and the checks turn on by themselves.</p>
-      </div>
-      <div class="strip__item">
-        <h3>Evidence, not hunches</h3>
-        <p>Audit logs reveal interview duration and post-submission edits — the signals a spreadsheet export throws away.</p>
-      </div>
-    </div>
-
-    <!-- ==================================================== audience === -->
+    <!-- ======================================================= trust === -->
     <!--
-      Beta partner logos. Official SVGs live in site/logos/ and are rendered at
-      their real colours -- most of these organisations' brand guidelines
-      forbid recolouring, so no grayscale filter is applied here.
-
-      The strip sits on a permanently light sheet in BOTH themes. Several of
-      these marks are black or navy (ICRC, MSF, ODI, NRC) and would disappear
-      against the dark theme; tinting someone else's logo to fix that is not
-      ours to do, so the surface changes instead of the mark.
-
-      Each <li> carries a --h tuned to its aspect ratio (these span 0.49 to
-      4.16) so every logo reads at roughly the same visual weight. If you add
-      one, set --h by eye rather than reusing a neighbour's.
+      Official logos, at their real colours: most of these organisations' brand
+      guidelines forbid recolouring. Several are black or navy, so the strip is
+      light in both themes. Each --h is tuned by eye to the logo's shape; the
+      second list is a copy that closes the loop, and must stay identical.
     -->
-    <!--
-      TEMPORARILY HIDDEN. The section below is wrapped in a <template> so the
-      markup stays exactly where it was while rendering nothing: template
-      contents are inert -- not painted, absent from the accessibility tree,
-      and the logo SVGs are never fetched.
-
-      To bring the strip back, delete the <template> and </template> lines
-      that bracket it. Nothing else has to change: the .audience, .logosheet
-      and .marquee rules in styles.css are untouched, and site/logos/ still
-      holds every SVG.
-
-      An HTML comment would be the obvious way to switch a block off, but each
-      <li> carries a --h custom property, and a bare "--" inside a comment is
-      not valid HTML.
-    -->
-    <template id="audience-strip">
-    <section class="section audience" aria-labelledby="audience-lead">
-      <div class="container container--wide">
-        <p class="audience__lead" id="audience-lead">Trusted by teams at the world’s leading humanitarian and development organisations</p>
-
-        <div class="logosheet">
-          <div class="marquee">
-            <div class="marquee__track">
+    <section class="trust" aria-labelledby="trust-lead">
+      <div class="container">
+        <p class="trust__lead" id="trust-lead">Trusted by teams at humanitarian and development organisations</p>
+      </div>
+      <div class="marquee">
+        <div class="marquee__track">
           <ul class="marquee__group">
-            <li style="--h: 38px"><img src="logos/unhcr.svg" alt="UNHCR" loading="lazy" decoding="async"></li>
-            <li style="--h: 68px"><img src="logos/fao.svg" alt="Food and Agriculture Organization of the United Nations" loading="lazy" decoding="async"></li>
-            <li style="--h: 32px"><img src="logos/unicef.svg" alt="UNICEF" loading="lazy" decoding="async"></li>
-            <li style="--h: 70px"><img src="logos/irc.svg" alt="International Rescue Committee" loading="lazy" decoding="async"></li>
-            <li style="--h: 38px"><img src="logos/who.svg" alt="World Health Organization" loading="lazy" decoding="async"></li>
-            <li style="--h: 78px"><img src="logos/undp.svg" alt="United Nations Development Programme" loading="lazy" decoding="async"></li>
-            <li style="--h: 44px"><img src="logos/oxfam.svg" alt="Oxfam" loading="lazy" decoding="async"></li>
-            <li style="--h: 70px"><img src="logos/ocha.svg" alt="UN OCHA" loading="lazy" decoding="async"></li>
-            <li style="--h: 35px"><img src="logos/nrc.svg" alt="Norwegian Refugee Council" loading="lazy" decoding="async"></li>
-            <li style="--h: 76px"><img src="logos/wfp-vertical.svg" alt="World Food Programme" loading="lazy" decoding="async"></li>
-            <li style="--h: 46px"><img src="logos/msf.svg" alt="Médecins Sans Frontières" loading="lazy" decoding="async"></li>
-            <li style="--h: 66px"><img src="logos/ifrc.svg" alt="International Federation of Red Cross and Red Crescent Societies" loading="lazy" decoding="async"></li>
-            <li style="--h: 40px"><img src="logos/care.svg" alt="CARE" loading="lazy" decoding="async"></li>
-            <li style="--h: 74px"><img src="logos/icrc.svg" alt="International Committee of the Red Cross" loading="lazy" decoding="async"></li>
-            <li style="--h: 40px"><img src="logos/ids.svg" alt="Institute of Development Studies" loading="lazy" decoding="async"></li>
-            <li style="--h: 62px"><img src="logos/acaps.svg" alt="ACAPS" loading="lazy" decoding="async"></li>
-            <li style="--h: 40px"><img src="logos/iom.svg" alt="International Organization for Migration" loading="lazy" decoding="async"></li>
-            <li style="--h: 48px"><img src="logos/odi.svg" alt="ODI" loading="lazy" decoding="async"></li>
+            <li style="--h: 38px"><img src="logos/unhcr.svg" alt="UNHCR" decoding="async"></li>
+            <li style="--h: 32px"><img src="logos/unicef.svg" alt="UNICEF" decoding="async"></li>
+            <li style="--h: 70px"><img src="logos/irc.svg" alt="International Rescue Committee" decoding="async"></li>
+            <li style="--h: 78px"><img src="logos/undp.svg" alt="United Nations Development Programme" decoding="async"></li>
+            <li style="--h: 44px"><img src="logos/oxfam.svg" alt="Oxfam" decoding="async"></li>
+            <li style="--h: 70px"><img src="logos/ocha.svg" alt="UN OCHA" decoding="async"></li>
+            <li style="--h: 35px"><img src="logos/nrc.svg" alt="Norwegian Refugee Council" decoding="async"></li>
+            <li style="--h: 76px"><img src="logos/wfp-vertical.svg" alt="World Food Programme" decoding="async"></li>
+            <li style="--h: 46px"><img src="logos/msf.svg" alt="Médecins Sans Frontières" decoding="async"></li>
+            <li style="--h: 68px"><img src="logos/fao.svg" alt="Food and Agriculture Organization of the United Nations" decoding="async"></li>
+            <li style="--h: 40px"><img src="logos/care.svg" alt="CARE" decoding="async"></li>
+            <li style="--h: 40px"><img src="logos/ids.svg" alt="Institute of Development Studies" decoding="async"></li>
+            <li style="--h: 62px"><img src="logos/acaps.svg" alt="ACAPS" decoding="async"></li>
+            <li style="--h: 40px"><img src="logos/iom.svg" alt="International Organization for Migration" decoding="async"></li>
+            <li style="--h: 48px"><img src="logos/odi.svg" alt="ODI" decoding="async"></li>
           </ul>
           <ul class="marquee__group" aria-hidden="true">
-            <li style="--h: 38px"><img src="logos/unhcr.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 68px"><img src="logos/fao.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 32px"><img src="logos/unicef.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 70px"><img src="logos/irc.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 38px"><img src="logos/who.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 78px"><img src="logos/undp.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 44px"><img src="logos/oxfam.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 70px"><img src="logos/ocha.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 35px"><img src="logos/nrc.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 76px"><img src="logos/wfp-vertical.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 46px"><img src="logos/msf.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 66px"><img src="logos/ifrc.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 40px"><img src="logos/care.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 74px"><img src="logos/icrc.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 40px"><img src="logos/ids.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 62px"><img src="logos/acaps.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 40px"><img src="logos/iom.svg" alt="" loading="lazy" decoding="async"></li>
-            <li style="--h: 48px"><img src="logos/odi.svg" alt="" loading="lazy" decoding="async"></li>
+            <li style="--h: 38px"><img src="logos/unhcr.svg" alt="" decoding="async"></li>
+            <li style="--h: 32px"><img src="logos/unicef.svg" alt="" decoding="async"></li>
+            <li style="--h: 70px"><img src="logos/irc.svg" alt="" decoding="async"></li>
+            <li style="--h: 78px"><img src="logos/undp.svg" alt="" decoding="async"></li>
+            <li style="--h: 44px"><img src="logos/oxfam.svg" alt="" decoding="async"></li>
+            <li style="--h: 70px"><img src="logos/ocha.svg" alt="" decoding="async"></li>
+            <li style="--h: 35px"><img src="logos/nrc.svg" alt="" decoding="async"></li>
+            <li style="--h: 76px"><img src="logos/wfp-vertical.svg" alt="" decoding="async"></li>
+            <li style="--h: 46px"><img src="logos/msf.svg" alt="" decoding="async"></li>
+            <li style="--h: 68px"><img src="logos/fao.svg" alt="" decoding="async"></li>
+            <li style="--h: 40px"><img src="logos/care.svg" alt="" decoding="async"></li>
+            <li style="--h: 40px"><img src="logos/ids.svg" alt="" decoding="async"></li>
+            <li style="--h: 62px"><img src="logos/acaps.svg" alt="" decoding="async"></li>
+            <li style="--h: 40px"><img src="logos/iom.svg" alt="" decoding="async"></li>
+            <li style="--h: 48px"><img src="logos/odi.svg" alt="" decoding="async"></li>
           </ul>
-            </div>
-          </div>
         </div>
-
-        <p class="audience__note">Works with any KoboToolbox project — the collection platform these teams already run in the field.</p>
-      </div>
-    </section>
-    </template>
-
-    <!-- ==================================================== features === -->
-    <section class="section" id="features">
-      <div class="container">
-        <div class="section__head section__head--center">
-          <span class="eyebrow">What you get</span>
-          <h2>Everything you need to trust your data</h2>
-          <p>One place to define quality, spot problems early, and act on them while corrections are still cheap.</p>
-        </div>
-
-        <div class="grid-3">
-          <article class="card">
-            <div class="card__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-3-6.7"/><path d="M21 3v5h-5"/></svg>
-            </div>
-            <h3>Automatic Kobo sync</h3>
-            <p>Submissions and audit logs come in from Kobo by themselves, every hour while your team is collecting, so the dashboard reflects what the field sent today.</p>
-          </article>
-
-          <article class="card">
-            <div class="card__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h6"/><circle cx="18" cy="17" r="3"/></svg>
-            </div>
-            <h3>Checks set from your data</h3>
-            <p>Interview length, weekends, office hours, the collection period, outliers, and “don’t know” and empty answers. Field Compass reads the limits from your first submissions and turns the checks on; you adjust them.</p>
-          </article>
-
-          <article class="card">
-            <div class="card__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5 13.9 11.4 12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg>
-            </div>
-            <h3>Your own checks, tested first</h3>
-            <p>Describe a check in plain words, or let AI propose checks from your form. Each is tested on your data before it’s saved, then checks every submission within seconds.</p>
-          </article>
-
-          <article class="card">
-            <div class="card__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 12.3a7.6 7.6 0 01-10.9 6.9L4 20.6l1.4-5.4a7.6 7.6 0 1115-2.9z"/><path d="M9 12h.01M12 12h.01M15 12h.01"/></svg>
-            </div>
-            <h3>Open answers, read for you</h3>
-            <p>AI review flags open answers that are unreadable, off-topic or too vague. Recordings are transcribed and answers translated, and both can go back to Kobo.</p>
-          </article>
-
-          <article class="card">
-            <div class="card__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 3v5.7c0 4.3-3 8-7.5 9.3-4.5-1.3-7.5-5-7.5-9.3V6z"/><path d="M8.9 12.2l2.1 2.1 4.1-4.3"/></svg>
-            </div>
-            <h3>A review queue that syncs</h3>
-            <p>Approve or flag each submission. The decision goes back to Kobo’s validation status, so the field team sees it where they already work.</p>
-          </article>
-
-          <article class="card">
-            <div class="card__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><path d="M16 11.2a3.2 3.2 0 000-6.4"/><path d="M18 20a6.5 6.5 0 00-2-4.7"/></svg>
-            </div>
-            <h3>Enumerator performance</h3>
-            <p>Compare interview duration, flag rates and output per enumerator, so retraining goes to the people who actually need it — and nobody gets a lecture for a badly worded question.</p>
-          </article>
-
-          <article class="card">
-            <div class="card__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l3.5-4 3 2.5L21 6"/></svg>
-            </div>
-            <h3>Quality overview and report</h3>
-            <p>Pass rates, issue trends and the questions that draw the most flags — and a report of the round to share, with a cleaning log of every edit and decision.</p>
-          </article>
-
-          <article class="card">
-            <div class="card__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M9 14l2 2 4-4"/></svg>
-            </div>
-            <h3>Form check and form changes</h3>
-            <p>Before fieldwork, <a href="/test-your-form/">test your form</a> for the issues that stop interviews or switch checks off. During it, see when the form changes in Kobo, and what changed.</p>
-          </article>
-
-          <article class="card">
-            <div class="card__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
-            </div>
-            <h3>Built for teams</h3>
-            <p>Share a survey with editors and viewers by email; someone without an account is sent an invitation.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <hr class="rule">
-
-    <!-- ========================================================= how === -->
-    <section class="section" id="how">
-      <div class="container">
-        <div class="section__head section__head--center">
-          <span class="eyebrow">How it works</span>
-          <h2>Running in an afternoon</h2>
-          <p>No data migration, no new collection app for your team to learn.</p>
-        </div>
-
-        <div class="steps">
-          <div class="step">
-            <div class="step__num">1</div>
-            <h3>Connect KoboToolbox</h3>
-            <p>Paste your Kobo API key — stored encrypted, per user — and pick your project from the list. Its submissions and audit logs start coming in straight away.</p>
-          </div>
-          <div class="step">
-            <div class="step__num">2</div>
-            <h3>Turn your checks on</h3>
-            <p>Suggested checks turn on by themselves once enough submissions are in, with limits read from your data. Add your own in the app, or ask your AI assistant to write them.</p>
-          </div>
-          <div class="step">
-            <div class="step__num">3</div>
-            <h3>Monitor and act</h3>
-            <p>Watch the quality dashboard as data lands and review what gets flagged. Follow up with your field teams on the issues that come up while the enumerator is still in the area — when a correction is a phone call, not a return visit.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ======================================================== flow === -->
-    <section class="section section--band" id="flow">
-      <div class="container">
-        <div class="section__head section__head--center">
-          <span class="eyebrow">The quality loop</span>
-          <h2>What happens to every record that lands</h2>
-          <p>A submission arrives, gets checked, and — if something looks wrong — reaches the person who can still fix it.</p>
-        </div>
-
-        <ol class="flow">
-          <li class="flow__stage" style="--i: 0">
-            <span class="flow__rail" aria-hidden="true"><span class="flow__dot"></span></span>
-            <span class="flow__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 15.5V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/>
-                <path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/>
-              </svg>
-            </span>
-            <h3>Submitted</h3>
-            <p>#4821 arrives from the field, audit log attached — timings, edits and all.</p>
-          </li>
-
-          <li class="flow__stage" style="--i: 1">
-            <span class="flow__rail" aria-hidden="true"><span class="flow__dot"></span></span>
-            <span class="flow__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 3l7.5 3v5.7c0 4.3-3 8-7.5 9.3-4.5-1.3-7.5-5-7.5-9.3V6z"/>
-                <path d="M8.9 12.2l2.1 2.1 4.1-4.3"/>
-              </svg>
-            </span>
-            <h3>Checked</h3>
-            <p>Your rules run against it, and the open-ended answers go to the review queue.</p>
-          </li>
-
-          <li class="flow__stage" style="--i: 2">
-            <span class="flow__rail" aria-hidden="true"><span class="flow__dot"></span></span>
-            <span class="flow__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M5.5 21V3.6"/><path d="M5.5 4.4h11.9l-2 3.6 2 3.6H5.5z"/>
-              </svg>
-            </span>
-            <h3>Flagged</h3>
-            <p>Completed in four minutes. It surfaces on the dashboard with the reason attached.</p>
-          </li>
-
-          <li class="flow__stage" style="--i: 3">
-            <span class="flow__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20.4 12.3a7.6 7.6 0 01-10.9 6.9L4 20.6l1.4-5.4a7.6 7.6 0 1115-2.9z"/>
-                <path d="M9 12h.01M12 12h.01M15 12h.01"/>
-              </svg>
-            </span>
-            <h3>Followed up</h3>
-            <p>You reach the enumerator while they're still in the area, and mark it resolved.</p>
-          </li>
-        </ol>
-
-        <p class="flow__caption">The whole loop closes in hours, not at the end of the round.</p>
-
       </div>
     </section>
 
@@ -443,71 +182,186 @@
       each require permission to use theirs. The chat is an illustration.
     -->
     <section class="section" id="ai">
-      <div class="container split">
+      <div class="container split split--flip">
         <div>
-          <span class="eyebrow">AI assistants</span>
-          <h2>Set it all up from a chat</h2>
-          <p class="split__lead">
-            Connect Claude, ChatGPT or Gemini to Field Compass, and ask. Your assistant
-            adds your Kobo project, changes its settings, and writes checks that fit
-            your data, testing each one before it’s saved.
-          </p>
-
-          <div class="list">
-            <div class="list__item">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-              <p><strong>It sets you up.</strong> It lists the projects in your Kobo account and adds the one you pick, with the settings Field Compass recognises in the form.</p>
-            </div>
-            <div class="list__item">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-              <p><strong>It writes checks that fit.</strong> It reads your form and summaries of the answers, then tests each check on your submissions and shows what it would flag before you agree.</p>
-            </div>
-            <div class="list__item">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-              <p><strong>It changes settings when you ask.</strong> The code for “don’t know”, the collection period, the interview length, the weekend: say it in a sentence.</p>
-            </div>
-            <div class="list__item">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-              <p><strong>It never sees whole submissions.</strong> Forms, answer summaries, and what the checks found. Your Kobo key stays in Field Compass, and a survey’s owner can turn assistant access off.</p>
-            </div>
-          </div>
-
+          <h2>AI does the checking. You make the decisions.</h2>
+          <p class="split__lead">AI never approves a submission or changes an answer. Leave it off and your checks still run.</p>
+          <ul class="pledge">
+            <li><strong>Builds checks that fit your survey</strong><span>You see what each one would flag before you save it.</span></li>
+            <li><strong>Transcribes recordings</strong><span>Read what was said next to what was entered.</span></li>
+            <li><strong>Checks open answers</strong><span>It flags the ones that don’t answer the question.</span></li>
+          </ul>
           <div class="split__actions">
-            <a class="btn btn--primary" href="/assistant/">Connect your assistant</a>
-            <span>Works with Claude, ChatGPT and Gemini, and other apps that connect to MCP servers.</span>
+            <a class="btn btn--primary" href="https://claude.ai/directory/connectors/fieldcompass">Add to Claude</a>
+            <a class="btn btn--ghost" href="/assistant/">ChatGPT, Gemini and others</a>
+            <span>Your assistant never sees whole submissions or your Kobo key.</span>
           </div>
         </div>
 
-        <div class="demo" role="img" aria-label="Illustration of a chat: asked to add a Kobo project and suggest checks, the assistant adds the survey, tests three checks on its 214 submissions, says how many each flags, and asks whether to add them.">
-          <div class="demo__label" aria-hidden="true">In your AI assistant</div>
-          <div class="demo__prompt" aria-hidden="true">Add my Kobo project “Household survey 2026” and suggest checks for it.</div>
-          <div class="demo__arrow" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
+        <div class="chat" data-play role="img" aria-label="Example conversation. You ask for checks for your household survey. The assistant tests three on 214 submissions and asks before adding them. You say yes, and it adds them.">
+          <div class="chat__head"><i></i><strong>Your AI assistant</strong><span>Field Compass connected</span></div>
+          <div class="chat__body">
+            <div class="chat__me">Suggest checks for my household survey.</div>
+            <div class="chat__turn">
+              <div class="chat__dots" style="--at: 0.6s"><b></b><b></b><b></b></div>
+              <div class="chat__ai">
+                <p class="pop" style="--at: 2.1s">I tested three checks on your 214 submissions:</p>
+                <ul>
+                  <li class="pop" style="--at: 2.7s"><span>Head of household younger than 15</span><em>3 flagged</em></li>
+                  <li class="pop" style="--at: 3.2s"><span>More children than people</span><em>7 flagged</em></li>
+                  <li class="pop" style="--at: 3.7s"><span>More harvest sold than harvested</span><em>2 flagged</em></li>
+                </ul>
+                <p class="pop" style="--at: 4.4s">Should I add all three?</p>
+              </div>
+            </div>
+            <div class="chat__me pop" style="--at: 6.2s">Yes, add them.</div>
+            <div class="chat__turn">
+              <div class="chat__dots" style="--at: 6.8s"><b></b><b></b><b></b></div>
+              <div class="chat__ai"><p class="pop" style="--at: 8.3s">Done. They now run on every new submission.</p></div>
+            </div>
           </div>
-          <div class="demo__reply" aria-hidden="true">
-            <p>Added <strong>Household survey 2026</strong>: its 214 submissions are coming in from Kobo. I tested three checks on them:</p>
+          <div class="chat__input"><span>Ask about your survey</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================ what it does === -->
+    <section class="section section--band" id="start">
+      <div class="container">
+        <div class="section__head section__head--center section__head--wide">
+          <h2>Go from fieldwork straight to analysis</h2>
+          <p>Data is checked and corrected during fieldwork, so there are no days of cleaning left at the end.</p>
+        </div>
+
+        <div class="paths">
+          <article class="path">
+            <p class="path__when">Before fieldwork</p>
+            <h3>Catch form errors before fieldwork</h3>
+            <p>Upload your XLSForm. Simulated interviews follow its skip logic and constraints and show what to fix.</p>
             <ul>
-              <li><span>Head of household younger than 15</span><span class="tag tag--warn">3 flagged</span></li>
-              <li><span>More children than people in the household</span><span class="tag tag--warn">7 flagged</span></li>
-              <li><span>More harvest sold than harvested</span><span class="tag tag--warn">2 flagged</span></li>
+              <li><svg class="x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>A question that never appears</span></li>
+              <li><svg class="x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>A required question that refuses every answer</span></li>
+              <li><svg class="x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>An age question that accepts 250</span></li>
             </ul>
-            <p>Add all three?</p>
+            <div class="path__foot"><a class="btn btn--primary" href="/test-your-form/">Test your form</a><span>No account. Your form isn’t stored.</span></div>
+          </article>
+          <article class="path">
+            <p class="path__when">During fieldwork</p>
+            <h3>Fix data quality issues while your team is still in the field</h3>
+            <p>Every submission is checked as it comes in. You ask the field team while they still remember the interview, and settle it there.</p>
+            <ul>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Problems flagged the same day, by checks that fit your survey</span></li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Which enumerator to call, and about what</span></li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Each decision saved and sent to Kobo</span></li>
+            </ul>
+            <div class="path__foot"><a class="btn btn--ghost" href="https://app.fieldcompass.org/#register">Create a free account</a><span>No project yet? Try a sample survey.</span></div>
+          </article>
+          <article class="path">
+            <p class="path__when">After fieldwork</p>
+            <h3>Show donors how data was checked</h3>
+            <p>One report shows your team, a donor or a partner what was checked and what was corrected.</p>
+            <ul>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>A cleaning log of every edit and decision</span></li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Pass rates, and the checks behind them</span></li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>What changed in the form along the way</span></li>
+            </ul>
+            <div class="path__foot"><span>Included in your free account.</span></div>
+          </article>
+        </div>
+
+        <figure class="quote">
+          <blockquote>“Field Compass saved our team five days of data cleaning. When time is key for partners on the ground, that’s a huge difference.”</blockquote>
+          <figcaption>Christoph, Policy Officer, VAM, World Food Programme</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ========================================================= how === -->
+    <section class="section" id="how">
+      <div class="container">
+        <div class="section__head section__head--center section__head--wide">
+          <h2>Keep your Kobo setup, start in three steps</h2>
+        </div>
+
+        <div class="steps">
+          <div class="step">
+            <div class="step__num">1</div>
+            <h3>Connect KoboToolbox</h3>
+            <p>Link your Kobo account and pick your project. Your forms and workflow stay as they are.</p>
+            <div class="mini" data-play role="img" aria-label="Example: a list of Kobo projects, with the household survey picked.">
+              <div><span>Market prices</span><i class="mini__dot"></i></div>
+              <div class="mini__picked"><span>Household survey</span><i class="mini__dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></i></div>
+              <div><span>Water points</span><i class="mini__dot"></i></div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step__num">2</div>
+            <h3>Let the checks turn on</h3>
+            <p>Suggested checks start once enough submissions are in. Add your own at any time.</p>
+            <div class="mini" data-play role="img" aria-label="Example: three suggested checks, all on.">
+              <div><span>Interview length</span><i class="mini__switch" style="--at: 1.4s"></i></div>
+              <div><span>Unusual values</span><i class="mini__switch" style="--at: 1.9s"></i></div>
+              <div><span>“Don’t know” answers</span><i class="mini__switch" style="--at: 2.4s"></i></div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step__num">3</div>
+            <h3>Review and call</h3>
+            <p>Go through what was flagged while the enumerator is still in the area.</p>
+            <div class="mini" data-play role="img" aria-label="Example: flagged submissions listed by enumerator.">
+              <div><span>Enumerator 07</span><em class="pop" style="--at: 3.3s">3 to review</em></div>
+              <div><span>Enumerator 12</span><em class="pop" style="--at: 3.8s">1 to review</em></div>
+              <div><span>Enumerator 03</span><em class="pop mini__ok" style="--at: 4.3s">All good</em></div>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
+    <!-- ========================================================= faq === -->
+    <section class="section section--band" id="faq">
+      <div class="container faq">
+        <div class="section__head section__head--center">
+          <h2>Before you start</h2>
+        </div>
+        <div>
+          <details open>
+            <summary>Is it really free?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <p>Yes. Field Compass is free and open source. A monthly AI allowance is included, and you can connect your own AI provider.</p>
+          </details>
+          <details>
+            <summary>Do I need to change my form or how my team works?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <p>No. Your team keeps collecting in Kobo as usual. Field Compass reads the submissions and sends your review decisions back to Kobo.</p>
+          </details>
+          <details>
+            <summary>Can I start when collection is already under way?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <p>Yes. Connect your project and the submissions already in Kobo are checked too.</p>
+          </details>
+          <details>
+            <summary>Where does my data go?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <p>It is stored in the EU, and neither we nor our AI providers use it to train AI. To write checks, our AI sees only your form, not the answers. If you turn on review, translation or transcription, the answers or recordings they need go to our AI providers, who may process them in the United States. If you connect your own AI assistant, you choose the provider. <a href="/privacy/">Privacy notice</a></p>
+          </details>
+          <details>
+            <summary>Can I use it without AI?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <p>Yes. The checks run without it. AI review, transcription and translation stay off until you turn them on.</p>
+          </details>
+        </div>
+        <p class="faq__more">Another question? <a href="mailto:support@fieldcompass.org">Write to us</a>.</p>
+      </div>
+    </section>
+
     <!-- ========================================================= cta === -->
-    <section class="section" style="padding-top:0">
+    <section class="section">
       <div class="container">
         <div class="cta">
-          <h2>Start watching your data quality today</h2>
-          <p>Create an account and connect your first Kobo form in minutes — in the app, or <a href="/assistant/">from your AI assistant</a>.</p>
+          <h2>Find out what your form is hiding</h2>
+          <p>Test it now, or connect your Kobo project and check what has already come in.</p>
           <div class="cta__actions">
-            <a class="btn btn--primary btn--lg" href="https://app.fieldcompass.org/#register">Create an account</a>
-            <a class="btn btn--ghost btn--lg" href="https://app.fieldcompass.org/">Log in</a>
+            <a class="btn btn--primary btn--lg" href="/test-your-form/">Test your form</a>
+            <a class="btn btn--ghost btn--lg" href="https://app.fieldcompass.org/#register">Create a free account</a>
           </div>
         </div>
+        <p class="assure">Run by a non-profit in Paris. Hosted in the EU. <a href="/privacy/">How we handle your data</a>, including when AI is used.</p>
       </div>
     </section>
   </main>
@@ -526,13 +380,13 @@
       </a>
 
       <nav class="footer__links" aria-label="Footer">
-        <a href="#features">Features</a>
-        <a href="#how">How it works</a>
         <a href="/test-your-form/">Test your form</a>
         <a href="/assistant/">AI assistants</a>
+        <a href="https://github.com/paulvercoustre/field-compass">GitHub</a>
         <a href="/privacy/">Privacy</a>
         <a href="/terms/">Terms</a>
-        <a href="https://app.fieldcompass.org">Log in</a>
+        <a href="/dpa/">Data processing agreement</a>
+        <a href="mailto:support@fieldcompass.org">Contact</a>
       </nav>
 
       <p class="footer__note">© 2026 Field Compass · MIT licensed</p>

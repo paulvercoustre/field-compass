@@ -58,6 +58,7 @@ from services.kobo_servers import (
     user_server,
 )
 from services.rate_limit import limiter
+from services.sign_in import unique_username
 from services.survey_deletion import delete_survey_and_data
 from settings import get_settings
 
@@ -131,7 +132,10 @@ def register(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered"
         )
 
-    username = _clean_username(user_data.username)
+    if user_data.username is None:
+        username = unique_username(db, user_data.email)
+    else:
+        username = _clean_username(user_data.username)
     _check_full_name(user_data.full_name)
 
     # Check if username already exists

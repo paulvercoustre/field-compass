@@ -180,7 +180,11 @@ const FormTestPage: React.FC = () => {
         >
           ← {open ? 'Back to your results' : 'Back'}
         </button>
-        <LoginPage next={PATH} start={signingIn} />
+        <LoginPage
+          next={PATH}
+          start={signingIn}
+          note={open ? 'Your form is still open. You’ll come back to it.' : undefined}
+        />
       </div>
     );
   }

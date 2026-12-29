@@ -572,7 +572,7 @@ jobs:
 
         # The marketing page, not the app shell. Wrangler's framework detection
         # once deployed the React build here; this is the guard against that.
-        if ! grep -q "Data quality for KoboToolbox surveys" <<< "$BODY"; then
+        if ! grep -q "Data quality checks for KoboToolbox surveys" <<< "$BODY"; then
           echo "::error::unexpected page content at $BASE"; exit 1
         fi
         if grep -q 'id="root"' <<< "$BODY"; then
@@ -623,7 +623,7 @@ jobs:
         done
 
         # site/.assetsignore keeps these out of the upload.
-        for p in set-app-url.sh README.md; do
+        for p in set-app-url.sh README.md link-preview.html; do
           C=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$BASE/$p" || echo 000)
           if [ "$C" != "404" ]; then
             echo "::error::/$p is publicly served (HTTP $C)"; exit 1

@@ -17,9 +17,11 @@ interface LoginPageProps {
   next?: string;
   /** The form it opens on, over what the address asks for. */
   start?: Mode;
+  /** Under the title when signing up, in place of what Field Compass is. */
+  note?: string;
 }
 
-const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start }) => {
+const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start, note }) => {
   const { login, register, emailEnabled, signInProviders, isLoading: authLoading } = useAuth();
 
   // The marketing site links straight here with #register on its "Create an
@@ -37,10 +39,8 @@ const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start }) => {
   });
   const isLogin = mode === 'login';
   const [email, setEmail] = useState(invitation?.offer.email ?? '');
-  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [fullName, setFullName] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [acceptTerms, setAcceptTerms] = useState(false);
   // Back from Google or Microsoft without signing in: ?sign_in_error=<reason>.
   const [error, setError] = useState<string | null>(() =>
@@ -65,17 +65,13 @@ const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start }) => {
       } else if (isLogin) {
         await login(email, password);
       } else {
-        // Validate registration
-        if (password !== confirmPassword) {
-          throw new Error('Passwords do not match');
-        }
         if (password.length < 8) {
           throw new Error('Password must be at least 8 characters');
         }
         if (!acceptTerms) {
           throw new Error('Accept the terms of service and the data processing agreement to create an account');
         }
-        await register(email, username, password, fullName || undefined, acceptTerms, invitation?.token);
+        await register(email, password, acceptTerms, invitation?.token);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
@@ -90,9 +86,11 @@ const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start }) => {
     setResetSent(null);
   };
 
-  const title = { login: 'Sign in to Field Compass', register: 'Create your account', forgot: 'Reset your password' }[
-    mode
-  ];
+  const title = {
+    login: 'Sign in to Field Compass',
+    register: 'Create your free account',
+    forgot: 'Reset your password',
+  }[mode];
   const linkClass = 'font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300';
 
   const inputClass =
@@ -116,7 +114,9 @@ const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start }) => {
         <div className="flex flex-col items-center text-center mb-8">
           <LogoTile size="lg" />
           <h1 className="mt-5 text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">{title}</h1>
-          <p className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">Data quality for KoboToolbox surveys</p>
+          <p className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">
+            {(!isLogin && note) || 'Data quality for KoboToolbox surveys'}
+          </p>
         </div>
 
         {invitation && (
@@ -184,43 +184,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start }) => {
               />
             </div>
 
-            {mode === 'register' && (
-              <>
-                <div>
-                  <label htmlFor="username" className={labelClass}>
-                    Username
-                  </label>
-                  <input
-                    id="username"
-                    type="text"
-                    autoComplete="username"
-                    maxLength={100}
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    required
-                    className={inputClass}
-                    placeholder="Choose a username"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="fullName" className={labelClass}>
-                    Full name <span className="font-normal text-gray-400 dark:text-gray-500">(optional)</span>
-                  </label>
-                  <input
-                    id="fullName"
-                    type="text"
-                    autoComplete="name"
-                    maxLength={255}
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className={inputClass}
-                    placeholder="Your full name"
-                  />
-                </div>
-              </>
-            )}
-
             {mode !== 'forgot' && (
               <div>
                 <div className="flex items-baseline justify-between">
@@ -232,10 +195,20 @@ const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start }) => {
                       Forgot password?
                     </button>
                   )}
+                  {!isLogin && (
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className={`text-sm ${linkClass}`}
+                    >
+                      {showPassword ? 'Hide' : 'Show'}
+                    </button>
+                  )}
                 </div>
                 <input
                   id="password"
-                  type="password"
+                  type={showPassword && !isLogin ? 'text' : 'password'}
                   autoComplete={isLogin ? 'current-password' : 'new-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -243,24 +216,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start }) => {
                   minLength={8}
                   className={inputClass}
                   placeholder={isLogin ? '••••••••' : 'At least 8 characters'}
-                />
-              </div>
-            )}
-
-            {mode === 'register' && (
-              <div>
-                <label htmlFor="confirmPassword" className={labelClass}>
-                  Confirm password
-                </label>
-                <input
-                  id="confirmPassword"
-                  type="password"
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  className={inputClass}
-                  placeholder="••••••••"
                 />
               </div>
             )}
@@ -318,7 +273,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ invitation, next, start }) => {
 
             {mode === 'register' && (
               <p className="text-center text-xs text-gray-500 dark:text-gray-400">
-                Read how we handle your data in our{' '}
+                Free, with a monthly AI allowance included. No card. See our{' '}
                 <a
                   href={PRIVACY_NOTICE_URL}
                   target="_blank"

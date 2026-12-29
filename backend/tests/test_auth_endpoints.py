@@ -102,6 +102,17 @@ class TestRegister:
         assert body["is_admin"] is False
         assert body["has_kobo_api_key"] is False
 
+    def test_register_without_a_username_makes_one_from_the_address(self, client):
+        """The sign-up form asks for an email and a password only."""
+        payload = {"password": GOOD_PASSWORD, "accept_terms": True}
+
+        names = [
+            client.post("/api/auth/register", json=payload | {"email": email}).json()["username"]
+            for email in ("Amina.Diallo@example.org", "amina.diallo@example.com")
+        ]
+
+        assert names == ["amina.diallo", "amina.diallo2"]
+
     def test_register_records_which_terms_were_accepted(self, client):
         register(client)
 
