@@ -114,29 +114,33 @@ def make_test_copy(
             )
         cast = None
         if payload.with_ai:
-            cast = _written(db, survey, current_user, schema, config, provider)
+            cast = cast_for(db, current_user, schema, config, survey=survey, provider=provider)
         made = test_copies.make(db, survey, current_user, config, cast)
     except test_copies.CantCopy as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     return TestCopy(survey_id=made.survey_id, survey_name=made.survey_name)
 
 
-def _written(
+def cast_for(
     db: DbSession,
-    survey: SurveyConfig,
     user: User,
     schema: FormSchema,
     config: dict[str, Any],
-    provider: ResolvedProvider | None,
+    *,
+    survey: SurveyConfig | None = None,
+    provider: ResolvedProvider | None = None,
 ) -> test_copies.Cast:
-    """The AI's respondents and open answers, written side by side and counted as one request."""
+    """
+    The AI's respondents and open answers, written side by side and counted as
+    one request. ``survey``: the one copied, None for an uploaded form.
+    """
     record = usage_recorder(
         db,
-        survey.survey_id,
+        survey.survey_id if survey else None,
         PRETEST,
         provider=provider,
         user_id=user.user_id,
-        billed_user_id=survey.user_id,
+        billed_user_id=survey.user_id if survey else user.user_id,
         merge_retries=True,
     )
     language = survey_label_language(config, schema.languages)

@@ -12,6 +12,7 @@ import { buildFilterParams, filtersFromParams } from './filterUtils';
  *   /surveys/<id>/settings[/<tab>]
  *   /new                                                      a new survey
  *   /account[/<tab>]                                          account settings
+ *   /simulate                                                 a survey being made from a tested form (SimulatePage)
  *   /test-form                                                test a form, signed in or not (FormTestPage)
  *
  * Anything else is the start: no page of a survey asked for.
@@ -24,10 +25,11 @@ export type View =
   | 'qualityOverview'
   | 'form'
   | 'createSurvey'
+  | 'simulate'
   | 'settings'
   | 'userSettings';
 
-type SurveyView = Exclude<View, 'createSurvey' | 'userSettings'>;
+type SurveyView = Exclude<View, 'createSurvey' | 'simulate' | 'userSettings'>;
 
 /** A page's name, in the navigation and the browser tab. */
 export const VIEW_LABELS: Record<View, string> = {
@@ -38,6 +40,7 @@ export const VIEW_LABELS: Record<View, string> = {
   form: 'Form',
   settings: 'Settings',
   createSurvey: 'New survey',
+  simulate: 'Simulated responses',
   userSettings: 'Account settings',
 };
 
@@ -91,8 +94,16 @@ export interface Place {
   filters?: FilterState;
 }
 
+export const FORM_TEST_PATH = '/test-form';
+export const SIMULATE_PATH = '/simulate';
+
+/** The "Test your form" page, which is outside the signed-in app. */
+export const isFormTestPage = (location: { pathname: string }): boolean =>
+  location.pathname.replace(/\/+$/, '') === FORM_TEST_PATH;
+
 export function urlFor(place: Place): string {
   if (place.view === 'createSurvey') return '/new';
+  if (place.view === 'simulate') return SIMULATE_PATH;
   const tab = place.tab && place.tab !== DEFAULT_TABS[place.view] ? `/${encodeURIComponent(place.tab)}` : '';
   if (place.view === 'userSettings') return `/account${tab}`;
   if (!place.surveyId) return '/';
@@ -107,6 +118,7 @@ export function urlFor(place: Place): string {
 export function placeFrom(location: { pathname: string; search: string }): Place {
   const parts = location.pathname.split('/').filter(Boolean).map(decodeURIComponent);
   if (parts[0] === 'new') return { view: 'createSurvey' };
+  if (parts[0] === 'simulate') return { view: 'simulate' };
   if (parts[0] === 'account') return { view: 'userSettings', tab: parts[1] };
   if (parts[0] === 'surveys' && parts[1]) {
     const view = (Object.keys(SEGMENTS) as SurveyView[]).find((v) => SEGMENTS[v] === parts[2]) ?? 'dashboard';
@@ -136,7 +148,7 @@ export function titleFor(place: Place, surveyName?: string | null): string {
   if (place.view === 'qualityOverview' && qualityTab) parts.unshift(qualityTab.label);
   const formTab = FORM_TABS.find((t) => t.id === place.tab && t.id !== DEFAULT_TABS.form);
   if (place.view === 'form' && formTab) parts.unshift(formTab.label);
-  const surveyPage = place.view !== 'createSurvey' && place.view !== 'userSettings';
+  const surveyPage = place.view in SEGMENTS;
   if (surveyPage && !surveyName) return 'Field Compass';
   if (surveyPage) parts.push(surveyName!);
   return [...parts, 'Field Compass'].join(' · ');

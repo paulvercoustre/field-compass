@@ -51,6 +51,19 @@ describe('SampleSurveyBanner', () => {
     expect(deleteSurvey).toHaveBeenCalledWith('copy-1');
   });
 
+  it('has no survey to go back to when it was made from an uploaded form', async () => {
+    refreshSurveys.mockResolvedValue([{ survey_id: 's-1' }]);
+    deleteSurvey.mockResolvedValue(undefined);
+    context.selectedSurvey = { ...COPY, test_copy: { of: null, number: 1 } };
+    render(<SampleSurveyBanner />);
+    expect(screen.getByRole('button', { name: 'Add a survey from Kobo' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete this test survey' }));
+    expect(screen.queryByText(/The survey it copies/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete test survey' }));
+    await waitFor(() => expect(setSelectedSurvey).toHaveBeenCalledWith(null));
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('leaves deleting a copy to its owner', () => {
     context.selectedSurvey = { ...COPY, is_owner: false };
     render(<SampleSurveyBanner />);

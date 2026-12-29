@@ -260,7 +260,7 @@ class TestTheCopy:
     def test_what_cannot_be_copied(self, client):  # noqa: F811
         source = _source()
         copy = _copy(client, source).json()["survey_id"]
-        assert "test copy already" in _copy(client, copy).json()["detail"]
+        assert "test data already" in _copy(client, copy).json()["detail"]
         with patch.object(test_copies, "MAX_COPIES", 1):
             assert "Delete one" in _copy(client, source).json()["detail"]
         empty = _copy(client, _source({"kobo_tool": {}}))

@@ -2,9 +2,12 @@
 Testing a form that is not a survey: the "Test your form" page.
 
 Open to anyone: the form check (``linter/``) and the rule-made interviews
-(``pretest/``), on the rows of an XLSForm the browser has read. With an
-account: AI respondents, counted as one of the user's AI requests. The form is
-read for the reply and not stored.
+(``pretest/``), on the rows of an XLSForm the browser has read. The form is read
+for the reply and not stored.
+
+With an account: a survey made from the form and filled with simulated
+responses, counted as one of the user's AI requests. That one is stored, like
+any other survey.
 
 The open endpoint does a few seconds of work for people we don't know, so the
 form's size, the time spent and how many run at once are all limited.
@@ -29,13 +32,10 @@ from linter.form_source import LOGIC_COLUMNS, schema_from_payload
 from linter.models import LintContext, survey_label_language
 from linter.questions import iter_answerable
 from pretest.interview import TooLong
-from pretest.played import play
 from pretest.report import Pretest
-from pretest.writer import write_people
 from routers.ai import require_included_ai
-from services.ai_errors import AIError
-from services.ai_service import ai_service, rule_error_message
-from services.ai_usage import PRETEST, usage_recorder
+from routers.pretest import TestCopy, cast_for
+from services import test_copies
 from services.auth import CurrentUser
 from services.database import DbSession
 from services.email_confirmation import require_confirmed_for_ai
@@ -146,12 +146,20 @@ def test_form(request: Request, payload: FormTestRequest, db: DbSession) -> dict
     return {"lint": lint.as_dict(), "pretest": interviews}
 
 
-@router.post("/form-test/people")
+class FormSurveyRequest(FormTestRequest):
+    # The file's name, or the sample's: what the survey is called.
+    name: str = Field("", max_length=255)
+
+
+@router.post("/form-test/survey", status_code=201)
 @limiter.limit("20/hour")
-def test_form_with_people(
-    request: Request, payload: FormTestRequest, db: DbSession, current_user: CurrentUser
-) -> dict[str, Any]:
-    """Have the AI write respondents, and interview them. Counts as one AI request."""
+def survey_from_form(
+    request: Request, payload: FormSurveyRequest, db: DbSession, current_user: CurrentUser
+) -> TestCopy:
+    """
+    A survey made from the form and filled with simulated responses, owned by
+    the caller (services/test_copies.py). The AI writes them, as one AI request.
+    """
     require_confirmed_for_ai(current_user)
     schema = _schema(payload.form)
     if sum(1 for _ in iter_answerable(schema)) > MAX_AI_QUESTIONS:
@@ -159,32 +167,15 @@ def test_form_with_people(
             status_code=413,
             detail=f"Simulated respondents can take forms of up to {MAX_AI_QUESTIONS} questions here.",
         )
-    require_included_ai(db, current_user)
-    pretest = _pretest(db, schema)
     try:
-        people = write_people(
-            ai_service,
-            schema,
-            pretest.language,
-            record=usage_recorder(
-                db,
-                None,
-                PRETEST,
-                user_id=current_user.user_id,
-                billed_user_id=current_user.user_id,
-                merge_retries=True,
-            ),
-            end_user=str(current_user.user_id),
-        )
-    except AIError as error:
-        raise HTTPException(status_code=503, detail=rule_error_message(error)) from error
-    if not people:
-        raise HTTPException(status_code=503, detail="The AI wrote no one to interview. Try again.")
-    with _turn():
-        pretest.interviewer.deadline = time.monotonic() + _STOP_AFTER
-        try:
-            return play(pretest, people)
-        except TooLong:
-            raise HTTPException(
-                status_code=422, detail="This form is too complex to interview people with here."
-            ) from None
+        test_copies.check_can_make(db, current_user)
+        config = test_copies.config_for(schema)
+        require_included_ai(db, current_user)
+        # As it is stored: the enumerators have no real names in it.
+        cast = cast_for(db, current_user, schema_from_payload(config["kobo_tool"]), config)
+        with _turn():
+            name = payload.name.strip() or "Test form"
+            made = test_copies.make_from_form(db, current_user, name, config, cast)
+    except test_copies.CantCopy as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return TestCopy(survey_id=made.survey_id, survey_name=made.survey_name)

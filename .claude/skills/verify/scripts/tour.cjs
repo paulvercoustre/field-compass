@@ -38,6 +38,7 @@ const PAGES = [
   ['settings/viewer', `${SURVEY}/settings`, 'Survey profile', 'viewer'],
   ['kobo-submissions', '/surveys/{kobo}/submissions', 'to review', 'owner'],
   ['new-survey', '/new', 'Household Resilience Survey 2026', 'owner'],
+  ['simulate', '/simulate', 'Choose a form first', 'owner'],
   ['account', '/account', 'Change password', 'owner'],
   ['account/kobo', '/account/kobo', 'Test connection', 'owner'],
   ['account/ai', '/account/ai', 'Connect Claude, ChatGPT or Gemini', 'owner'],

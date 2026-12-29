@@ -2,19 +2,20 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { SurveyProvider, useSurvey } from './contexts/SurveyContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { NavigationProvider, useNavigation, View } from './contexts/NavigationContext';
-import { VIEW_LABELS } from './utils/appUrl';
+import { isFormTestPage, SIMULATE_PATH, VIEW_LABELS } from './utils/appUrl';
 import Dashboard from './components/Dashboard';
 import DataCollectionProgressPage from './pages/DataCollectionProgressPage';
 import EnumeratorPerformancePage from './pages/EnumeratorPerformancePage';
 import QualityOverviewPage from './pages/QualityOverviewPage';
 import FormPage from './pages/FormPage';
 import CreateSurveyPage from './pages/CreateSurveyPage';
+import SimulatePage from './pages/SimulatePage';
 import SurveySettingsPage from './pages/SurveySettingsPage';
 import UserSettingsPage from './pages/UserSettingsPage';
 import LoginPage from './pages/LoginPage';
 import EmailLinkPage, { emailLinkFrom } from './pages/EmailLinkPages';
 import ConnectAssistantPage, { connectRequestFrom } from './pages/ConnectAssistantPage';
-import FormTestPage, { isFormTestPage } from './pages/FormTestPage';
+import FormTestPage from './pages/FormTestPage';
 import Sidebar from './components/Sidebar';
 import { Spinner } from './components/Spinner';
 import SetupChecklist from './components/onboarding/SetupChecklist';
@@ -156,7 +157,7 @@ const Shell: React.FC = () => {
     // Picking a survey stays on the current survey page. Pages that are not
     // about a survey -- creating one, Account settings -- have nothing to
     // show for it, so they make way for its dashboard.
-    if (view === 'createSurvey' || view === 'userSettings') {
+    if (!SURVEY_SCOPED_VIEWS.includes(view)) {
       navigate({ view: 'dashboard' });
     }
   };
@@ -180,6 +181,7 @@ const Shell: React.FC = () => {
     ),
     form: <FormPage requestedTab={requestedTab} onTabChange={onTabChange} />,
     createSurvey: <CreateSurveyPage />,
+    simulate: <SimulatePage />,
     settings: <SurveySettingsPage requestedTab={requestedTab} onTabChange={onTabChange} />,
     userSettings: <UserSettingsPage requestedTab={requestedTab} onTabChange={onTabChange} />,
   };
@@ -256,7 +258,17 @@ const AppContent: React.FC = () => {
   const [connectRequest] = useState(() => connectRequestFrom(window.location));
 
   // "Test your form", open to anyone: the website links to it.
-  const [formTest] = useState(() => isFormTestPage(window.location));
+  const [formTest, setFormTest] = useState(() => isFormTestPage(window.location));
+  useEffect(() => {
+    const onPop = () => setFormTest(isFormTestPage(window.location));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  // Its button leads into the app, where the responses are generated.
+  const openSimulation = useCallback(() => {
+    window.history.pushState(null, '', SIMULATE_PATH);
+    setFormTest(false);
+  }, []);
 
   useEffect(() => {
     if (!user && !isLoading && !emailLink && connectRequest === null && !formTest)
@@ -280,12 +292,12 @@ const AppContent: React.FC = () => {
   }
 
   if (formTest) {
-    return <FormTestPage />;
+    return <FormTestPage onGenerate={openSimulation} />;
   }
 
   if (!user) {
     // The address stays as it was: a link followed while signed out opens once signed in.
-    return <LoginPage />;
+    return <LoginPage next={window.location.pathname === SIMULATE_PATH ? SIMULATE_PATH : undefined} />;
   }
 
   return (

@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { FilterState } from '../types';
 import { Survey } from '../services/progressApi';
 import { useSurvey } from './SurveyContext';
-import { DEFAULT_TABS, Place, placeFrom, titleFor, urlFor, View } from '../utils/appUrl';
+import { DEFAULT_TABS, isFormTestPage, Place, placeFrom, titleFor, urlFor, View } from '../utils/appUrl';
 import { buildFilterParams } from '../utils/filterUtils';
 
 export type { View } from '../utils/appUrl';
@@ -106,6 +106,8 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   latest.current = { surveys, selectedSurvey, page };
   useEffect(() => {
     const onPop = () => {
+      // Not a page of the signed-in app: App.tsx opens it.
+      if (isFormTestPage(window.location)) return;
       const place = placeFrom(window.location);
       const { surveys: list, selectedSurvey: selected, page: current } = latest.current;
       if (place.surveyId && place.surveyId !== selected?.survey_id) {
