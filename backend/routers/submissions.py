@@ -423,7 +423,7 @@ def _kobo_fetcher_for(survey: SurveyConfig, current_user: User) -> KoboFetcher:
     kobo_token = get_user_kobo_token(current_user)
     if not kobo_token:
         raise HTTPException(
-            status_code=400, detail="You need to configure your Kobo API key in user settings"
+            status_code=400, detail="Add your Kobo API key in Account settings first."
         )
     try:
         require_survey_server(survey, current_user)
@@ -453,7 +453,7 @@ def approve_clean_submissions(db: DbSession, current_user: CurrentUser, params: 
     if not survey_config.kobo_asset_id and not sample:
         raise HTTPException(
             status_code=400,
-            detail=f"Survey {survey_config.survey_id} does not have a kobo_asset_id configured",
+            detail="This survey is not linked to a Kobo project.",
         )
     ready, _ = queue.clean(_not_ready(db, survey_config))
     if not ready:
@@ -574,12 +574,10 @@ def get_kobo_edit_url(
     if sample_survey.is_sample(survey_config):
         raise HTTPException(
             status_code=400,
-            detail="This is a sample survey: its submissions are samples, not real answers, so they can't be edited in Kobo.",
+            detail="The submissions of a sample survey can't be edited in Kobo.",
         )
     if not survey_config.kobo_asset_id:
-        raise HTTPException(
-            status_code=400, detail=f"Survey {survey_id} does not have a kobo_asset_id configured"
-        )
+        raise HTTPException(status_code=400, detail="This survey is not linked to a Kobo project.")
 
     fetcher = _kobo_fetcher_for(survey_config, current_user)
     # Kobo answers {"url": "...", "version_uid": "..."}.
@@ -624,9 +622,7 @@ def update_submission_validation_status(
     # A sample survey's decisions stay here: it has no Kobo project to send them to.
     sample = sample_survey.is_sample(survey_config)
     if not survey_config.kobo_asset_id and not sample:
-        raise HTTPException(
-            status_code=400, detail=f"Survey {survey_id} does not have a kobo_asset_id configured"
-        )
+        raise HTTPException(status_code=400, detail="This survey is not linked to a Kobo project.")
 
     # Validate status value
     valid_statuses = ["Approved", "Not Approved", "On Hold", None]
@@ -647,7 +643,8 @@ def update_submission_validation_status(
         if e.response is not None:
             logger.error(f"Response: {e.response.text[:500]}")
         raise HTTPException(
-            status_code=502, detail=f"Failed to update validation status in Kobo: {e!s}"
+            status_code=502,
+            detail=f"Could not save the decision in Kobo. Nothing was changed. ({e!s})",
         ) from e
 
     submission.kobo_validation_status = status_update.validation_status

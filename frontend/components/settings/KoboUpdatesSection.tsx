@@ -34,8 +34,8 @@ const KoboUpdatesSection: React.FC<KoboUpdatesSectionProps> = ({ surveyId, onErr
       setStatus(await setKoboUpdates(surveyId, enabled));
       onSuccess(
         enabled
-          ? 'Automatic updates turned on: the survey updates from Kobo now, then by itself.'
-          : 'Automatic updates turned off: the survey updates only when someone refreshes it.'
+          ? 'Automatic updates turned on. The first one starts now.'
+          : 'Automatic updates turned off. Refresh the survey to update from Kobo.'
       );
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Could not change automatic updates');
@@ -65,18 +65,18 @@ const KoboUpdatesSection: React.FC<KoboUpdatesSectionProps> = ({ surveyId, onErr
             Update from Kobo automatically
           </label>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Every hour during collection, then less often. Uses the survey owner&apos;s Kobo connection. Turned off, the
-            survey updates only when someone refreshes it.
+            Every hour during collection, then less often. Uses the survey owner&apos;s Kobo connection. When off, the
+            survey updates only when someone refreshes from Kobo.
           </p>
           {status?.enabled && !status.automatic && (
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              Automatic updates are switched off on this server, so this survey updates when someone refreshes it.
+              Automatic updates are switched off on this server: refresh the survey to update from Kobo.
             </p>
           )}
           {status?.stopped && (
             <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
               Stopped: {status.stopped.text}
-              {status.can_change && ' Turning this off and on again tries once more.'}
+              {status.can_change && ' To try again, turn automatic updates off and on.'}
             </p>
           )}
           {status && !status.can_change && (

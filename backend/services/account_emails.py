@@ -65,14 +65,11 @@ def verification_email(user: User, token: str, valid_for: timedelta) -> Email:
             heading="Complete your registration",
             paragraphs=(
                 (
-                    "Welcome to Field Compass! Please ",
+                    "To finish setting up your account, ",
                     Bold("confirm your email address"),
-                    " to finish setting up your account.",
+                    ".",
                 ),
-                (
-                    "Confirming your email helps keep your account secure and unlocks all "
-                    "features of Field Compass, such as AI checks.",
-                ),
+                ("A confirmed address also turns on AI features.",),
             ),
             action="Confirm my email",
             link=app_link(f"/verify-email?token={token}"),
@@ -156,20 +153,16 @@ def welcome_email(user: User) -> Email:
         about=f"user {user.user_id}",
         message=Message(
             subject="Welcome to Field Compass",
-            preview="Three steps to your first data-quality check.",
+            preview="Connect Kobo, add a survey, invite your team.",
             heading="You're all set",
             paragraphs=(
-                (
-                    "Your email address is confirmed and all features of Field Compass are "
-                    "open to you, AI checks included. Here's how to run your first "
-                    "data-quality check:",
-                ),
+                ("Your email address is confirmed. Three steps to your first data-quality check:",),
             ),
             steps=(
                 ("Connect KoboToolbox", "Add your Kobo server and API token in Account settings."),
                 (
                     "Add a survey",
-                    "Pick a Kobo project; Field Compass pulls its submissions and checks them.",
+                    "Pick a Kobo project. Field Compass brings in the submissions and checks them.",
                 ),
                 ("Invite your team", "Share the survey with supervisors and colleagues."),
             ),
@@ -212,7 +205,7 @@ def invitation_email(
             link=app_link(f"/invite?token={token}"),
             notes=(
                 f"The invitation expires in {duration(valid_for)}.",
-                "New to Field Compass? You'll create your account in a minute when you accept.",
+                "New to Field Compass? You'll create your account when you accept.",
                 "If you weren't expecting this invitation, you can safely ignore this message.",
             ),
             reason=f"{who} invited you to a survey on Field Compass",
@@ -229,13 +222,12 @@ def shared_with_you_email(
         about=f"user {user.user_id}",
         message=Message(
             subject=f"{who} shared {survey.survey_name} with you",
-            preview="It's now in your list of surveys.",
+            preview="Open the survey on Field Compass.",
             heading="A survey was shared with you",
             paragraphs=(
                 (
                     Bold(who),
-                    " has shared a survey with you on Field Compass. It's now in your list "
-                    "of surveys.",
+                    " has shared a survey with you on Field Compass.",
                 ),
             ),
             card=_survey_card(who, survey, f"Shared by {who}", permission_level),
@@ -256,18 +248,18 @@ def updates_stopped_email(user: User, survey: SurveyConfig, why: str, path: str)
         about=f"user {user.user_id}",
         message=Message(
             subject=f"Field Compass stopped updating {survey.survey_name} from Kobo",
-            preview="New submissions won't come in until it's fixed.",
+            preview="No new submissions until the problem is fixed.",
             heading="Automatic updates stopped",
             paragraphs=(
                 (
-                    "Field Compass updates ",
+                    "Field Compass no longer updates ",
                     Bold(survey.survey_name),
-                    " from KoboToolbox by itself, and has stopped: ",
+                    " from Kobo: ",
                     why,
                 ),
                 (
-                    "New submissions won't come in until it's fixed. Once it is, updates "
-                    "start again by themselves.",
+                    "No new submissions come in until the problem is fixed. Updates then start "
+                    "again automatically.",
                 ),
             ),
             action="Open Field Compass",

@@ -20,7 +20,7 @@ type SortDirection = 'asc' | 'desc';
 const MAIN_ISSUE: Term = {
   name: 'Main issue',
   definition:
-    'The check that flagged most of their submissions. One that flags them at least twice as often as the team comes first, highlighted.',
+    'The check that flagged most of the enumerator’s submissions. A check that flags the enumerator at least twice as often as the team comes first, highlighted.',
 };
 
 const sortValue = (row: EnumeratorSummary, key: SortKey): number | string | null => {

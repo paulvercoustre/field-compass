@@ -156,7 +156,7 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
   if (data.form_missing) {
     return (
       <p className="rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-300">
-        No form is stored for this survey, so there are no questions to show. Link its Kobo form in Settings.
+        No form is stored for this survey, so there are no questions to show. Link the Kobo form in Settings.
       </p>
     );
   }
@@ -250,7 +250,7 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
                   {top && <Sub>{flagName(top, config)}</Sub>}
                 </>
               ) : (
-                <None title="No check flagged it" />
+                <None title="Not flagged" />
               )}
             </td>
             <td className="px-3 py-2.5 align-top">
@@ -334,7 +334,7 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
             </td>
             <td className="min-w-[14rem] px-3 py-2.5 align-top text-xs text-gray-600 dark:text-gray-300">
               {q.asked_from_answers
-                ? 'Answered in; its condition can’t be worked out'
+                ? 'How many answered: the question’s condition can’t be worked out'
                 : q.condition
                   ? `Asked if ${q.condition}`
                   : 'Asked of everyone'}
@@ -374,7 +374,7 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
       {data.logic_missing && (
         <p className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm text-gray-800 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-gray-200">
           The stored form has no skip logic, so Asked in shows how many answered. Refresh the form in Settings to read
-          its conditions.
+          the conditions.
         </p>
       )}
 
@@ -456,22 +456,21 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
             <p className="font-semibold text-gray-900 dark:text-white">This view</p>
             {lens === 'look' && (
               <p>
-                Most to look at first: the largest share of submissions it was asked in with a don’t-know, a flag or a
-                rushed answer (from 5 submissions).
+                Most to look at first: out of the submissions where the question was asked, the share with a don’t-know,
+                a flag or a rushed answer (from 5 submissions).
               </p>
             )}
-            {lens === 'all' && (
-              <p>Every question in the form, in form order, with anything that stands out beside it.</p>
-            )}
+            {lens === 'all' && <p>Every question, in form order, with anything that stands out.</p>}
             {lens === 'dk' && (
               <p>
-                Shares of its answers. Answer variety: how evenly a single choice’s answers spread over its options.
+                Shares of the question’s answers. Answer variety: how evenly a single choice’s answers spread over the
+                options.
               </p>
             )}
             {lens === 'checks' && (
               <p>
-                Flagged: of the submissions it was asked in, the outlier check’s flags among them. Corrected:
-                submissions where it was edited in Kobo.
+                Flagged: out of the submissions where the question was asked, outliers included. Corrected: submissions
+                where the answer was edited in Kobo.
               </p>
             )}
             {lens === 'time' && !timeMissing && (
@@ -483,11 +482,13 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
               </p>
             )}
             {lens === 'time' && timeMissing && <p>Needs a Kobo audit log to measure time per question.</p>}
-            {lens === 'reach' && <p>Asked in: of all submissions, from its condition and its groups’.</p>}
+            {lens === 'reach' && (
+              <p>Asked in: out of all submissions, from the conditions on the question and its groups.</p>
+            )}
             {specifying > 0 && (
               <p className="text-gray-500 dark:text-gray-400">
-                “Other” follow-up questions are hidden by default: each is already covered by its choice question’s
-                “Other” share.
+                “Other” follow-up questions are hidden by default: the choice question’s “Other” share already covers
+                them.
               </p>
             )}
           </div>
@@ -507,8 +508,8 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
 
       {lens === 'time' && !timeMissing && (
         <p className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm text-gray-800 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-gray-200">
-          Time on each question, from the Kobo audit log: from when it shows to when the enumerator moves on, coming
-          back to it included. Questions on one screen together share the screen’s time.
+          Time on each question, from the Kobo audit log: from when the question shows to when the enumerator moves on,
+          return visits included. Questions on one screen together share the screen’s time.
           {data.form_pace !== null && ` Form’s usual pace (${plainNumber(data.form_pace)} s a word).`}
         </p>
       )}
@@ -517,9 +518,8 @@ const ByQuestionView: React.FC<ByQuestionViewProps> = ({
         <div className="min-w-0 space-y-3">
           {timeMissing ? (
             <p className="rounded-xl border border-gray-200 bg-white px-4 py-6 text-sm text-gray-600 shadow-card dark:border-gray-800 dark:bg-gray-950 dark:text-gray-300">
-              No audit logs, so no time per question. It comes from the Kobo audit log: the form needs an{' '}
-              <code>audit</code> question (Form check says when it has none), and the next update from Kobo reads the
-              logs.
+              No audit logs, so no time per question. The form needs an <code>audit</code> question for Kobo to record
+              one, and the next update from Kobo reads the logs.
             </p>
           ) : (
             <TableFrame className="rounded-xl border border-gray-200 bg-white shadow-card dark:border-gray-800 dark:bg-gray-950">

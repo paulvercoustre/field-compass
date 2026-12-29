@@ -58,10 +58,9 @@ const McpAccessSection: React.FC<McpAccessSectionProps> = ({
             Allow external AI assistants to read this survey
           </label>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            When on, team members with access to this survey can connect their own AI assistant (like Claude, ChatGPT or
-            Gemini) to read its form, answer summaries, flagged submissions&apos; findings and enumerators&apos;
-            results. Editors can also test or add checks, and approve or flag submissions. Never sends whole
-            submissions.
+            Team members with access to this survey can connect their own AI assistant (like Claude, ChatGPT or Gemini)
+            to read the form, answer summaries, flagged submissions&apos; findings and enumerators&apos; results, never
+            whole submissions. Editors can also test or add checks, and approve or flag submissions.
           </p>
           {!isOwner && (
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">

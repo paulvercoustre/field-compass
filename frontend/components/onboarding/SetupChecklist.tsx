@@ -48,7 +48,7 @@ const LOOP: Array<{ icon: React.ReactNode; text: string }> = [
   { icon: <FlagIcon className="h-[18px] w-[18px]" />, text: 'Checks flag what looks wrong' },
   {
     icon: <CheckCircleIcon className="h-[18px] w-[18px]" />,
-    text: 'Approve, reject or put on hold. Your decision is saved in Kobo too.',
+    text: 'Your decisions are saved in Kobo too',
   },
 ];
 
@@ -117,7 +117,7 @@ const SetupChecklist: React.FC<{ onAddSurvey: () => void }> = ({ onAddSurvey }) 
               number={2}
               state={connected ? 'current' : 'upcoming'}
               title="Add a survey"
-              text="Pick it from your Kobo projects. Its submissions start arriving straight away."
+              text="Pick a Kobo project."
             >
               {connected && (
                 <button
@@ -133,13 +133,13 @@ const SetupChecklist: React.FC<{ onAddSurvey: () => void }> = ({ onAddSurvey }) 
               number={3}
               state="upcoming"
               title="Turn on checks"
-              text="We suggest some from your form, and show what each would flag."
+              text="Choose from checks suggested for your survey, and see what each would flag."
             />
             <Step
               number={4}
               state="upcoming"
               title="Review your first submission"
-              text="See what looks wrong, and decide."
+              text="Approve, reject or put on hold."
             />
           </ol>
           <TrySampleSurvey />

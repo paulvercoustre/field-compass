@@ -59,7 +59,7 @@ const EnumeratorPerformancePage: React.FC<EnumeratorPerformancePageProps> = ({
       try {
         setPerformanceData(await progressApi.getPerformanceData(selectedSurvey.survey_id, periodDates(period)));
       } catch (e) {
-        setError('Failed to fetch tracking data.');
+        setError('Could not load the field team.');
         console.error(e);
       } finally {
         setIsLoading(false);
@@ -101,9 +101,7 @@ const EnumeratorPerformancePage: React.FC<EnumeratorPerformancePageProps> = ({
       <div className="h-full flex items-center justify-center p-8">
         <div className="text-center">
           <h2 className="text-sm font-medium text-gray-900 dark:text-white mb-1">No Survey Selected</h2>
-          <p className="text-gray-500 dark:text-gray-400">
-            Please select a survey from the sidebar to view enumerator performance.
-          </p>
+          <p className="text-gray-500 dark:text-gray-400">Choose a survey from the list on the left.</p>
         </div>
       </div>
     );
@@ -187,7 +185,7 @@ const EnumeratorPerformancePage: React.FC<EnumeratorPerformancePageProps> = ({
             // bucket holding the whole dataset -- which reads as real data.
             <CapabilityNotice
               title="Field team needs to know who did each interview"
-              message="Choose the question that records the enumerator. Data quality and Progress work without it."
+              message="Choose the question that records the enumerator."
               onOpenSettings={() => navigate({ view: 'settings' })}
             />
           ) : performanceData && team && team.submissions === 0 ? (
@@ -207,15 +205,15 @@ const EnumeratorPerformancePage: React.FC<EnumeratorPerformancePageProps> = ({
               {/* In the team's figures, so they match Data quality's; never an enumerator of their own. */}
               {noEnumerator > 0 && (
                 <p className="text-sm text-gray-600 dark:text-gray-400">
-                  {noEnumerator} submission{noEnumerator === 1 ? ' has' : 's have'} no enumerator recorded.{' '}
-                  {noEnumerator === 1 ? 'It counts' : 'They count'} in the team’s figures, not as an enumerator.{' '}
+                  {noEnumerator} submission{noEnumerator === 1 ? ' has' : 's have'} no enumerator recorded. Counted in
+                  the team’s figures only.{' '}
                   {openNoEnumerator && (
                     <button
                       type="button"
                       onClick={openNoEnumerator}
                       className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
                     >
-                      See {noEnumerator === 1 ? 'it' : 'them'}
+                      See {noEnumerator === 1 ? 'the submission' : 'the submissions'}
                     </button>
                   )}
                 </p>

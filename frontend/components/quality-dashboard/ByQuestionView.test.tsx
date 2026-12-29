@@ -231,7 +231,7 @@ describe('ByQuestionView', () => {
     fireEvent.click(tab(view, /^All questions/));
     fireEvent.click(view.getByRole('button', { name: /Label of hh_size/ }));
     expect(view.getByRole('complementary').textContent).toContain('On one screen with 2 other questions');
-    fireEvent.click(view.getByRole('button', { name: 'Turn it on in Settings' }));
+    fireEvent.click(view.getByRole('button', { name: 'Turn on in Settings' }));
     expect(onOpenSettings).toHaveBeenCalled();
   });
 

@@ -5,7 +5,7 @@ const OPTIONS: Array<{ key: keyof UserPreferences; label: string; hint: string }
   {
     key: 'auto_advance',
     label: 'Open the next submission after a decision',
-    hint: 'A decided submission leaves Needs review, and the next one opens. Undo stays available for a few seconds.',
+    hint: 'Undo stays available for a few seconds.',
   },
   {
     key: 'review_shortcuts',

@@ -156,7 +156,7 @@ def retry_later(
         )
     wait = RETRY_AFTER[failures - 1]
     schedule.recheck_at = now + wait
-    return f" It is tried again in {_wait_text(wait)}."
+    return f" Next try in {_wait_text(wait)}."
 
 
 def dispatch_due(now: datetime | None = None) -> int:

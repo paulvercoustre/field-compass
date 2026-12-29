@@ -109,13 +109,13 @@ export function useCollectionTargets(koboToolData: KoboToolData | null) {
       const { headers, rows } = await parseSamplingFrame(file);
       if (!koboToolData?.variableMap) {
         throw new Error(
-          'Read the form from your Kobo project first, so its columns can be checked against your questions'
+          'Read the form from your Kobo project first, so the columns can be checked against your questions'
         );
       }
       const validation = validateSamplingFrameColumns(headers, Array.from(koboToolData.variableMap.keys()));
       if (!validation.isValid) {
         throw new Error(
-          'None of the columns in this file match a question in your form. It needs at least one column named after a question, so targets can be matched to submissions.'
+          'None of the columns in this file match a question in your form. Name at least one column after a question, so targets can be matched to submissions.'
         );
       }
 

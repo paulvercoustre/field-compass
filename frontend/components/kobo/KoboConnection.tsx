@@ -162,7 +162,7 @@ const KoboConnection: React.FC = () => {
             </p>
             {justConnected && (
               <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400 mt-1">
-                ✓ Kobo accepted your key. Field Compass can now read your projects.
+                ✓ Kobo accepted your key.
               </p>
             )}
             {testMessage && (
@@ -213,7 +213,7 @@ const KoboConnection: React.FC = () => {
               </h2>
               <p className="text-gray-700 dark:text-gray-300 mb-4">
                 Field Compass will delete your stored Kobo API key. Your surveys won't update from Kobo, and you can't
-                add surveys until you connect again. Your surveys and their data stay as they are.
+                add surveys until you connect again. The surveys and submissions already here stay.
               </p>
               {removeError && (
                 <div className="p-3 bg-red-50 dark:bg-red-500/10 ring-1 ring-inset ring-red-600/15 dark:ring-red-400/20 rounded-lg mb-4">
@@ -330,7 +330,7 @@ const KoboConnection: React.FC = () => {
           <span className="flex-shrink-0 font-semibold text-gray-900 dark:text-white">b.</span>
           <div className="flex-1 min-w-0">
             <label htmlFor="kobo-api-key" className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
-              Paste it here
+              Paste the key here
             </label>
             <div className="flex flex-wrap gap-2">
               <input

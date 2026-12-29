@@ -209,7 +209,7 @@ const RunProgress: React.FC<RunProgressProps> = ({ run, compact = false }) => {
       trackRun(await stopRun(run.run_id));
       setConfirmStop(false);
     } catch (err) {
-      setStopError(err instanceof Error ? err.message : 'Could not stop it.');
+      setStopError(err instanceof Error ? err.message : 'Could not stop the work.');
     } finally {
       setStopping(false);
     }

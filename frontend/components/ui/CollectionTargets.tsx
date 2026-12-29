@@ -70,7 +70,7 @@ const MODE_OPTIONS: Array<{ value: SamplingMode; label: string; hint: string }> 
   {
     value: 'by_variable',
     label: 'A target per answer to one question',
-    hint: 'Pick a question from your form and set a target for each of its answer options. e.g. 200 interviews for region A, 250 interviews for region B',
+    hint: 'Pick a question from your form and set a target for each answer option. e.g. 200 interviews for region A, 250 interviews for region B',
   },
   {
     value: 'uploaded',
@@ -302,7 +302,7 @@ const CollectionTargets: React.FC<CollectionTargetsProps> = ({
               <p className="text-sm text-yellow-600 dark:text-yellow-400">
                 {koboToolData
                   ? 'This form has no single-answer questions with a list of options, so there is nothing to group by. Upload a file of targets instead.'
-                  : 'Read the form from your Kobo project first, so its questions can be listed.'}
+                  : 'Read the form from your Kobo project first, to list the questions.'}
               </p>
             )}
           </div>

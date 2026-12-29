@@ -125,7 +125,7 @@ describe('OpenAnswersTab', () => {
     const view = await renderTab(fresh);
 
     expect(view.getByText('This form has 1 recorded and 2 typed open questions')).toBeTruthy();
-    fireEvent.click(view.getByRole('button', { name: 'Turn it on…' }));
+    fireEvent.click(view.getByRole('button', { name: 'Turn on…' }));
     // Opens the editable question list first, without saving or showing consent yet.
     expect(mocked.saveOpenAnswers).not.toHaveBeenCalled();
     expect(view.queryByRole('dialog')).toBeNull();

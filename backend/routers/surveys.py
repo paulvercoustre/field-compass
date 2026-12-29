@@ -292,8 +292,10 @@ def update_survey(
     if survey_update.kobo_asset_id and sample_survey.is_sample(survey):
         raise HTTPException(
             status_code=400,
-            detail="A sample survey can't be linked to Kobo: its submissions are samples, not real answers. "
-            "Add a survey for your Kobo project instead.",
+            detail=(
+                "A sample survey can't be linked to Kobo. Add a survey for your Kobo project "
+                "instead."
+            ),
         )
     if survey_update.kobo_asset_id is not None:
         other_project = survey_update.kobo_asset_id != survey.kobo_asset_id
@@ -606,9 +608,9 @@ def share_survey(
     target_user = get_user_by_email(db, email)
 
     if target_user is not None and target_user.user_id == current_user.user_id:
-        raise HTTPException(status_code=400, detail="Cannot share survey with yourself")
+        raise HTTPException(status_code=400, detail="You already have access to this survey.")
     if target_user is not None and survey.user_id and target_user.user_id == survey.user_id:
-        raise HTTPException(status_code=400, detail="This user is already the owner of the survey")
+        raise HTTPException(status_code=400, detail="This person already owns the survey.")
 
     if target_user is not None and (target_user.email_verified_at or not email_enabled):
         had_access = (
@@ -788,9 +790,7 @@ def update_survey_access(
 
     # Cannot change owner's access
     if survey.user_id and target_user_uuid == survey.user_id:
-        raise HTTPException(
-            status_code=400, detail="Cannot modify owner's access. Transfer ownership instead."
-        )
+        raise HTTPException(status_code=400, detail="The owner's access can't be changed.")
 
     # Update access
     access = grant_survey_access(
@@ -827,17 +827,13 @@ def revoke_survey_access_endpoint(
 
     # Cannot revoke owner's access
     if survey.user_id and target_user_uuid == survey.user_id:
-        raise HTTPException(
-            status_code=400, detail="Cannot revoke owner's access. Transfer ownership instead."
-        )
+        raise HTTPException(status_code=400, detail="The owner's access can't be removed.")
 
     # Revoke access
     revoked = revoke_survey_access(db, survey.survey_id, target_user_uuid)
 
     if not revoked:
-        raise HTTPException(
-            status_code=404, detail="User does not have shared access to this survey"
-        )
+        raise HTTPException(status_code=404, detail="This person has no access to the survey.")
 
     logger.info(
         f"User {current_user.user_id} revoked access for user {user_id} on survey {survey.survey_id}"

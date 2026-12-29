@@ -87,7 +87,7 @@ export const SurveyProvider: React.FC<SurveyProviderProps> = ({ children }) => {
 
       return data;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load surveys');
+      setError(err instanceof Error ? err.message : 'Could not load your surveys');
       console.error('Error loading surveys:', err);
       throw err;
     } finally {

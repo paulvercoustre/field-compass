@@ -50,13 +50,13 @@ export async function lintForm(form: Record<string, unknown>, labelColumn?: stri
       method: 'POST',
       body: JSON.stringify({ form, label_column: labelColumn || null }),
     }),
-    'Could not lint this form.'
+    'Could not check this form.'
   );
 }
 
 export async function lintSurvey(surveyId: string, labelColumn?: string | null): Promise<LintReport> {
   const query = labelColumn ? `?label_column=${encodeURIComponent(labelColumn)}` : '';
-  return orMessage(request<LintReport>(`/api/surveys/${surveyId}/lint${query}`), 'Could not lint this survey.');
+  return orMessage(request<LintReport>(`/api/surveys/${surveyId}/lint${query}`), 'Could not check this survey’s form.');
 }
 
 export async function adoptLintRules(

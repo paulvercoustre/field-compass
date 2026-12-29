@@ -279,7 +279,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
         setError(`Saved. ${result.blocked}`);
       } else if (result.run) {
         trackRun(result.run);
-        setNotice('Saved. The answers already in are being done too: follow it in Activity.');
+        setNotice('Saved. The answers already in are being done too: follow the progress in Activity.');
       } else if (answersIn === 'new_only') {
         setNotice('Saved. Only answers that come in from now on will be done. You can do the rest later, from More.');
       } else {
@@ -327,7 +327,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
       if (result.run) trackRun(result.run);
       setNotice(
         choice === 'all'
-          ? 'The answers already in are being done: follow it in Activity.'
+          ? 'The answers already in are being done: follow the progress in Activity.'
           : 'Only answers that come in from now on will be done. You can do the rest later, from More.'
       );
     } catch (err) {
@@ -398,7 +398,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
     setMenu(false);
     try {
       trackRun(await importKoboHistory(surveyId));
-      setNotice('Reading earlier versions from Kobo: follow it in Activity.');
+      setNotice('Reading earlier versions from Kobo: follow the progress in Activity.');
     } catch (err) {
       fail(err, 'Could not start the import.');
     }
@@ -421,11 +421,13 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
 
   const unavailable: string[] = [];
   if (uses('transcribe') && !data.transcription.available) {
-    unavailable.push('Transcription needs an ElevenLabs key: its owner adds one in Account settings › AI integration.');
+    unavailable.push(
+      'Transcription needs an ElevenLabs key: the survey’s owner adds one in Account settings › AI integration.'
+    );
   }
   if ((uses('translate') || uses('review')) && !(data.translation.available && data.review.available)) {
     unavailable.push(
-      'Translation and AI review need an AI key: its owner adds one in Account settings › AI integration.'
+      'Translation and AI review need an AI key: the survey’s owner adds one in Account settings › AI integration.'
     );
   }
   const paused = [data.transcription.key.paused, data.translation.key.paused, data.review.key.paused].filter(
@@ -574,7 +576,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
               </div>
             </th>
             <th scope="col" className="hidden py-2 pr-4 sm:table-cell">
-              What happens to its answers
+              What happens to the answers
             </th>
           </tr>
         </thead>
@@ -690,7 +692,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
                         className={checkbox}
                         aria-label={`${STEP_NAME[step]}: ${question.label}`}
                         // The AI reviews a recording's transcript.
-                        title={needsTranscript(question, step) ? 'Needs its transcript' : undefined}
+                        title={needsTranscript(question, step) ? 'Needs the transcript' : undefined}
                         checked={steps(question.path)[step]}
                         disabled={!editable || needsTranscript(question, step)}
                         onChange={(e) =>
@@ -761,7 +763,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
           {usable.length > 0 && editable && (
             <div className="mt-4">
               <Button onClick={() => turn(true)} disabled={saving}>
-                Turn it on…
+                Turn on…
               </Button>
             </div>
           )}
@@ -836,13 +838,13 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
       ))}
       {data.kobo_pause && (
         <Banner tone="warning">
-          {data.kobo_pause.message} Save these settings again once it’s fixed, to start sending again.
+          {data.kobo_pause.message} Once the problem is fixed, save these settings again to resume sending.
         </Banner>
       )}
       {heldBack && data.enabled && (
         <Banner tone="info">
-          Only answers that came in after you chose “Only new answers” are being done. More › Do the answers already in
-          does the rest.
+          Only answers that came in after you chose “Only new answers” are being done. For the rest, choose More › Do
+          the answers already in.
         </Banner>
       )}
 
@@ -885,7 +887,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
                 onChange={(e) => setDraft({ ...draft, recording_language: e.target.value || null })}
                 className="mt-1 w-full rounded-md border-gray-300 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
               >
-                <option value="">Detect it for each recording</option>
+                <option value="">Detect for each recording</option>
                 {data.form_languages
                   .filter((l) => l.code)
                   .map((l) => (
@@ -1019,7 +1021,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
         {redo === 'transcribe' && (
           <p>
             {redoCount !== null ? `${count(redoCount, 'recording')} ` : 'Every recording '}
-            transcribed here is done again; transcripts from Kobo are kept. It uses your transcription minutes.
+            transcribed here is done again; transcripts from Kobo are kept. Uses your transcription minutes.
           </p>
         )}
         {redo === 'translate' && (
@@ -1036,7 +1038,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
             </label>
           </>
         )}
-        {redo === 'review' && <p>Every submission’s answers are reviewed by AI again. It uses your AI reviews.</p>}
+        {redo === 'review' && <p>Every submission’s answers are reviewed by AI again. Uses your AI reviews.</p>}
       </ConfirmDialog>
     </div>
   );

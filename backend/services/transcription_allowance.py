@@ -140,8 +140,8 @@ def not_run_message(db: Session, now: datetime | None = None) -> str:
     month = month_start(now).strftime("%B")
     return (
         f"allowance: The {minutes_per_month()} included transcription minutes for {month}, "
-        "shared by all of the owner's surveys, are used up. It resumes next month, or straight "
-        "away with your own ElevenLabs key."
+        "shared by all of the owner's surveys, are used up. Transcription resumes next month, "
+        "or straight away with your own ElevenLabs key."
     )
 
 

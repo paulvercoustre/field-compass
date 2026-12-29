@@ -160,7 +160,7 @@ const FormulaEditor: React.FC<FormulaEditorProps> = ({ value, onChange, form, la
       )}
       <div className="mt-1 flex justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
         <span>
-          Type <code className="font-mono">{'${'}</code> for a question. True means flag it.
+          Type <code className="font-mono">{'${'}</code> for a question. True means flagged.
         </span>
         <button
           type="button"
@@ -180,8 +180,8 @@ const FormulaEditor: React.FC<FormulaEditorProps> = ({ value, onChange, form, la
             </React.Fragment>
           ))}
           <dd className="text-gray-500 sm:col-span-2 dark:text-gray-400">
-            A check never fires on a question that wasn't asked, was left blank or answered don't know, unless it tests
-            for that with is-blank(), dont-know() or = ''.
+            A check never fires on a question that wasn't asked, was left blank or answered don't know, unless the
+            formula tests for that with is-blank(), dont-know() or = ''.
           </dd>
         </dl>
       )}

@@ -777,7 +777,7 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
         onConfirm={approveClean}
         onCancel={() => setApproveOpen(false)}
       >
-        <p>They have no findings, and every check on them has finished. Each is marked Approved in Kobo.</p>
+        <p>No findings, and every check has finished. Each submission is marked Approved in Kobo.</p>
         {clean.waiting > 0 && (
           <p>
             {clean.waiting} more {clean.waiting === 1 ? 'is' : 'are'} still waiting for a check, an AI review or a

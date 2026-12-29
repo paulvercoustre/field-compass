@@ -113,7 +113,7 @@ Write for someone who knows surveys, reads English as a second or third language
 | The choice's label, in the language set under Settings › Form | The choice's code |
 | "Refresh", "Updated 12 min ago" | "Run ETL", "sync job" |
 | "3 submissions could not be checked. We'll try again at 14:00." | "An error occurred" |
-| "Not checked yet: it needs at least 30 answers." | An empty box, or 0 |
+| "Not checked yet: needs at least 30 answers." | An empty box, or 0 |
 | "Worth a look", "flagged" | "Bad", "fraud", "failed enumerator" |
 
 - Count names come from [`glossary.ts`](../frontend/utils/glossary.ts), word for word. Check names come from [`issueNames.ts`](../frontend/utils/issueNames.ts).

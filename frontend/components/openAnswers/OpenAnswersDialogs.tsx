@@ -28,7 +28,7 @@ export const ConsentDialog: React.FC<ConsentDialogProps> = ({ open, busy, hasAud
             Cancel
           </Button>
           <Button onClick={onConfirm} disabled={!agreed || busy}>
-            {busy ? 'Turning it on…' : 'Turn on'}
+            {busy ? 'Turning on…' : 'Turn on'}
           </Button>
         </>
       }
@@ -151,11 +151,11 @@ export const AnswersInDialog: React.FC<AnswersInDialogProps> = ({
         </p>
       )}
       {ownKey && (
-        <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">It runs on your own key, which you pay for.</p>
+        <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">This runs on your own key, which you pay for.</p>
       )}
       <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
         {savingPending
-          ? '“Only new answers” saves your chosen questions and skips existing submissions; only answers arriving from now on will be processed. You can do the rest later, from More.'
+          ? '“Only new answers” leaves out the submissions already here. You can do the rest later, from More.'
           : 'You can do the rest later, from More.'}
       </p>
     </Dialog>

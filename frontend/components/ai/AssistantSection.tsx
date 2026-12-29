@@ -97,12 +97,12 @@ const AssistantSection: React.FC = () => {
         Connect Claude, ChatGPT or Gemini
       </h2>
       <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
-        Ask your own Claude, ChatGPT or Gemini for the checks you need, and it adds them to your survey.
+        Ask your own Claude, ChatGPT or Gemini to add checks to your survey.
       </p>
       <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-        It sees the form, summaries of the answers and the answers a check reads when it's tested, never whole
-        submissions. What it sees goes to Anthropic (Claude), OpenAI (ChatGPT) or Google (Gemini). It works as you, on
-        the surveys you can open, unless a survey's owner has turned this off.
+        The assistant sees the form, summaries of the answers and the answers a check reads during a test, never whole
+        submissions. All of this goes to Anthropic (Claude), OpenAI (ChatGPT) or Google (Gemini). The assistant can open
+        the surveys you can open, unless the survey’s owner has turned this off.
       </p>
 
       {error && (
@@ -147,8 +147,8 @@ const AssistantSection: React.FC = () => {
       >
         {revoking && (
           <p>
-            <strong className="text-gray-900 dark:text-white">{revoking.name}</strong> stops working at once. Checks it
-            added stay.
+            <strong className="text-gray-900 dark:text-white">{revoking.name}</strong> stops working at once. Checks
+            already added stay.
           </p>
         )}
       </ConfirmDialog>

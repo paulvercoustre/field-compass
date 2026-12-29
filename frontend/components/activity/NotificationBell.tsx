@@ -83,7 +83,7 @@ const NotificationBell: React.FC = () => {
             {!error && items === null && <p className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">Loading…</p>}
             {items && items.length === 0 && (
               <p className="px-4 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-                Nothing yet. You'll hear here when a pull finishes or something needs you.
+                No notifications yet. Finished updates and problems to fix show here.
               </p>
             )}
             {items && items.length > 0 && (

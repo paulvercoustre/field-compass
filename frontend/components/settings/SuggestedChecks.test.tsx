@@ -103,7 +103,7 @@ describe('SuggestedChecks', () => {
     const p = props({ checksOn: true, state: { skipped: false, turned_on: turnedOn } });
     const view = render(<SuggestedChecks {...p} />);
     expect(view.getByRole('heading', { name: 'We turned on 1 check' })).toBeTruthy();
-    expect(view.getByText(/based on your first 120 submissions/)).toBeTruthy();
+    expect(view.getByText(/with limits read from your first 120 submissions/)).toBeTruthy();
     expect(view.getByText('flagged 4 of 120')).toBeTruthy();
     expect(api.getSuggestedChecks).not.toHaveBeenCalled();
 

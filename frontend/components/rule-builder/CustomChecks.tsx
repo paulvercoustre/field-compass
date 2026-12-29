@@ -212,7 +212,7 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
           )}
           {checks.length > 0 && (
             <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-              Run on your submissions seconds after you save them.
+              New and changed checks run on your submissions within seconds.
             </p>
           )}
         </div>

@@ -86,22 +86,22 @@ const ConnectSteps: React.FC = () => {
               <Label>Add</Label>, then <Label>Add custom connector</Label>.
             </p>
             <p>
-              Paste the address, choose <Label>Continue</Label>, then <Label>Add</Label>. Leave the rest as it is.
+              Paste the address, choose <Label>Continue</Label>, then <Label>Add</Label>. Leave the rest unchanged.
             </p>
             <p>
-              Choose <Label>Connect</Label>, sign in to Field Compass if it asks, and choose <Label>Allow</Label>.
+              Choose <Label>Connect</Label>, sign in to Field Compass if asked, and choose <Label>Allow</Label>.
             </p>
           </Steps>
           <p className={note}>
-            On Claude Team or Enterprise, an owner of your organisation adds it first, under Organization settings ›
-            Connectors. You then open Connectors in Claude and do step 4.
+            On Claude Team or Enterprise, an owner of your organisation adds Field Compass first, under Organization
+            settings › Connectors. You then open Connectors in Claude and do step 4.
           </p>
         </>
       ) : app === 'chatgpt' ? (
         <>
           <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">
             Needs ChatGPT Business, Enterprise or Edu, in a web browser. On another ChatGPT plan, use Claude instead:
-            its free plan is enough.
+            the free plan is enough.
           </p>
           <Steps>
             {address}
@@ -110,11 +110,11 @@ const ConnectSteps: React.FC = () => {
               then <Label>Add custom MCP server</Label>.
             </p>
             <p>
-              Name it Field Compass and paste the address. If it asks how to sign in, choose <Label>OAuth</Label>.
+              Name it Field Compass and paste the address. If asked how to sign in, choose <Label>OAuth</Label>.
             </p>
             <p>
               Tick <Label>I understand and want to continue</Label>, choose <Label>Create as a plugin</Label> and
-              install it. Sign in to Field Compass if it asks, and choose <Label>Allow</Label>.
+              install it. Sign in to Field Compass if asked, and choose <Label>Allow</Label>.
             </p>
           </Steps>
           <p className={note}>If you can't see these choices, ask the person who manages your ChatGPT workspace.</p>
@@ -123,7 +123,7 @@ const ConnectSteps: React.FC = () => {
         <>
           <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">
             Needs a personal Google account in the US, in English, with Gemini History on, in a web browser. On a work
-            account or outside the US, use Claude instead (its free plan is enough), or Gemini CLI under Other apps
+            account or outside the US, use Claude instead (the free plan is enough), or Gemini CLI under Other apps
             below.
           </p>
           <Steps>
@@ -137,21 +137,21 @@ const ConnectSteps: React.FC = () => {
               <Label>Next</Label>. Leave Advanced features as they are.
             </p>
             <p>
-              Sign in to Field Compass if it asks, and choose <Label>Allow</Label>.
+              Sign in to Field Compass if asked, and choose <Label>Allow</Label>.
             </p>
           </Steps>
           <p className={note}>
-            Once connected on the web, it works in the Gemini mobile app too. On Gemini Enterprise, an administrator
-            adds it under Library › Connectors.
+            Once connected on the web, Field Compass works in the Gemini mobile app too. On Gemini Enterprise, an
+            administrator adds Field Compass under Library › Connectors.
           </p>
         </>
       )}
 
-      <h3 className="mt-6 text-sm font-semibold text-gray-900 dark:text-white">Then ask it</h3>
+      <h3 className="mt-6 text-sm font-semibold text-gray-900 dark:text-white">Then ask</h3>
       <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
         {app === 'claude' ? (
           <>
-            Start a new chat and paste one of these. If it can't find your surveys, choose <Label>+</Label>, then{' '}
+            Start a new chat and paste one of these. If Claude can’t find your surveys, choose <Label>+</Label>, then{' '}
             <Label>Connectors</Label>, and switch Field Compass on.
           </>
         ) : (
@@ -165,8 +165,7 @@ const ConnectSteps: React.FC = () => {
         <CopyBlock text={IMPROVE_CHECKS_PROMPT} label="Copy the question about existing checks" />
       </div>
       <p className={note}>
-        The checks it adds appear in the survey's custom checks, marked Assistant, and run on your submissions seconds
-        later.
+        New checks appear in the survey’s custom checks, marked Assistant, and run on your submissions within seconds.
       </p>
     </div>
   );

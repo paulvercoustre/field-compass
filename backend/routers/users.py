@@ -670,7 +670,7 @@ def test_kobo_api_key(current_user: CurrentUser, db: DbSession):
     if not api_token:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No Kobo API key configured. Please set your API key first.",
+            detail="Add your Kobo API key first.",
         )
 
     kobo_api_url = user_server(current_user)

@@ -82,9 +82,9 @@ const TurnedOnSummary: React.FC<{
     </h2>
     <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
       {turnedOn.automatic
-        ? `On ${day(turnedOn.at)}, based on your first ${turnedOn.submissions} submissions. Each limit was read from them.`
+        ? `On ${day(turnedOn.at)}, with limits read from your first ${turnedOn.submissions} submissions.`
         : `On ${day(turnedOn.at)}, with limits read from ${plural(turnedOn.submissions, 'submission')}.`}{' '}
-      What they flag shows on Submissions once they are checked again, a few minutes later.
+      New flags show on Submissions within a few minutes.
     </p>
     <ul className="mt-3 divide-y divide-gray-100 dark:divide-gray-800">
       {turnedOn.checks.map((check) => (
@@ -224,7 +224,7 @@ const SuggestedChecks: React.FC<SuggestedChecksProps> = ({
           <p className="mt-0.5 max-w-2xl text-sm text-gray-600 dark:text-gray-400">
             {checksOn
               ? 'Checks that are off, with limits read from your submissions.'
-              : 'No checks are on yet, so every submission looks clean. These fit your data: each limit is read from your submissions. The ones that would flag more than a tenth of them start unticked.'}
+              : 'No checks are on yet, so every submission looks clean. The limits below are read from your submissions. Checks that would flag more than a tenth of submissions start unticked.'}
           </p>
         </div>
         <OtherWays assistantAllowed={assistantAllowed} onDescribe={onDescribe} onUseAssistant={onUseAssistant} />

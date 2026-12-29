@@ -123,7 +123,7 @@ describe('AssistantSection', () => {
     api.listAssistantTokens.mockResolvedValue([listed]);
     fireEvent.click(screen.getByRole('button', { name: /make token/i }));
 
-    expect(await screen.findByText(/won't be shown again/)).toBeTruthy();
+    expect(await screen.findByText(/a token is shown only once/)).toBeTruthy();
     expect(api.createAssistantToken).toHaveBeenCalledWith('Laptop', 90);
     expect(
       screen.getByText(
@@ -149,7 +149,7 @@ describe('AssistantSection', () => {
     fireEvent.change(screen.getByPlaceholderText(/claude code on my laptop/i), { target: { value: 'Laptop' } });
     api.listAssistantTokens.mockResolvedValue([listed]);
     fireEvent.click(screen.getByRole('button', { name: /make token/i }));
-    expect(await screen.findByText(/won't be shown again/)).toBeTruthy();
+    expect(await screen.findByText(/a token is shown only once/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
     api.listAssistantTokens.mockResolvedValue([]);

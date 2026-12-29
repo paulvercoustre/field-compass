@@ -11,13 +11,13 @@ import TableFrame, { STICKY_HEAD } from '../ui/TableFrame';
 const MOST_FROM: Term = {
   name: 'Most from',
   definition:
-    'The enumerator this check flagged most often, with how many of their submissions it flagged. Highlighted when that is at least twice the team’s share.',
+    'The enumerator this check flagged most often, and how many submissions were flagged. Highlighted at twice the team’s share or more.',
 };
 
 const LAST_14_DAYS: Term = {
   name: 'Last 14 days',
   definition:
-    'The share of each day’s submissions the check flagged, on the 14 days up to the latest submission in the period, so a busy day doesn’t look worse than a quiet one. A grey stub is a day with none flagged; a gap is a day with no submissions. Hover a day for its numbers.',
+    'The share of each day’s submissions the check flagged, on the 14 days up to the latest submission in the period. A grey stub is a day with none flagged; a gap is a day with no submissions.',
 };
 
 const Header: React.FC<{ label: string; term?: Term }> = ({ label, term }) => (

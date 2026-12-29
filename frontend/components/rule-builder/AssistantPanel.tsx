@@ -20,14 +20,14 @@ const AssistantPanel: React.FC<AssistantPanelProps> = ({ surveyName, onClose }) 
         Use your own Claude, ChatGPT or Gemini
       </p>
       <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-        It sees the form, summaries of the answers and the answers a check reads when it's tested, never whole
+        The assistant sees the form, summaries of the answers and the answers a check reads during a test, never whole
         submissions.
       </p>
       <ol className="mt-4 space-y-4 text-sm text-gray-700 dark:text-gray-300">
         <li className="flex items-baseline gap-3">
           <span className="w-4 flex-shrink-0 font-semibold tabular-nums text-gray-900 dark:text-white">1.</span>
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
-            <span>Connect it to Field Compass. You only do this once.</span>
+            <span>Connect the assistant to Field Compass, once.</span>
             <Button size="sm" onClick={() => navigate({ view: 'userSettings', tab: 'ai' })}>
               Show me how
             </Button>
@@ -36,11 +36,9 @@ const AssistantPanel: React.FC<AssistantPanelProps> = ({ surveyName, onClose }) 
         <li className="flex items-baseline gap-3">
           <span className="w-4 flex-shrink-0 font-semibold tabular-nums text-gray-900 dark:text-white">2.</span>
           <div className="min-w-0 flex-1 space-y-2">
-            <p>Ask it, for example:</p>
+            <p>Ask, for example:</p>
             <CopyBlock text={suggestChecksPrompt(surveyName)} label="Copy the question" />
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              The checks it adds appear below, marked Assistant.
-            </p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">New checks appear below, marked Assistant.</p>
           </div>
         </li>
       </ol>

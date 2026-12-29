@@ -390,7 +390,7 @@ const ReviewCard: React.FC<ReviewCardProps> = ({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-gray-200 pt-2.5 text-[13px] text-gray-600 dark:border-gray-800 dark:text-gray-400">
                 <p>
                   {sentToKobo
-                    ? 'Your decision is saved in Kobo too. You can change it any time.'
+                    ? 'Decisions are saved in Kobo too, and can be changed any time.'
                     : 'You can change your decision any time.'}
                 </p>
                 {explainAsked && (

@@ -24,9 +24,7 @@ const describeTranscript = (
   transcribed: boolean
 ): { tone: Tone; text: string } | null => {
   if (!transcript) {
-    return transcribed
-      ? { tone: 'muted', text: 'Not transcribed yet: it will be at the next update from Kobo.' }
-      : null;
+    return transcribed ? { tone: 'muted', text: 'Not transcribed yet: waiting for the next update from Kobo.' } : null;
   }
   if (transcript.source === 'kobo') {
     return {
@@ -53,7 +51,7 @@ const describeTranscript = (
     case 'cancelled':
       return {
         tone: 'muted',
-        text: message || 'Stopped before it ran. It runs again when someone refreshes from Kobo.',
+        text: message || 'Transcription stopped until someone refreshes from Kobo.',
       };
     case 'skipped':
       if (transcript.skip_reason === 'too_long')
@@ -70,8 +68,7 @@ const describeTranscript = (
       };
       return {
         tone: 'warn',
-        text:
-          reasons[category] ?? "Couldn't transcribe this time. It will be tried again at the next update from Kobo.",
+        text: reasons[category] ?? "Couldn't transcribe this time. The next update from Kobo tries again.",
       };
     }
   }

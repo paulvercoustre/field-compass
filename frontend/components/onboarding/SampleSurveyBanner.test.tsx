@@ -34,7 +34,7 @@ describe('SampleSurveyBanner', () => {
   it('says a sample survey is made up and stays here', () => {
     context.selectedSurvey = { is_sample: true };
     render(<SampleSurveyBanner />);
-    expect(screen.getByText(/nothing goes to Kobo/)).toBeTruthy();
+    expect(screen.getByText(/Nothing you do here goes to Kobo/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add a survey from Kobo' })).toBeTruthy();
   });
 

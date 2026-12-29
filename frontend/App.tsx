@@ -68,7 +68,7 @@ const RequiresSurvey: React.FC<{ view: View; onAddSurvey: () => void; children: 
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
-          <p className="text-red-600 dark:text-red-400 text-lg mb-2">Failed to load surveys</p>
+          <p className="text-red-600 dark:text-red-400 text-lg mb-2">Could not load your surveys</p>
           <p className="text-gray-500 text-sm">{error}</p>
         </div>
       </div>
