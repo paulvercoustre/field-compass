@@ -531,7 +531,8 @@ class _AI:
     def complete_json(self, provider, *, record, **kwargs):
         self.calls.append(kwargs)
         failed = len(self.calls) <= self.failures
-        record(CallUsage("gpt-6-luna", "rate_limited" if failed else "ok", 1000, 2000))
+        written = 0 if kwargs["name"] == "pretest_review" else 2000
+        record(CallUsage("gpt-6-luna", "rate_limited" if failed else "ok", 1000, written))
         if failed:
             raise AIError(RATE_LIMITED, "slow down")
         if kwargs["name"] == "pretest_review":

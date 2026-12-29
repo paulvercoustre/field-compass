@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from database.models import AIUsage, Base, SurveyConfig
+from pretest import writer
 from routers import form_test
 from services.ai_service import ai_service
 from services.rate_limit import limiter
@@ -135,14 +136,14 @@ class TestWithAiRespondents:
             return ai, _test(client, source, "/api/form-test/people")
 
     def test_they_are_interviewed_and_count_as_one_request(self, member):
-        ai, reply = self.ask(member)
+        _, reply = self.ask(member)
         assert reply.status_code == 200, reply.text
         assert "answer_refused" in {p["kind"] for p in reply.json()["problems"]}
         with TestingSessionLocal() as db:
             row = db.query(AIUsage).one()
             assert row.survey_id is None and row.user_id is not None
             assert row.billed_user_id == row.user_id
-            assert row.output_tokens == 2000 * len(ai.calls)
+            assert row.output_tokens == 2000 * len(writer.KINDS)
 
     def test_not_past_the_monthly_limit(self, member):
         ai, reply = self.ask(member, remaining=0)
