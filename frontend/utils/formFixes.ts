@@ -114,7 +114,7 @@ const fromChecks = (report: PretestReport): Fix[] =>
 const TITLES: Record<PeopleProblem['kind'], (name: string) => string> = {
   answer_refused: (name) => `${name} refuses an answer`,
   no_options: (name) => `${name} has nothing to pick`,
-  never_asked: (name) => `${name} is skipped for people it applies to`,
+  never_asked: (name) => `${name} is skipped for people with an answer`,
   required_not_answered: (name) => `${name} is required of people with no answer`,
   not_an_option: (name) => `${name} is missing an option`,
   flagged_by_check: (name) => `“${name}” flags people who may be fine`,

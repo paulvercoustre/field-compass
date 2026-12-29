@@ -129,8 +129,8 @@ def check_dk_not_exclusive(schema: FormSchema, ctx: LintContext) -> Iterable[Lin
                 details=(f"`{question.name}` lets {described} be selected alongside real answers."),
                 why_it_matters=(
                     "A don't-know, refused, or none option selected alongside a "
-                    "real answer is not a usable response, and it also corrupts "
-                    "the don't-know rate."
+                    "real answer is not a usable response, and makes the don't-know "
+                    "rate wrong."
                 ),
                 suggested_fix=f"not(({selected}) and count-selected(.) > 1)",
                 auto_rule=dk_not_exclusive_rule(question, codes, ctx.language),
@@ -164,7 +164,7 @@ def check_unbounded_numeric(schema: FormSchema, ctx: LintContext) -> Iterable[Li
                 why_it_matters=(
                     "Unconstrained numeric questions are the main upstream source "
                     "of outliers. The form can reject impossible values at entry; "
-                    "a quality rule can only flag them after the interview."
+                    "a quality rule can only flag values after the interview."
                 ),
                 suggested_fix=suggested,
                 auto_rule=unbounded_numeric_rule(question, upper, ctx.language),
@@ -221,8 +221,8 @@ def check_missing_required(schema: FormSchema, ctx: LintContext) -> Iterable[Lin
                     "but is not required."
                 ),
                 why_it_matters=(
-                    "Blank enumerator, consent, or case identifiers make every "
-                    "downstream check that keys on them silently skip the row."
+                    "When an enumerator, consent or case identifier is blank, the "
+                    "checks that need the answer skip the submission."
                 ),
                 suggested_fix="Set `required` to `yes` on this question.",
                 auto_rule=missing_required_rule(question, ctx.language),
@@ -267,13 +267,12 @@ def check_unreachable_question(schema: FormSchema, ctx: LintContext) -> Iterable
             question=question,
             message=f"“{headline_label(question, ctx.language)}” can never be shown",
             details=(
-                f"It waits for the answer `{value}` to `{ref_name}`, but `{value}` is not "
+                f"The question needs the answer `{value}` to `{ref_name}`, but `{value}` is not "
                 f"one of the choices (list `{list_name}`)."
             ),
             why_it_matters=(
-                "The question can never display, so it will always be "
-                "blank. Anything that depends on it — skip logic, "
-                "calculations, quality rules — is dead code."
+                "No one will ever be asked this question. Skip logic, calculations "
+                "and checks that depend on the answer won't work."
             ),
             suggested_fix=f"Use a value that exists on `{list_name}`, or add `{value}` to that list.",
         )
@@ -301,9 +300,8 @@ def check_condition_missing_choice(schema: FormSchema, ctx: LintContext) -> Iter
                 "condition is never true."
             ),
             why_it_matters=(
-                "The question is shown, but not when you meant it to be. With "
-                "`not(…)` around that part, it is shown every time, even to "
-                "those it was meant to skip."
+                "The question appears at the wrong time. With `not(…)` around that "
+                "part, everyone gets the question, even people meant to skip."
             ),
             suggested_fix=f"Use a value that exists on `{list_name}`, or add `{value}` to that list.",
         )
@@ -328,10 +326,10 @@ def check_orphan_choice_list(schema: FormSchema, ctx: LintContext) -> Iterable[L
                 details=f"No question points at the `{list_name}` choice list.",
                 why_it_matters=(
                     "An unused list is usually a leftover from a renamed question. "
-                    "It does not break collection, but it is a sign the form and "
-                    "the choices sheet have drifted."
+                    "Collection still works, but the form and the choices sheet may "
+                    "no longer match."
                 ),
-                suggested_fix=f"Delete the `{list_name}` rows from the choices sheet, or point a select question at it.",
+                suggested_fix=f"Delete the `{list_name}` rows from the choices sheet, or use the list in a select question.",
             )
         )
     return findings
@@ -360,8 +358,8 @@ def check_broken_calculation(schema: FormSchema, ctx: LintContext) -> Iterable[L
                 ),
                 why_it_matters=(
                     "A calculation that cannot resolve produces blanks or errors "
-                    "in every submission, and any quality rule that reads it "
-                    "will skip the row."
+                    "in every submission, and checks that use the calculation skip "
+                    "the submission."
                 ),
                 suggested_fix=(
                     "Point the calculation at a question that exists, or restore "

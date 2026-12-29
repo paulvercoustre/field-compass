@@ -63,9 +63,9 @@ def check_audit_not_enabled(schema: FormSchema, ctx: LintContext) -> Iterable[Li
                 message="Audit log status unknown",
                 details="Could not tell whether this form records an audit log.",
                 why_it_matters=(
-                    "The saved copy of this form does not say whether it has an "
-                    "`audit` row. If it does not, interview duration and speeding "
-                    "checks will be empty for every submission."
+                    "The saved copy of this form does not say whether there is an "
+                    "`audit` row. Without an audit log, interview duration and "
+                    "speeding checks will be empty for every submission."
                 ),
                 suggested_fix=(
                     "Read the form from the Kobo project again and save, or confirm "
@@ -81,8 +81,8 @@ def check_audit_not_enabled(schema: FormSchema, ctx: LintContext) -> Iterable[Li
             details="This form has no row of type `audit`.",
             why_it_matters=(
                 "Interview duration, active interview time, and speeding detection "
-                "all come from the audit log. Without it those metrics are empty "
-                "for every submission, and the log cannot be added retroactively."
+                "all come from the audit log. Without the log, those metrics are empty "
+                "for every submission. The log cannot be added afterwards."
             ),
             suggested_fix="Add a row of type `audit` to the survey sheet.",
         )
@@ -144,18 +144,18 @@ def check_inconsistent_dk_coding(schema: FormSchema, ctx: LintContext) -> Iterab
                 why_it_matters=(
                     "Anyone analysing the data has to know every code: a filter on "
                     "one silently misses the others. The don't-know rate counts all "
-                    "of them only while each is listed under Core Identifiers, where "
-                    "they are pre-selected."
+                    "codes only while each is listed under Core Identifiers, where "
+                    "every code found is pre-selected."
                 )
                 if category == DONT_KNOW
                 else (
                     f"Two codes for “{wording}” have to be handled separately "
                     "everywhere downstream — in exports, in filters, and in every "
-                    "rule written against the question. It is usually a sign the "
-                    "form was assembled from more than one module."
+                    "rule written against the question. The form was probably "
+                    "assembled from more than one module."
                 ),
                 suggested_fix=(
-                    "Pick one code and use it in every choice list. Where each code "
+                    "Use one code in every choice list. Where each code "
                     "is used:\n" + "\n".join(lines)
                 ),
             )
@@ -190,7 +190,7 @@ def check_no_enumerator_field(schema: FormSchema, ctx: LintContext) -> Iterable[
             why_it_matters=(
                 "The Field Team page, per-enumerator quality comparison, and the "
                 "enumerator filter on Submissions all need a question that records "
-                "who conducted the interview. Without one they stay empty."
+                "who conducted the interview. Without that question, all three stay empty."
             ),
             suggested_fix=(
                 "Add a required select_one or text question for the enumerator ID, "

@@ -118,7 +118,7 @@ Write for someone who knows surveys, reads English as a second or third language
 
 - Count names come from [`glossary.ts`](../frontend/utils/glossary.ts), word for word. Check names come from [`issueNames.ts`](../frontend/utils/issueNames.ts).
 - Add a sentence only if it helps the reader decide, act or trust the result. Under "No submissions yet", don't add "They come in from Kobo by themselves, in a few minutes". Say it once: a title, a hint and a button don't repeat each other. (Paul's review, 2026-12-29)
-- Name the thing instead of starting with "They", "It" or "Their": "Submissions", "The form". (Paul's review, 2026-12-29)
+- Name the thing. No "it", "they" or "its" for a form, a check or a submission: "good answers the form refuses", not "good answers it refuses". (Paul's review, 2026-12-29)
 - Cut words the sentence works without: "runs simulated interviews", not "runs simulated interviews through it". (Paul's review, 2026-12-29)
 - Sentence case. A button starts with a verb. No exclamation marks, no "please", no "successfully".
 - An error says what happened, whether anything was lost, and what to do next.

@@ -16,7 +16,7 @@ const SURVEY = '/surveys/{sample}';
 const PAGES = [
   ['sign-in', '/', 'Sign in to Field Compass', null],
   ['sign-up', '/#register', 'Create your account', null],
-  ['test-form', '/test-form', 'Try it with a sample form', null],
+  ['test-form', '/test-form', 'Try a sample form', null],
   ['first-visit', '/', 'Set up your first survey', 'newcomer'],
   ['submissions', `${SURVEY}/submissions`, 'to review', 'owner'],
   ['submissions/one', `${SURVEY}/submissions/94`, 'to check', 'owner'],

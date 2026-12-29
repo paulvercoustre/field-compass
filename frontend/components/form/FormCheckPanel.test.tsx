@@ -168,7 +168,7 @@ describe('FormCheckPanel', () => {
 
     await waitFor(() => expect(view.getByText('4 things to fix in your form')).toBeTruthy());
     fireEvent.click(view.getByRole('button', { name: /“Household size” refuses an answer/ }));
-    expect(view.getByText('They answered: 14 · 16')).toBeTruthy();
+    expect(view.getByText('Answers given: 14 · 16')).toBeTruthy();
     expect(view.getByRole('button', { name: 'Try again with the latest form of s-1' })).toBeTruthy();
     expect(view.queryByRole('button', { name: /Make a test copy/ })).toBeNull();
   });

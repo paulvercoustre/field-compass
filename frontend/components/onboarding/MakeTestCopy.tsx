@@ -7,7 +7,7 @@ import Button from '../ui/Button';
 import Dialog from '../ui/Dialog';
 
 const CONTENTS = [
-  ['Your form, settings and checks', 'Copied as they are now. Your survey does not change.'],
+  ['Your form, settings and checks', 'Exact copies. Your survey does not change.'],
   [
     'Simulated interviews',
     'A few weeks of data from a small field team. Some interviews are too short on purpose, to show what the checks catch.',

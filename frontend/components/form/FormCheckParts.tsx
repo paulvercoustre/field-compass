@@ -27,7 +27,7 @@ const CHECK_STATUS: Record<PretestCheckStatus, { label: string; tone: Tone; orde
   always: { label: 'Always flags', tone: 'red', order: 1 },
   never: { label: 'Never flags', tone: 'amber', order: 2 },
   not_tested: { label: 'Not tested', tone: 'gray', order: 3 },
-  prevented: { label: 'Form prevents it', tone: 'gray', order: 4 },
+  prevented: { label: 'Prevented by the form', tone: 'gray', order: 4 },
   fires: { label: 'Works', tone: 'green', order: 5 },
 };
 
@@ -75,7 +75,7 @@ const CheckRow: React.FC<{ check: PretestCheck }> = ({ check }) => {
 export const CheckResults: React.FC<{ checks: PretestCheck[] }> = ({ checks }) => {
   if (checks.length === 0) {
     return (
-      <p className={MORE}>No quality checks are on yet. Turn some on in Settings, and the form check tries them too.</p>
+      <p className={MORE}>No quality checks are on yet. Turn some on in Settings, and the form check will test them.</p>
     );
   }
   const ordered = [...checks].sort((a, b) => CHECK_STATUS[a.status].order - CHECK_STATUS[b.status].order);

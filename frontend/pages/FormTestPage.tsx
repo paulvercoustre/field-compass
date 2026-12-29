@@ -83,13 +83,13 @@ const DropZone: React.FC<{ onFile: (file: File) => void; onSample: () => void }>
         />
         <span className="text-base font-semibold text-gray-900 dark:text-white">Choose your XLSForm</span>
         <span className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          or drop it here. It’s the .xlsx file you upload to Kobo.
+          or drop the file here: the .xlsx you upload to Kobo.
         </span>
       </label>
       <p className="mt-3 text-center text-sm text-gray-500 dark:text-gray-400">
         No form at hand?{' '}
         <button type="button" onClick={onSample} className={link}>
-          Try it with a sample form
+          Try a sample form
         </button>
       </p>
     </div>
@@ -280,7 +280,7 @@ const FormTestPage: React.FC = () => {
                   title="See how people would answer your form"
                   description={
                     running === 'people'
-                      ? 'Writing the respondents and interviewing them. This can take a minute or two.'
+                      ? 'Writing and interviewing the respondents, which can take a minute or two.'
                       : 'Simulated respondents, written by AI, answer in their own words, so you see how your open questions work. Any problems are added to the list. Our AI provider reads the form’s questions. Uses one of your monthly AI requests.'
                   }
                 />
@@ -301,7 +301,7 @@ const FormTestPage: React.FC = () => {
                     Simulated respondents, written by AI, answer in their own words, so you see how your open questions
                     work.
                   </li>
-                  <li>When fieldwork starts, have every submission checked as it comes in from Kobo.</li>
+                  <li>When fieldwork starts, have every new submission from Kobo checked.</li>
                   <li>Each day, review a short list of what needs a look instead of the whole dataset.</li>
                 </ul>
                 <div className="mt-4 flex flex-wrap items-center gap-3">

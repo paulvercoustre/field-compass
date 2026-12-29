@@ -661,9 +661,11 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
             {emptyNote && <p className="mt-2">{emptyNote}</p>}
             {canEdit && (
               <>
-                <p className="mt-2">See how your survey will look with data in it, and what to fix in your form.</p>
+                <p className="mt-2">
+                  See how your survey will look once filled with data, and what to fix in your form.
+                </p>
                 <div className="mt-5">
-                  <MakeTestCopy surveyId={surveyId} label="Try it with test data" />
+                  <MakeTestCopy surveyId={surveyId} label="Try with test data" />
                 </div>
               </>
             )}

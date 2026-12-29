@@ -136,10 +136,10 @@ def _problems(
     for refusal in walk.refused:
         explained.add(refusal.name)
         rule = items[refusal.name].question.constraint
-        yield REFUSED, refusal.name, f"The constraint `{rule}` refused it.", refusal.answer
+        yield REFUSED, refusal.name, f"The constraint `{rule}` refused the answer.", refusal.answer
     for name, (answer, options) in person.not_offered.items():
         listed = ", ".join(options[:_MAX_OPTIONS]) + (", …" if len(options) > _MAX_OPTIONS else "")
-        details = f"The options were: {listed}." if options else "It must be a number."
+        details = f"The options were: {listed}." if options else "The answer must be a number."
         yield NOT_AN_OPTION, name, details, answer
     for refusal in walk.no_options:
         explained.add(refusal.name)
@@ -151,8 +151,8 @@ def _problems(
             yield (
                 NOT_ANSWERED,
                 name,
-                "The form requires an answer from someone who had none to give. It may not "
-                "apply to them.",
+                "The form requires an answer from someone who had none to give. The question "
+                "may not apply to everyone.",
                 None,
             )
     for name in person.names():
@@ -163,9 +163,9 @@ def _problems(
             yield (
                 NEVER_ASKED,
                 name,
-                f"They had an answer, and the form skipped the question: {gates}."
+                f"Some respondents had an answer, but the form skipped the question: {gates}."
                 if gates
-                else "They had an answer, and the form didn't ask.",
+                else "Some respondents had an answer, but the form didn't ask.",
                 None,
             )
     names = {str(rule.rule_id): rule.rule_name for rule in pretest.rules}

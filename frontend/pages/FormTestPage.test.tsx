@@ -65,7 +65,7 @@ describe('FormTestPage', () => {
 
   it('tests a form without an account, and says nothing of quality checks it has none of', async () => {
     const page = render(<FormTestPage />);
-    fireEvent.click(page.getByText('Try it with a sample form'));
+    fireEvent.click(page.getByText('Try a sample form'));
     await page.findByRole('button', { name: /“Which other source\?” is never shown/ });
     expect(page.getByText('1 thing to fix in your form')).toBeTruthy();
     expect(page.queryByText(/quality check/)).toBeNull();
@@ -73,7 +73,7 @@ describe('FormTestPage', () => {
 
   it('asks for an account before AI respondents, and still has the form afterwards', async () => {
     const page = render(<FormTestPage />);
-    fireEvent.click(page.getByText('Try it with a sample form'));
+    fireEvent.click(page.getByText('Try a sample form'));
     fireEvent.click(await page.findByText('Create a free account'));
     expect(page.getByText('Create your account')).toBeTruthy();
     expect(page.getByText('Continue with Google').closest('a')?.href).toContain('next=%2Ftest-form');
@@ -92,7 +92,7 @@ describe('FormTestPage', () => {
   it('says why a test failed, and can try again', async () => {
     testForm.mockRejectedValueOnce(new Error('Many forms are being tested right now.'));
     const page = render(<FormTestPage />);
-    fireEvent.click(page.getByText('Try it with a sample form'));
+    fireEvent.click(page.getByText('Try a sample form'));
     fireEvent.click(await page.findByText('Try again'));
     await waitFor(() => expect(page.getByText('1 thing to fix in your form')).toBeTruthy());
   });

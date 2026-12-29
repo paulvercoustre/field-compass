@@ -47,7 +47,7 @@ const Details: React.FC<DetailsProps> = ({ fix, interviews, adopt }) => {
       ))}
       {fix.answers.length > 0 && (
         <p className={`mt-2 ${TEXT}`}>
-          {fix.people.length > 0 ? 'They answered' : 'For example'}: {fix.answers.join(' · ')}
+          {fix.people.length > 0 ? 'Answers given' : 'For example'}: {fix.answers.join(' · ')}
         </p>
       )}
       {fix.why && (
@@ -104,7 +104,9 @@ const Details: React.FC<DetailsProps> = ({ fix, interviews, adopt }) => {
         </>
       )}
       {fix.where === 'Check' && (
-        <p className="mt-5 text-sm text-gray-500 dark:text-gray-400">Fix it in Settings, under Quality checks.</p>
+        <p className="mt-5 text-sm text-gray-500 dark:text-gray-400">
+          Change the check in Settings, under Quality checks.
+        </p>
       )}
     </>
   );

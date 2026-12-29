@@ -209,7 +209,7 @@ const FormCheckPanel: React.FC<FormCheckPanelProps> = ({
         <Card className="flex flex-wrap items-center justify-between gap-4">
           <CardHeader
             className="flex-[1_1_20rem]"
-            title="See the survey with data in it"
+            title="See the survey filled with data"
             description="Make a copy of this survey filled with simulated interviews, to see how each page looks and what the checks catch."
           />
           <MakeTestCopy surveyId={surveyId} label="Make a test copy" variant="secondary" />
