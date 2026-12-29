@@ -113,6 +113,11 @@ _NOT_WHO = (
     "sexo",
 )
 
+_NOTES = ("comment", "comments", "note", "notes", "observation", "observations", "remark", "remarks",
+    "commentaire", "commentaires", "remarque", "remarques", "comentario", "comentarios",
+    "observacion", "observaciones", "observacoes")  # fmt: skip
+_MAX_NOTES_LABEL = 3  # words, as in "Any other comments"
+
 
 def asks_for_enumerator(question: Question) -> bool:
     """Whether a question records who conducts the interview, not something they noticed."""
@@ -121,9 +126,20 @@ def asks_for_enumerator(question: Question) -> bool:
 
 
 def is_for_enumerator(question: Question) -> bool:
-    """Whether a question is the enumerator's to answer: who they are, or what they noticed."""
-    text = question_search_text(question)
-    return has_vocabulary(text, _ENUMERATOR) or has_vocabulary(text, _NOT_WHO[:13])
+    """
+    Whether a question is the enumerator's to answer: who they are, or their notes.
+    "Comments" alone is a box for notes. "What is your opinion of ..." is not, nor is
+    "What comments do you have on the services you received?".
+    """
+    if has_vocabulary(question_search_text(question), _ENUMERATOR):
+        return True
+    labels = [normalize_text(label) for label in question.label.values() if label]
+    return (
+        question.type == "text"
+        and not question.required
+        and any(has_vocabulary(label, _NOTES) for label in labels or [question.name])
+        and all(len(label.split()) <= _MAX_NOTES_LABEL for label in labels)
+    )
 
 
 def is_answerable(question: Question) -> bool:

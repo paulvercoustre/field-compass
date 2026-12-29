@@ -336,6 +336,7 @@ class TestTheChecks:
                 ("fires", "${children} > ${size}"),
                 ("rare", "${children} = 7 and ${size} = 8"),
                 ("wrong way round", "${size} > 0"),
+                ("wrong way round, or not", "${size} * 3 + ${children} != 1234"),
                 ("stopped by the form", "${size} > 100"),
                 ("impossible", "${size} > 5 and ${size} < 3"),
                 ("never together", "${land} > ${wage}"),
@@ -348,6 +349,8 @@ class TestTheChecks:
             "fires": "fires",
             "rare": "fires",
             "wrong way round": "always",
+            # Flags everyone met, but arithmetic can't be tried in full: not called a fault.
+            "wrong way round, or not": "not_tested",
             "stopped by the form": "prevented",
             "impossible": "never",
             "never together": "never",

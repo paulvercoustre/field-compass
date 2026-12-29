@@ -659,7 +659,17 @@ class Pretest:
             example = example or tried.example
         if example is not None:
             # A clean interview it leaves alone shows it is the right way round, however rare.
-            if judged >= _ALWAYS_FROM and flagged == judged and self._flags_all(check):
+            passed = settled = True
+            if judged >= _ALWAYS_FROM and flagged == judged:
+                passed, settled = self._leaves_some(check)
+            if not settled:
+                return result(
+                    NOT_TESTED,
+                    f"The check flagged all {judged} simulated answers, but some answers may "
+                    "still pass. Try the check on a submission that is fine.",
+                    example,
+                )
+            if not passed:
                 return result(
                     ALWAYS,
                     f"The check flagged all {judged} simulated answers. A check describes the "
@@ -669,12 +679,15 @@ class Pretest:
             return result(FIRES, "The check flags the problem described.", example)
         return self._hunt(check, result)
 
-    def _flags_all(self, check: _Check) -> bool:
+    def _leaves_some(self, check: _Check) -> tuple[bool, bool]:
+        """Whether the check lets any interview pass, and whether that is settled."""
+
         def passes(walk: Walk) -> bool:
             tried = check.run(walk.data)
             return tried.judged > 0 and tried.flagged == 0
 
-        return self._search(check.names, passes, extra=[check.logic]) is None
+        walk, settled = self._settle(check.names, passes, extra=[check.logic])
+        return walk is not None, settled
 
     def _runnable(self, rule: ValidationRule) -> _Check | None:
         """The rule as the engine runs it: a formula, or an older Python-style expression."""
