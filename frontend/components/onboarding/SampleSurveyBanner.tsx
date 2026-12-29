@@ -72,7 +72,7 @@ const SampleSurveyBanner: React.FC = () => {
       </p>
       {copy ? (
         <>
-          <button type="button" onClick={() => navigate({ view: 'form', tab: 'pretest' })} className={linkClass}>
+          <button type="button" onClick={() => navigate({ view: 'form', tab: 'check' })} className={linkClass}>
             See what to fix
           </button>
           {selectedSurvey.is_owner && (

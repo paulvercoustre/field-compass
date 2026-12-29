@@ -131,12 +131,12 @@ describe('noSubmissionsYet', () => {
       status: status && { automatic: true, enabled: true, checked_at: null, stopped: null, ...status },
     }) as unknown as KoboUpdatesState;
 
-  it('says what is happening, never which button to press', () => {
+  it('speaks up only when something is happening, wrong or to be done', () => {
     expect(noSubmissionsYet(state(true))).toBe('Getting your submissions from Kobo…');
-    expect(noSubmissionsYet(state(false, {}))).toMatch(/by themselves, in a few minutes/);
-    expect(noSubmissionsYet(state(false, { checked_at: hoursAgo(1) }))).toMatch(/show up here by themselves/);
+    expect(noSubmissionsYet(state(false, {}))).toBeNull();
+    expect(noSubmissionsYet(state(false, { checked_at: hoursAgo(1) }))).toBeNull();
     expect(noSubmissionsYet(state(false, { automatic: false, checked_at: hoursAgo(1) }))).toMatch(/Refresh/);
-    expect(noSubmissionsYet(state(false, { automatic: false }))).toMatch(/refresh to get them/);
+    expect(noSubmissionsYet(state(false, { automatic: false }))).toMatch(/Refresh to get submissions/);
     expect(noSubmissionsYet(state(false, { stopped: { reason: 'no_key', text: '', action: null } }))).toMatch(
       /stopped/
     );

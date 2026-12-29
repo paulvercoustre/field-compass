@@ -289,7 +289,7 @@ class Pretest:
         for gates, names in by_gates.items():
             following = self._waiting_on(names, never)
             more = (
-                f" {_count(following, 'more question')} can't be reached because of it."
+                f" {_count(following, 'more question')} can't be reached as a result."
                 if following
                 else ""
             )
@@ -303,8 +303,8 @@ class Pretest:
                     "never_shown",
                     ERROR,
                     what,
-                    f"No interview met the condition {' and '.join(f'`{g}`' for g in gates)}, "
-                    f"in {TRIES} tries aimed at it with the values it names.{more}",
+                    f"The question appears only when {' and '.join(f'`{g}`' for g in gates)}. "
+                    f"None of {TRIES} targeted tries met this condition.{more}",
                     names,
                 )
             )
@@ -335,8 +335,8 @@ class Pretest:
                     "always_shown",
                     WARNING,
                     f"{self.label(name)} is never skipped",
-                    f"Its condition `{own}` was true every time, in {TRIES} tries aimed at making "
-                    "it false. Check that it tests what you meant.",
+                    f"The condition `{own}` was true in all {TRIES} tries aimed at making "
+                    "the condition false. Check the condition.",
                     [name],
                 )
             )
@@ -366,7 +366,7 @@ class Pretest:
                         "refuses_all",
                         ERROR if item.question.required else WARNING,
                         f"{self.label(name)} refused every answer",
-                        f"Its constraint {rule} accepted none of the answers tried."
+                        f"The constraint {rule} accepted none of the answers tried."
                         + (
                             " The question is required, so the interview stops there."
                             if item.question.required
@@ -381,7 +381,7 @@ class Pretest:
                         "sometimes_refuses_all",
                         WARNING,
                         f"{self.label(name)} can leave the interview stuck",
-                        f"Its constraint {rule} accepted none of the answers tried"
+                        f"The constraint {rule} accepted none of the answers tried"
                         f"{self._given(found[0])}. Check that those earlier answers should be "
                         "allowed together.",
                         [name],
@@ -405,7 +405,7 @@ class Pretest:
                         "no_options",
                         ERROR if item.question.required else WARNING,
                         f"{self.label(refusal.name)} can have no options to choose from",
-                        f"Its choice filter `{item.choice_filter}` leaves nothing on the list"
+                        f"The choice filter `{item.choice_filter}` leaves nothing on the list"
                         f"{self._given(refusal)}.",
                         [refusal.name],
                     )
@@ -424,7 +424,7 @@ class Pretest:
         for name, item in self.form.items.items():
             if item.question.type.endswith("_from_file"):
                 listed.append(
-                    {"question": name, "what": "options", "why": "Its options are in a file"}
+                    {"question": name, "what": "options", "why": "The options are in a file"}
                 )
         return listed
 
@@ -439,7 +439,7 @@ class Pretest:
 
         check = self._runnable(rule)
         if check is None:
-            return result(BROKEN, "Its formula can't be read.")
+            return result(BROKEN, "The formula can't be read.")
         known = {*self.form.items, *self.form.rosters}
         missing = [name for name in check.names if name not in known]
         if missing:
@@ -457,11 +457,11 @@ class Pretest:
             if judged >= _ALWAYS_FROM and flagged == judged:
                 return result(
                     ALWAYS,
-                    f"It flagged all {judged} times it could be judged. A check describes the "
-                    "problem, not the valid answer: its formula may be the wrong way round.",
+                    f"The check flagged all {judged} simulated answers. A check describes the "
+                    "problem, not the valid answer: the formula may be the wrong way round.",
                     example,
                 )
-            return result(FIRES, "It flags the problem it describes.", example)
+            return result(FIRES, "The check flags the problem described.", example)
         return self._hunt(check, result)
 
     def _runnable(self, rule: ValidationRule) -> _Check | None:
@@ -512,23 +512,25 @@ class Pretest:
             if found is not None:
                 example = check.run(found.data).example
                 if enforce:
-                    return result(FIRES, "It flags the problem it describes.", example)
+                    return result(FIRES, "The check flags the problem described.", example)
                 return result(
-                    PREVENTED, "The form already refuses the answers it looks for.", example
+                    PREVENTED, "The form already refuses the answers this check looks for.", example
                 )
         if self.clock.ran_out:
             return result(NOT_TESTED, "The pre-test ran out of time.")
         if self.logic_missing and _LOOKS_FOR_BLANKS.search(check.logic):
-            return result(NOT_TESTED, "It needs the form's skip logic, which couldn't be read.")
+            return result(
+                NOT_TESTED, "The check needs the form's skip logic, which couldn't be read."
+            )
         if not could_judge:
             return result(
                 NEVER,
-                "It could never be judged: the answers it needs were never given in the same "
-                "interview. Check the skip logic of the questions it reads.",
+                "No interview had all the answers this check needs. Check the skip logic of "
+                "the questions in the formula.",
             )
         return result(
             NEVER,
-            f"No simulated answers made it flag, in {TRIES} tries aimed at it. Check its formula.",
+            f"None of {TRIES} targeted tries made the check flag. Review the formula.",
         )
 
     def _built_in(self, walks: list[Walk]) -> list[CheckResult]:
@@ -566,11 +568,11 @@ class Pretest:
         for name in needs:
             if not name:
                 return CheckResult(
-                    key, True, BROKEN, "The survey's settings don't say which question it reads."
+                    key, True, BROKEN, "The survey's settings don't say which question to check."
                 )
             if self.schema.get(name) is None:
                 return CheckResult(
-                    key, True, BROKEN, f"The form has no question `{name}`, which it reads."
+                    key, True, BROKEN, f"The form has no question `{name}`, which this check needs."
                 )
         issues = self.engine.run_checks(data, "pretest")
         found = next((issue for issue in issues if issue.check == key), None)
@@ -674,7 +676,7 @@ class Pretest:
 
     def _blanks(self, data: dict[str, Any]) -> CheckResult:
         if self.logic_missing:
-            why = "It needs the form's skip logic, which couldn't be read."
+            why = "The check needs the form's skip logic, which couldn't be read."
             return CheckResult("empty_percentage_high", True, NOT_TESTED, why)
         for item in self.form.items.values():
             if item.is_asked and not item.question.required:
@@ -698,5 +700,5 @@ class Pretest:
             title,
             True,
             NOT_TESTED,
-            "It compares each answer with the others, so one test interview can't show it. It starts once 30 are in.",
+            "Outliers need at least 30 answers to compare.",
         )

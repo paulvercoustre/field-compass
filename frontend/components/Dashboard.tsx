@@ -649,6 +649,7 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
   // Before collection starts there is no queue to show, only what comes next.
   const filtered = narrowed || filters.aiReview || filters.transcript;
   if (surveyId && facets?.tabs.all === 0 && !loading && !error && !filtered && !selectedSurvey?.is_sample) {
+    const emptyNote = noSubmissionsYet(updates);
     return (
       <div className="flex h-full flex-col">
         <PageHeader title="Submissions" actions={<UpdateStatus updates={updates} />}>
@@ -657,14 +658,14 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-lg px-6 py-16 text-sm text-gray-600 md:py-24 dark:text-gray-400">
             <h2 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white">No submissions yet</h2>
-            <p className="mt-2">{noSubmissionsYet(updates)}</p>
+            {emptyNote && <p className="mt-2">{emptyNote}</p>}
             {canEdit && (
               <>
                 <p className="mt-2">
-                  Until then, see how your survey will look with data in it, and find what your form gets wrong.
+                  See how your survey will look once filled with data, and what to fix in your form.
                 </p>
                 <div className="mt-5">
-                  <MakeTestCopy surveyId={surveyId} label="Try it with test data" />
+                  <MakeTestCopy surveyId={surveyId} label="Try with test data" />
                 </div>
               </>
             )}

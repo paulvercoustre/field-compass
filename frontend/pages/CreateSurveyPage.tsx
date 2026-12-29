@@ -18,7 +18,7 @@ import DkStringValues from '../components/ui/DkStringValues';
 import DkTextAnswers from '../components/ui/DkTextAnswers';
 import DkNumericCodes from '../components/ui/DkNumericCodes';
 import { findDkValues } from '../services/lintApi';
-import FormLintPanel from '../components/linter/FormLintPanel';
+import NewFormCheck from '../components/form/NewFormCheck';
 import { koboToolPayload, projectFormToKoboTool } from '../utils/koboForm';
 
 const CreateSurveyPage: React.FC = () => {
@@ -375,9 +375,8 @@ const CreateSurveyPage: React.FC = () => {
           </section>
 
           {lintFormPayload && (
-            <FormLintPanel
+            <NewFormCheck
               form={lintFormPayload}
-              autoRunKey
               labelColumn={selectedLanguage ? labelColumnFor(selectedLanguage) : null}
             />
           )}

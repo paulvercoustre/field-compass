@@ -12,6 +12,8 @@ describe('the app’s address', () => {
     expect(urlFor({ view: 'settings', surveyId: 's1', tab: 'access' })).toBe('/surveys/s1/settings/access');
     // A page's first tab is left out.
     expect(urlFor({ view: 'settings', surveyId: 's1', tab: 'settings' })).toBe('/surveys/s1/settings');
+    // Links to the tab the form check took in still open it.
+    expect(at('/surveys/s1/form/pretest').tab).toBe('check');
     expect(urlFor({ view: 'userSettings', tab: 'kobo' })).toBe('/account/kobo');
     expect(urlFor({ view: 'createSurvey', surveyId: 's1' })).toBe('/new');
     // A survey page with no survey is the start.

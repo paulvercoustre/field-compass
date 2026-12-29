@@ -157,7 +157,7 @@ def test_form_with_people(
     if sum(1 for _ in iter_answerable(schema)) > MAX_AI_QUESTIONS:
         raise HTTPException(
             status_code=413,
-            detail=f"AI respondents can take forms of up to {MAX_AI_QUESTIONS} questions here.",
+            detail=f"Simulated respondents can take forms of up to {MAX_AI_QUESTIONS} questions here.",
         )
     require_included_ai(db, current_user)
     pretest = _pretest(db, schema)

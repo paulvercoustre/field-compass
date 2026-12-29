@@ -16,7 +16,7 @@ const SURVEY = '/surveys/{sample}';
 const PAGES = [
   ['sign-in', '/', 'Sign in to Field Compass', null],
   ['sign-up', '/#register', 'Create your account', null],
-  ['test-form', '/test-form', 'Try it with a sample form', null],
+  ['test-form', '/test-form', 'Try a sample form', null],
   ['first-visit', '/', 'Set up your first survey', 'newcomer'],
   ['submissions', `${SURVEY}/submissions`, 'to review', 'owner'],
   ['submissions/one', `${SURVEY}/submissions/94`, 'to check', 'owner'],
@@ -30,8 +30,7 @@ const PAGES = [
   ['team/call-sheet', `${SURVEY}/team/E04`, 'most flagged first', 'owner'],
   ['form', `${SURVEY}/form`, 'Main source of drinking water', 'owner'],
   ['form/changes', `${SURVEY}/form/changes`, 'No form changes recorded yet', 'owner'],
-  ['form/check', `${SURVEY}/form/check`, 'Is this form ready for fieldwork?', 'owner'],
-  ['form/pretest', `${SURVEY}/form/pretest`, 'Try the survey before the pilot', 'owner'],
+  ['form/check', `${SURVEY}/form/check`, 'Is your form ready for fieldwork?', 'owner'],
   ['settings', `${SURVEY}/settings`, 'Survey profile', 'owner'],
   ['settings/access', `${SURVEY}/settings/access`, 'viewer@example.org', 'owner'],
   ['settings/quality', `${SURVEY}/settings/quality`, 'More young children than people', 'owner'],

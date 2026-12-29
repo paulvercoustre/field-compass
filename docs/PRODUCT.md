@@ -94,6 +94,7 @@ When their needs conflict, the reviewer's daily loop comes first. **Decided** (2
 | Not approved | A major signal. Never counts toward a target. |
 | Phones | Nobody is blocked. Review, progress and call sheets work well; settings can say "best on a computer" (2026-12-26). |
 | Outliers | Automatic limits by default. Method, threshold and log scale under Advanced. |
+| Form check and pre-test | One thing to users (2026-12-28): one check, one list of what to fix, never which method found it. Seeing the survey with data in it is a test copy (2026-12-26), offered from the empty Submissions page and the form check. |
 | Pre-test respondents | Rule-made answers aren't good enough for open questions; a cheap AI model writes those. |
 | AI review of translated answers | Reads the original answer, not the translation. |
 | Kobo translations | Never replaced silently. Out-of-date ones are counted, and redone when the owner asks. |
@@ -106,7 +107,6 @@ The reasoning is in [W6](ui-ux-review/wireframes/W6-field-team-data-quality-prog
 
 Don't settle these by building one answer. Ask, or keep the change neutral.
 
-- **Where the pre-test lives**: a page of its own, inside Submissions, or somewhere else.
 - **What synthetic data is for** beyond testing a form: showing checks in action, training the field team, giving analysts something to write scripts against.
 
 ## Not now

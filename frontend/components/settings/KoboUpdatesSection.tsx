@@ -65,9 +65,8 @@ const KoboUpdatesSection: React.FC<KoboUpdatesSectionProps> = ({ surveyId, onErr
             Update from Kobo automatically
           </label>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            New and edited submissions come in by themselves: every hour while they are arriving, then less often once
-            they stop. Uses the survey owner&apos;s Kobo connection. Turned off, the survey updates only when someone
-            refreshes it.
+            Every hour during collection, then less often. Uses the survey owner&apos;s Kobo connection. Turned off, the
+            survey updates only when someone refreshes it.
           </p>
           {status?.enabled && !status.automatic && (
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { FormResults, PeopleResults } from '../components/form/PretestResults';
-import { LintResults } from '../components/linter/FormLintPanel';
+import WhatToFix from '../components/form/WhatToFix';
 import VerifyEmailBanner from '../components/onboarding/VerifyEmailBanner';
 import Banner from '../components/ui/Banner';
 import Button from '../components/ui/Button';
@@ -84,13 +83,13 @@ const DropZone: React.FC<{ onFile: (file: File) => void; onSample: () => void }>
         />
         <span className="text-base font-semibold text-gray-900 dark:text-white">Choose your XLSForm</span>
         <span className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          or drop it here. It’s the .xlsx file you upload to Kobo.
+          or drop the file here: the .xlsx you upload to Kobo.
         </span>
       </label>
       <p className="mt-3 text-center text-sm text-gray-500 dark:text-gray-400">
         No form at hand?{' '}
         <button type="button" onClick={onSample} className={link}>
-          Try it with a sample form
+          Try a sample form
         </button>
       </p>
     </div>
@@ -98,8 +97,8 @@ const DropZone: React.FC<{ onFile: (file: File) => void; onSample: () => void }>
 };
 
 /**
- * "Test your form": anyone can have an XLSForm checked and interviewed by
- * rules; with an account, AI respondents too. The marketing site's
+ * "Test your form": anyone can have an XLSForm checked, with simulated
+ * interviews; with an account, respondents written by AI too. The marketing site's
  * /test-your-form/ page leads here.
  */
 const FormTestPage: React.FC = () => {
@@ -261,67 +260,68 @@ const FormTestPage: React.FC = () => {
         {running === 'form' && (
           <div role="status" className="flex items-center justify-center gap-3 py-10 text-gray-600 dark:text-gray-400">
             <Spinner size="sm" />
-            Checking the form and running simulated interviews through it…
+            Reading the form and running simulated interviews…
           </div>
         )}
 
         {report && open && (
           <>
-            {report.pretest ? (
-              <FormResults report={report.pretest} />
-            ) : (
+            {!report.pretest && (
               <Banner tone="warning">
-                This form is too complex to interview in the time a free test gets. The form check below still read all
-                of it.
+                This form is too complex to run simulated interviews on in the time a free test gets. The problems found
+                by reading the form are below.
               </Banner>
             )}
-            <Card>
-              <CardHeader
-                className=""
-                title="Interview AI respondents"
-                description="Twelve realistic people, open answers included, go through your form. See what it refused, what it skipped, and every answer they gave."
-              />
-              <div className="mt-4 flex flex-wrap items-center gap-3">
+            <WhatToFix reading={report.lint} interviews={report.pretest} people={people} isSurvey={false} />
+            {user ? (
+              <Card className="flex flex-wrap items-center justify-between gap-4">
+                <CardHeader
+                  className="flex-[1_1_20rem]"
+                  title="See how people would answer your form"
+                  description={
+                    running === 'people'
+                      ? 'Writing and interviewing the respondents, which can take a minute or two.'
+                      : 'Simulated respondents, written by AI, answer in their own words, so you see how your open questions work. Any problems are added to the list. Our AI provider reads the form’s questions. Uses one of your monthly AI requests.'
+                  }
+                />
                 <Button
                   variant="primary"
                   loading={running === 'people'}
                   disabled={running !== null}
-                  onClick={() =>
-                    user ? void run('people', () => testFormWithPeople(open.form), setPeople) : setSigningIn('register')
-                  }
+                  onClick={() => void run('people', () => testFormWithPeople(open.form), setPeople)}
                 >
-                  {!user ? 'Sign up to interview them' : people ? 'Interview new respondents' : 'Interview them'}
+                  {people ? 'Interview new respondents' : 'Interview simulated respondents'}
                 </Button>
-                <p className="min-w-0 flex-[1_1_14rem] text-gray-500 dark:text-gray-400">
-                  {running === 'people'
-                    ? 'Writing the respondents and interviewing them. This can take a minute or two.'
-                    : user
-                      ? 'Our AI provider reads the form’s questions. Uses one of your monthly AI requests.'
-                      : 'Free with an account. Your form stays open here while you sign up.'}
-                </p>
-              </div>
-            </Card>
-            {people && <PeopleResults report={people} />}
-            <Card className="space-y-4">
-              <CardHeader
-                className=""
-                title="Form check"
-                description="What the form allows that will cost you time when the data comes in."
-              />
-              <LintResults report={report.lint} />
-            </Card>
-            <p className="pb-4 text-center text-gray-600 dark:text-gray-400">
-              Collecting with KoboToolbox? Field Compass checks every submission as it comes in.{' '}
-              {user ? (
+              </Card>
+            ) : (
+              <Card>
+                <CardHeader className="" title="Keep going with a free account" />
+                <ul className="mt-3 list-disc space-y-1.5 pl-5 text-gray-600 dark:text-gray-400">
+                  <li>
+                    Simulated respondents, written by AI, answer in their own words, so you see how your open questions
+                    work.
+                  </li>
+                  <li>When fieldwork starts, have every new submission from Kobo checked.</li>
+                  <li>Each day, review a short list of what needs a look instead of the whole dataset.</li>
+                </ul>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <Button variant="primary" onClick={() => setSigningIn('register')}>
+                    Create a free account
+                  </Button>
+                  <p className="min-w-0 flex-[1_1_14rem] text-gray-500 dark:text-gray-400">
+                    Your form stays open here while you sign up.
+                  </p>
+                </div>
+              </Card>
+            )}
+            {user && (
+              <p className="pb-4 text-center text-gray-600 dark:text-gray-400">
+                Collecting with KoboToolbox? Field Compass checks every submission during collection.{' '}
                 <a href="/new" className={link}>
                   Add your project
                 </a>
-              ) : (
-                <button type="button" onClick={() => setSigningIn('register')} className={link}>
-                  Create an account
-                </button>
-              )}
-            </p>
+              </p>
+            )}
           </>
         )}
       </main>
