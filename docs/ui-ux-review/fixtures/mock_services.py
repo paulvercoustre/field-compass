@@ -319,6 +319,17 @@ def _words(prompt):
     ]}
 
 
+def _verdicts(prompt):
+    """Whose fault each clash the prompt lists is (pretest/writer.py): the form's when it refused an answer."""
+    rows = []
+    for m in re.finditer(r"^(\d+)\. `(\S+?)` .*?What happened: ([^\n]*)", prompt, re.M | re.S):
+        refused = m.group(3).startswith("The constraint")
+        rows.append({"number": int(m.group(1)), "verdict": "form_problem" if refused else "slip", "answer": "",
+                     "why": f"This respondent's true answer to `{m.group(2)}` is outside the limit." if refused else "",
+                     "fix": f"Widen the constraint of `{m.group(2)}`." if refused else ""})
+    return {"clashes": rows}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -422,6 +433,8 @@ class Handler(BaseHTTPRequestHandler):
                 content = {"already_in_language": False, "translation": "[translated] " + answer}
             elif name == "pretest_people":
                 content = _people(user)
+            elif name == "pretest_review":
+                content = _verdicts(user)
             elif name == "pretest_words":
                 content = _words(user)
             elif name == "qualitative_check_results":

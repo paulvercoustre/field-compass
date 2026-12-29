@@ -8,6 +8,8 @@ const problem = (over: Partial<PeopleProblem>): PeopleProblem => ({
   subject: 'q',
   label: null,
   details: '',
+  why: 'why',
+  fix: 'fix',
   count: 1,
   people: ['1. A farmer'],
   examples: [],
@@ -87,11 +89,13 @@ describe('fixesOf', () => {
       null,
       people(
         problem({ subject: 'a' }),
-        problem({ subject: 'made_up', kind: 'no_such_question' }),
+        problem({ subject: 'never_looked_into', why: null }),
+        problem({ subject: 'made_up', kind: 'no_such_question', why: null }),
+        problem({ subject: 'A useful check', kind: 'flagged_by_check', why: null, count: 2 }),
         problem({ subject: 'b', kind: 'answer_refused' })
       )
     );
     expect(fixes.map((fix) => fix.severity)).toEqual(['error', 'warning', 'info']);
-    expect(fixes[0].questions).toEqual(['b']);
+    expect(fixes[0]).toMatchObject({ questions: ['b'], why: 'why', how: 'fix' });
   });
 });

@@ -8,9 +8,10 @@ from linter.questions import container_names
 # ${group/q} or ${q}
 _REF = re.compile(r"\$\{([^}]+)\}")
 
-# ${foo} = 'bar' / ${foo}='bar' / selected(${foo}, 'bar')
+# ${foo} = 'bar' / ${foo} != 'bar' / ${foo} = 1 / selected(${foo}, 'bar')
 _EQ_CHOICE = re.compile(
-    r"\$\{(?P<name>[^}]+)\}\s*=\s*['\"](?P<value>[^'\"]+)['\"]"
+    r"\$\{(?P<name>[^}]+)\}\s*(?P<not>!)?=\s*"
+    r"(?:['\"](?P<value>[^'\"]+)['\"]|(?P<number>-?\d+)(?![\w.]))"
     r"|selected\s*\(\s*\$\{(?P<sel_name>[^}]+)\}\s*,\s*['\"](?P<sel_value>[^'\"]+)['\"]\s*\)"
 )
 
@@ -64,7 +65,7 @@ def referenced_choice_equalities(expression: str | None) -> list[tuple[str, str]
     """
     ``(question, choice_value)`` pairs from statically-decidable equalities.
 
-    Only ``${q} = 'value'`` and ``selected(${q}, 'value')``. Dynamic
+    Only ``${q} = 'value'`` (or ``!=``, or a code that is a number) and ``selected(${q}, 'value')``. Dynamic
     ``choice_filter`` expressions are out of scope — callers must skip those.
     """
     if not expression:
@@ -72,7 +73,9 @@ def referenced_choice_equalities(expression: str | None) -> list[tuple[str, str]
     pairs: list[tuple[str, str]] = []
     for match in _EQ_CHOICE.finditer(expression):
         name = (match.group("name") or match.group("sel_name") or "").strip()
-        value = (match.group("value") or match.group("sel_value") or "").strip()
+        value = (
+            match.group("value") or match.group("number") or match.group("sel_value") or ""
+        ).strip()
         if name and value:
             pairs.append((name, value))
     return pairs
@@ -144,9 +147,11 @@ def required_choice_equalities(expression: str | None) -> set[tuple[str, str]]:
     required: set[tuple[str, str]] = set()
     for part in _conjuncts(expression):
         match = _EQ_CHOICE.fullmatch(part.strip())
-        if match:
+        if match and not match.group("not"):
             name = (match.group("name") or match.group("sel_name") or "").strip()
-            value = (match.group("value") or match.group("sel_value") or "").strip()
+            value = (
+                match.group("value") or match.group("number") or match.group("sel_value") or ""
+            ).strip()
             required.add((name, value))
     return required
 

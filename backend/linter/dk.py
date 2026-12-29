@@ -19,6 +19,7 @@ different answers, and treating them as one convention reported every form
 that had both as inconsistently coded.
 """
 
+import re
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -101,6 +102,22 @@ _EDGE_ABBREVIATIONS: dict[str, str] = {
     "nsp": DONT_KNOW,
     "na": NOT_APPLICABLE,
 }
+
+# Where one answer ends and its gloss begins.
+_PARTS = re.compile(r"[/,;:.()\[\]\u2013\u2014|]|\s-\s|\bor\b", re.I)
+
+# Words that add nothing to "refused", "none" or "don't know".
+_FILLER = frozenset(
+    """
+    i we he she they it you respondent participant person to the a an of at all any this that
+    these those above them answer answers answered answering respond say said tell question
+    is was be has have had does do did not or and option options apply applies applicable
+    know dont doesnt wants want sure provide give given information data mentioned listed
+    selected other others specify
+    """.split()  # noqa: SIM905 -- words, read as words
+)
+# Phrases that stay what they are with something after them.
+_OPENINGS = frozenset({"dont know", "do not know", "doesnt know", "does not know"})
 
 # Above `refused`/`refugee` (0.857) and `none`/`no one` (0.8), below the
 # distance an actual typo introduces.
@@ -193,34 +210,52 @@ def _classify_text(value: str) -> str | None:
     if normalized in _ABBREVIATIONS:
         return _ABBREVIATIONS[normalized]
 
+    # "Don't know / not sure", "None, no mechanism used": one part saying it is enough.
+    parts = [part for text in _PARTS.split(value) if (part := normalize_text(text))]
+    parts.append(normalized)
     for category in CATEGORY_LABELS:
-        if any(_contains_phrase(normalized, phrase) for phrase in _PHRASES[category]):
+        if any(_says(part, phrase) for part in parts for phrase in _PHRASES[category]):
             return category
 
-    tokens = normalized.split()
-    # Both edges, settled in category order like everything above, so
-    # `dk_na` is always don't-know. Iterating a set of the two edges let the
-    # answer change from one server start to the next.
-    edge_categories = {_EDGE_ABBREVIATIONS.get(tokens[0]), _EDGE_ABBREVIATIONS.get(tokens[-1])}
-    for category in CATEGORY_LABELS:
-        if category in edge_categories:
-            return category
+    # A code only: in a label, `na` is a word in several languages.
+    if " " not in value.strip():
+        tokens = normalized.split()
+        # Both edges, settled in category order like everything above, so
+        # `dk_na` is always don't-know. Iterating a set of the two edges let the
+        # answer change from one server start to the next.
+        edge_categories = {_EDGE_ABBREVIATIONS.get(tokens[0]), _EDGE_ABBREVIATIONS.get(tokens[-1])}
+        for category in CATEGORY_LABELS:
+            if category in edge_categories:
+                return category
 
-    # The whole text against every phrase; each word only against the
-    # one-word phrases.
-    matches = {
-        phrase
-        for phrase in _phrases_of_length(len(normalized))
-        if _fuzzy_matches(normalized, phrase)
-    }
-    for token in set(tokens):
-        matches |= _fuzzy_word_matches(token)
+    matches: set[str] = set()
+    for part in dict.fromkeys(parts):
+        matches |= {p for p in _phrases_of_length(len(part)) if _fuzzy_matches(part, p)}
+        # A misspelt word on its own, or with nothing but filler around it.
+        words = [word for word in part.split() if word not in _FILLER]
+        if len(words) == 1:
+            matches |= _fuzzy_word_matches(words[0])
     for category in CATEGORY_LABELS:
         for phrase in _PHRASES[category]:
             if phrase in matches:
                 return category
 
     return None
+
+
+def _says(text: str, phrase: str) -> bool:
+    """
+    Whether a text says no more than a phrase. "Unknown armed men" is a real
+    answer, and so are "Burn refuse" and "Refused entry at the border": the
+    words around the phrase have to be filler.
+    """
+    if not _contains_phrase(text, phrase):
+        return False
+    around = f" {text} ".replace(f" {phrase} ", " ", 1).split()
+    if all(word in _FILLER for word in around):
+        return True
+    # "Don't know the amount" says it too; a long sentence after it says more.
+    return phrase in _OPENINGS and len(around) <= 2 and text.startswith((phrase, f"i {phrase}"))
 
 
 _ALL_PHRASES = tuple(phrase for phrases in _PHRASES.values() for phrase in phrases)
@@ -262,7 +297,7 @@ def classify_choice(choice: Choice) -> str | None:
     code by number.
 
     A numeric sentinel is the exception: ``98`` is "refused" on some forms and
-    "don't know" on others, so its label decides when it has one that says.
+    "don't know" on others, and 99 is as often "Other": its label decides.
     Only an unlabelled sentinel defaults to don't-know.
     """
     if _is_numeric_sentinel(choice.name):
@@ -270,7 +305,9 @@ def classify_choice(choice: Choice) -> str | None:
             category = classify_text(label)
             if category is not None:
                 return category
-        return DONT_KNOW
+        words = [text for text in map(normalize_text, choice.label.values()) if text]
+        said = [text for text in words if text != normalize_text(choice.name)]
+        return None if said else DONT_KNOW
     for value in (choice.name, *choice.label.values()):
         category = classify_text(value)
         if category is not None:

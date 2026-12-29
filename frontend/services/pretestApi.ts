@@ -55,6 +55,9 @@ export interface PeopleProblem {
   subject: string;
   label: string | null;
   details: string;
+  /** Why the form is at fault and what to change, for respondents written by AI. */
+  why?: string | null;
+  fix?: string | null;
   count: number;
   people: string[];
   examples: string[];

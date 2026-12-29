@@ -1,5 +1,6 @@
 """Shared question classification used by several checks."""
 
+import unicodedata
 from collections.abc import Iterator
 from re import compile as re_compile
 
@@ -35,9 +36,12 @@ _WORD = re_compile(r"[a-z0-9]+")
 
 
 def normalize_text(value: str | None) -> str:
-    """Lowercase, strip punctuation to spaces — for vocabulary matching."""
+    """Lowercase, no accents, punctuation to spaces — for vocabulary matching."""
     if not value:
         return ""
+    if not value.isascii():
+        letters = unicodedata.normalize("NFKD", value.replace("\u2019", "'"))
+        value = "".join(letter for letter in letters if not unicodedata.combining(letter))
     return " ".join(_WORD.findall(value.lower().replace("'", "")))
 
 
@@ -53,6 +57,73 @@ def has_vocabulary(text: str, tokens: tuple[str, ...]) -> bool:
         return False
     padded = f" {text} "
     return any(f" {normalize_text(token)} " in padded for token in tokens if token)
+
+
+# Who conducts the interview, in the languages forms come in most.
+_ENUMERATOR = (
+    "enumerator",
+    "enum",
+    "interviewer",
+    "surveyor",
+    "data collector",
+    "field officer",
+    "field agent",
+    "field worker",
+    "fieldworker",
+    "enqueteur",
+    "enquetrice",
+    "encuestador",
+    "encuestadora",
+    "entrevistador",
+    "entrevistadora",
+    "inquiridor",
+)
+# What a question addressed to the enumerator, or about them, asks for instead of who they are.
+_NOT_WHO = (
+    "comment",
+    "comments",
+    "note",
+    "notes",
+    "observation",
+    "observations",
+    "observe",
+    "remark",
+    "remarks",
+    "feedback",
+    "impression",
+    "impressions",
+    "opinion",
+    "describe",
+    "write",
+    "saw",
+    "gender",
+    "sex",
+    "age",
+    "phone",
+    "commentaire",
+    "commentaires",
+    "remarque",
+    "remarques",
+    "comentario",
+    "comentarios",
+    "observacion",
+    "observaciones",
+    "observacoes",
+    "sexe",
+    "sexo",
+)
+
+
+def asks_for_enumerator(question: Question) -> bool:
+    """Whether a question records who conducts the interview, not something they noticed."""
+    text = question_search_text(question)
+    return has_vocabulary(text, _ENUMERATOR) and not has_vocabulary(text, _NOT_WHO)
+
+
+def is_for_enumerator(question: Question) -> bool:
+    """Whether a question is the enumerator's to answer: who they are, or what they noticed."""
+    text = question_search_text(question)
+    return has_vocabulary(text, _ENUMERATOR) or has_vocabulary(text, _NOT_WHO[:13])
 
 
 def is_answerable(question: Question) -> bool:

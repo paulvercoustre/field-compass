@@ -114,12 +114,21 @@ const fromChecks = (report: PretestReport): Fix[] =>
 const TITLES: Record<PeopleProblem['kind'], (name: string) => string> = {
   answer_refused: (name) => `${name} refuses an answer`,
   no_options: (name) => `${name} has nothing to pick`,
-  never_asked: (name) => `${name} is skipped for people with an answer`,
-  required_not_answered: (name) => `${name} is required of people with no answer`,
+  never_asked: (name) => `${name} is skipped for people who should be asked`,
+  required_not_answered: (name) => `${name} is required of people with nothing to answer`,
   not_an_option: (name) => `${name} is missing an option`,
   flagged_by_check: (name) => `“${name}” flags people who may be fine`,
   no_such_question: (name) => name,
 };
+/**
+ * Whether what a respondent met is worth fixing. Respondents written by AI slip
+ * too, so it takes a reason. A question left with no options, or a check that
+ * flags most of them, speaks for itself.
+ */
+const holds = (problem: PeopleProblem, total: number) =>
+  problem.kind === 'no_options' ||
+  (problem.kind === 'flagged_by_check' ? problem.count * 2 > total : Boolean(problem.why));
+
 const STOPS: PeopleProblem['kind'][] = ['answer_refused', 'no_options'];
 
 const fromPeople = (problem: PeopleProblem, total: number): Fix => {
@@ -132,6 +141,8 @@ const fromPeople = (problem: PeopleProblem, total: number): Fix => {
     title: TITLES[problem.kind](name),
     summary: `${problem.count} of ${times(total, 'respondent')}`,
     details: [problem.details],
+    why: problem.why ?? null,
+    how: problem.fix ?? null,
     questions: isCheck ? [] : [problem.subject],
     answers: problem.examples,
     people: problem.people,
@@ -146,6 +157,7 @@ const SAME: Array<{ interviews: string[]; reading: string[]; people: PeopleProbl
     reading: ['unreachable_question', 'condition_missing_choice'],
     people: ['never_asked'],
   },
+  { interviews: ['always_shown'], reading: ['condition_missing_choice'], people: [] },
   { interviews: ['refuses_all', 'sometimes_refuses_all'], reading: [], people: ['answer_refused'] },
   { interviews: ['no_options'], reading: [], people: ['no_options'] },
 ];
@@ -161,8 +173,7 @@ export const fixesOf = (
   people: PeopleReport | null
 ): Fix[] => {
   let read = reading?.findings ?? [];
-  // The AI answered a question the form doesn't have: its mistake, not the form's.
-  let met = (people?.problems ?? []).filter((problem) => problem.kind !== 'no_such_question');
+  let met = (people?.problems ?? []).filter((problem) => holds(problem, people?.people ?? 0));
 
   const tried = (interviews?.findings ?? []).map((finding) => {
     const made = fromInterviews(finding);
@@ -179,8 +190,8 @@ export const fixesOf = (
       ...made,
       // Reading the form names the cause; the interviews show that it bites.
       details: unique([...alsoRead.flatMap((f) => (f.details ? [f.details] : [])), ...made.details]),
-      why: alsoRead[0]?.why_it_matters ?? null,
-      how: alsoRead[0]?.suggested_fix ?? null,
+      why: alsoRead[0]?.why_it_matters ?? alsoMet[0]?.why ?? null,
+      how: alsoRead[0]?.suggested_fix ?? alsoMet[0]?.fix ?? null,
       answers: unique(alsoMet.flatMap((p) => p.examples)),
       people: who,
       summary: who.length > 0 ? `${who.length} of ${times(people?.people ?? 0, 'respondent')}` : null,
@@ -198,7 +209,7 @@ export const fixesOf = (
     }
     same.questions.push(problem.subject);
     same.people = unique([...same.people, ...problem.people]);
-    same.title = `${same.questions.length} questions are skipped for people they apply to`;
+    same.title = `${same.questions.length} questions are skipped for people who should be asked`;
     same.summary = `${same.people.length} of ${times(people?.people ?? 0, 'respondent')}`;
     return [];
   });

@@ -10,7 +10,7 @@ read them as they would a real one.
 from __future__ import annotations
 
 import time
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Protocol
@@ -30,6 +30,11 @@ _FILLED = {
     "phonenumber": "0000000000",
     "email": "pretest@example.org",
 }
+# Of those, what no interview here can tell: conditions on them aren't judged.
+_UNKNOWABLE = frozenset(
+    {"username", "deviceid", "subscriberid", "simserial", "phonenumber", "email", "hidden"}
+    | {"start", "end", "start-geopoint", "background-geopoint"}
+)
 MAX_ENTRIES = 3
 # Entries asked of a repeat whose form sets how many, however many that is.
 _MAX_COUNTED = 50
@@ -66,6 +71,14 @@ class Item:
     @property
     def is_calculated(self) -> bool:
         return self.question.type == "calculate"
+
+    @property
+    def is_unknowable(self) -> bool:
+        """Its value comes from a phone, an account or a file this doesn't have."""
+        kind = self.question.type
+        return kind.endswith("_from_file") or (
+            kind in _UNKNOWABLE and not self.question.calculation
+        )
 
     @property
     def is_asked(self) -> bool:
@@ -163,6 +176,15 @@ class Form:
                 self._mention(found, expression, name)
         for expression in extra:
             self._mention(found, expression, None)
+        # A value compared with a calculation matters to the answers it is worked out from.
+        calculated = [n for n in found if n in self.items and self.items[n].question.calculation]
+        for _ in range(len(calculated)):
+            before = sum(map(len, found.values()))
+            for name in calculated:
+                for read in names_read(self.items[name].question.calculation or ""):
+                    found.setdefault(read, {}).update(found[name])
+            if sum(map(len, found.values())) == before:
+                break
         return {name: list(values) for name, values in found.items()}
 
     def _mention(self, found: dict[str, dict[str, None]], expression: str, own: str | None) -> None:
@@ -215,7 +237,8 @@ class Walk:
     data: dict[str, Any] = field(default_factory=dict)
     values: dict[str, str] = field(default_factory=dict)  # by name, the first entry's in a repeat
     shown: set[str] = field(default_factory=set)
-    skipped: set[str] = field(default_factory=set)  # by their own condition
+    # Whose own condition was false, whether or not the group around them was shown.
+    skipped: set[str] = field(default_factory=set)
     blank: list[str] = field(default_factory=list)  # shown, required and not answered
     refused: list[Refusal] = field(default_factory=list)
     no_options: list[Refusal] = field(default_factory=list)
@@ -253,9 +276,10 @@ class _Scope:
 
 
 class Interviewer:
-    def __init__(self, form: Form, today: date):
+    def __init__(self, form: Form, today: date, language: str | None = None):
         self.form = form
         self.today = today
+        self.language = language
         # (question, what about it) -> the expression that couldn't be read.
         self.unreadable: dict[tuple[str, str], str] = {}
         # A long list filtered by the same answers gives the same options.
@@ -360,7 +384,11 @@ class Interviewer:
             return ""
         walk.asked += 1
 
-        options = self._options(item, scope)
+        if item.question.calculation:  # filled in by the form, for the enumerator to see
+            return self._calculated(item, scope)
+
+        # Whatever the form allows, when it isn't enforced: options it filtered out too.
+        options = self._options(item, scope) if enforce else item.choices
         if item.choices and not options:
             walk.no_options.append(self._refusal(item, "", item.choice_filter, scope))
             if item.question.required:
@@ -394,15 +422,13 @@ class Interviewer:
     # --- the form's logic -------------------------------------------------
 
     def _shown(self, item: Item, scope: _Scope, walk: Walk | None = None) -> bool:
-        for gate in item.group_gates:
-            if not self._holds(item, "skip logic", gate, scope):
-                return False
         own = item.question.relevant
-        if own and not self._holds(item, "skip logic", own, scope):
-            if walk is not None:
-                walk.skipped.add(item.name)
-            return False
-        return True
+        shown = not own or self._holds(item, "skip logic", own, scope)
+        if not shown and walk is not None:
+            walk.skipped.add(item.name)
+        return shown and all(
+            self._holds(item, "skip logic", gate, scope) for gate in item.group_gates
+        )
 
     def _holds(self, item: Item, what: str, expression: str, scope: _Scope, **more: Any) -> bool:
         """An expression that can't be read is taken to hold, and noted."""
@@ -413,11 +439,32 @@ class Interviewer:
                 lambda name: self._lookup(name, scope),
                 today=self.today,
                 position=scope.entry,
+                functions=self._functions(scope),
                 **more,
             )
         except Unreadable:
             self.unreadable.setdefault((item.name, what), expression)
             return True
+
+    def _functions(self, scope: _Scope) -> dict[str, Callable[..., Any]]:
+        """The functions that read the form or the repeat under way."""
+
+        def choice_name(code: Any, question: Any) -> str:
+            name = str(question).strip().removeprefix("${").removesuffix("}").rsplit("/", 1)[-1]
+            item = self.form.items.get(name)
+            if item is None or not item.choices:
+                raise Unreadable(f"no choices for {name}")
+            return next(
+                (c.label_for(self.language) for c in item.choices if c.name == str(code)), ""
+            )
+
+        def indexed_repeat(answers: Any, _roster: Any, number: Any) -> str:
+            place = int(float(as_text(number)))
+            if not isinstance(answers, list):
+                raise Unreadable("indexed-repeat() of something that isn't in a repeat")
+            return answers[place - 1] if 0 < place <= len(answers) else ""
+
+        return {"choice_name": choice_name, "indexed_repeat": indexed_repeat}
 
     def accepts(self, name: str, answer: str) -> bool:
         """Whether a question's constraint takes this answer, with nothing else answered."""
@@ -428,6 +475,12 @@ class Interviewer:
         if not constraint or answer == "":
             return True
         return self._holds(item, "constraint", constraint, scope, current=answer)
+
+    def options_given(self, name: str, answers: dict[str, str]) -> tuple[Choice, ...]:
+        """The options left on a question's list after these answers alone."""
+        scope = _Scope()
+        scope.values.update(answers)
+        return self._options(self.form.items[name], scope)
 
     def _options(self, item: Item, scope: _Scope) -> tuple[Choice, ...]:
         rule = item.choice_filter
@@ -459,6 +512,7 @@ class Interviewer:
                     lambda name: self._lookup(name, scope),
                     today=self.today,
                     position=scope.entry,
+                    functions=self._functions(scope),
                 )
             )
         except Unreadable:

@@ -75,6 +75,8 @@ const PEOPLE: PeopleReport = {
       subject: 'hh_size',
       label: '“Household size”',
       details: 'The constraint `. < 12` refused it.',
+      why: 'A household of 14 is common here.',
+      fix: 'Raise the limit to 30.',
       count: 2,
       people: ['1. A grandmother', '2. A farmer'],
       examples: ['14', '16'],

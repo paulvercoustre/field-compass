@@ -12,25 +12,12 @@ from linter.dk import CATEGORY_LABELS, DONT_KNOW, group_conventions
 from linter.models import LintContext, LintFinding, finding_for
 from linter.questions import (
     DATE_TYPES,
+    asks_for_enumerator,
     has_vocabulary,
     iter_answerable,
     question_search_text,
 )
 from linter.registry import lint_check
-
-ENUMERATOR_TOKENS = (
-    "enumerator",
-    "enumerator id",
-    "enumerator name",
-    "enumerator code",
-    "enum id",
-    "enum name",
-    "interviewer",
-    "interviewer id",
-    "interviewer name",
-    "data collector",
-)
-
 
 # "today" is deliberately not a token: as a word it matches labels such as
 # "meals eaten today". The `today` metadata row is recognised by name instead.
@@ -176,7 +163,7 @@ def check_no_enumerator_field(schema: FormSchema, ctx: LintContext) -> Iterable[
     if any(question.type == "username" for question in schema.questions):
         return []
     for question in iter_answerable(schema):
-        if has_vocabulary(question_search_text(question), ENUMERATOR_TOKENS):
+        if asks_for_enumerator(question):
             return []
     return [
         finding_for(
@@ -205,7 +192,8 @@ def check_no_enumerator_field(schema: FormSchema, ctx: LintContext) -> Iterable[
 def check_no_interview_date(schema: FormSchema, ctx: LintContext) -> Iterable[LintFinding]:
     del ctx
     for question in schema.questions:
-        if question.type in DATE_TYPES:
+        # The date is read from a `start` time too.
+        if question.type in DATE_TYPES or question.type == "start":
             return []
         if question.name == "today":
             return []

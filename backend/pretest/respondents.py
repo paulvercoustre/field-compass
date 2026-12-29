@@ -14,6 +14,7 @@ from collections.abc import Collection, Iterable, Mapping
 from datetime import date, timedelta
 from typing import Any
 
+from linter.questions import normalize_text
 from pretest.expressions import constants
 from pretest.interview import MAX_ENTRIES, Asked, Roster, Where
 
@@ -104,6 +105,8 @@ class MadeUp:
     test names, tried most of the time. ``fixed``: answers to give when the
     form allows them. ``blanks``: how often an optional question is left out;
     ``skip_required``: required ones too, which the form would not allow.
+    ``high``: how often a number is as high as the form lets it, and otherwise
+    as low, for logic on a sum of many.
     """
 
     insists = False
@@ -117,6 +120,7 @@ class MadeUp:
         fixed: Mapping[str, str] | None = None,
         blanks: float = 0.0,
         skip_required: bool = False,
+        high: float | None = None,
     ):
         self.rng = rng
         self.today = today
@@ -124,6 +128,7 @@ class MadeUp:
         self.fixed = fixed or {}
         self.blanks = blanks
         self.skip_required = skip_required
+        self.high = high
 
     def entries(self, roster: Roster, where: Where) -> int:
         return self.rng.randint(1, MAX_ENTRIES)
@@ -198,6 +203,11 @@ class MadeUp:
         around += [a - b for a in values for b in values if a is not b] + [sum(values)]
         near = [n + step for n in around for step in (-1, 0, 1)]
         common = [0, 1, 2, *(rng.randint(0, 10) for _ in range(3)), rng.randint(10, 100)]
+        if self.high is not None and near:
+            near.sort(reverse=rng.random() < self.high)
+            yield from (
+                _written(n) for n in map(float, near) if kind != "integer" or n.is_integer()
+            )
         first = near if near and rng.random() < 0.7 else common
         candidates = [
             *rng.sample(first, len(first)),
@@ -221,6 +231,7 @@ class MadeUp:
                 continue
         days = [day + timedelta(days=step) for day in known for step in (-1, 0, 1)]
         ago = [0, 1, 7, 30, 365, 365 * 6, 365 * rng.randint(18, 70), -1, -30]
+        ago += [int(10 ** rng.uniform(1, 4.4)) for _ in range(3)]
         days += [self.today - timedelta(days=number) for number in ago]
         for day in rng.sample(days, len(days)):
             yield day.isoformat() if kind == "date" else f"{day.isoformat()}T{_TIME}"
@@ -277,17 +288,14 @@ class Played:
         if answer == "":
             return
         if asked.options:
-            by_label = {
-                label.strip().lower(): choice.name
-                for choice in asked.options
-                for label in choice.label.values()
-            }
             if not _is_offered(asked, answer):
-                answer = by_label.get(answer.lower(), answer)
+                answer = _in_codes(asked, answer)
             if not _is_offered(asked, answer):
                 self.not_offered[item.name] = (answer, tuple(_codes(asked)))
                 return
-        elif item.question.type in _NUMERIC and _number(answer) is None:
+        elif item.question.type in _NUMERIC:
+            answer = _in_digits(answer)
+        if item.question.type in _NUMERIC and _number(answer) is None:
             self.not_offered[item.name] = (answer, ())
             return
         yield answer
@@ -295,6 +303,28 @@ class Played:
     def names(self) -> list[str]:
         """Every question answered, in repeats too."""
         return list(dict.fromkeys(_names(self._answers)))
+
+
+def _in_codes(asked: Asked, answer: str) -> str:
+    """An answer given as a label, or in another case, as its options' codes."""
+    known: dict[str, str] = {}
+    for choice in asked.options:
+        for text in (choice.name, *choice.label.values()):
+            known.setdefault(normalize_text(text) or text.strip().lower(), choice.name)
+    parts = [answer]
+    if asked.item.question.type in _MANY:
+        parts = re.split(r"[,;]", answer) if re.search(r"[,;]", answer) else answer.split()
+    codes = [known.get(normalize_text(part) or part.strip().lower(), "") for part in parts if part]
+    whole = known.get(normalize_text(answer) or answer.lower())
+    return whole or (" ".join(dict.fromkeys(codes)) if codes and all(codes) else answer)
+
+
+def _in_digits(answer: str) -> str:
+    """ "About 1,500" as 1500. As it is when it holds no number, or several."""
+    if _number(answer) is not None:
+        return answer
+    numbers = re.findall(r"-?\d+(?:[ ,]\d{3})*(?:\.\d+)?", answer)
+    return re.sub(r"[ ,]", "", numbers[0]) if len(numbers) == 1 else answer
 
 
 def _entries(value: Any) -> list[Mapping[str, Any]]:
