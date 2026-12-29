@@ -644,7 +644,7 @@ def update_submission_validation_status(
             logger.error(f"Response: {e.response.text[:500]}")
         raise HTTPException(
             status_code=502,
-            detail=f"Could not save the decision in Kobo. Nothing was changed. ({e!s})",
+            detail=f"Kobo did not confirm the decision. Try again. ({e!s})",
         ) from e
 
     submission.kobo_validation_status = status_update.validation_status

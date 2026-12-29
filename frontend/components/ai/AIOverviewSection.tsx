@@ -93,8 +93,8 @@ const AIOverviewSection: React.FC<AIOverviewSectionProps> = ({ usage }) => {
           </p>
         )}
         <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">
-          {renews && figures.length > 0 ? `Renews ${renews}. ` : ''}With your own API key, a survey has no Field Compass
-          limit: choose the key in the survey’s settings, or below.
+          {renews && figures.length > 0 ? `Renews ${renews}. ` : ''}A feature that runs on your own API key has no Field
+          Compass limit: choose the key in the survey’s settings, or below.
         </p>
       </div>
     </section>

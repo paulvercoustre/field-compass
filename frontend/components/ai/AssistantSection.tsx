@@ -101,8 +101,8 @@ const AssistantSection: React.FC = () => {
       </p>
       <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
         The assistant sees the form, summaries of the answers and the answers a check reads during a test, never whole
-        submissions. All of this goes to Anthropic (Claude), OpenAI (ChatGPT) or Google (Gemini). The assistant can open
-        the surveys you can open, unless the survey’s owner has turned this off.
+        submissions. All of this goes to Anthropic (Claude), OpenAI (ChatGPT) or Google (Gemini). The assistant has the
+        same access as you to each survey, unless the survey’s owner has turned this off.
       </p>
 
       {error && (
