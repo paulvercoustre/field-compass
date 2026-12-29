@@ -354,7 +354,7 @@ class TestTheChecks:
             "required left blank": "prevented",
         }
         details = {check.name: check.details for check in report.checks}
-        assert "never given in the same interview" in details["never together"]
+        assert "No interview had all the answers" in details["never together"]
 
     def test_an_older_python_style_check(self):
         with TestingSessionLocal() as db:

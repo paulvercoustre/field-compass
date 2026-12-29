@@ -70,7 +70,7 @@ export interface PeopleReport {
   }>;
 }
 
-/** A kept run with AI respondents. */
+/** A kept run with simulated respondents the AI wrote. */
 export interface PretestRunSummary {
   run_id: string;
   created_at: string;

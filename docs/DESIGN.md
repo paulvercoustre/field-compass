@@ -117,6 +117,9 @@ Write for someone who knows surveys, reads English as a second or third language
 | "Worth a look", "flagged" | "Bad", "fraud", "failed enumerator" |
 
 - Count names come from [`glossary.ts`](../frontend/utils/glossary.ts), word for word. Check names come from [`issueNames.ts`](../frontend/utils/issueNames.ts).
+- Add a sentence only if it helps the reader decide, act or trust the result. Under "No submissions yet", don't add "They come in from Kobo by themselves, in a few minutes". Say it once: a title, a hint and a button don't repeat each other. (Paul's review, 2026-12-29)
+- Name the thing. No "it", "they" or "its" for a form, a check or a submission: "good answers the form refuses", not "good answers it refuses". (Paul's review, 2026-12-29)
+- Cut words the sentence works without: "runs simulated interviews", not "runs simulated interviews through it". (Paul's review, 2026-12-29)
 - Sentence case. A button starts with a verb. No exclamation marks, no "please", no "successfully".
 - An error says what happened, whether anything was lost, and what to do next.
 - Say when AI did something: "AI review", "translated by AI". Never dress it up as certain.
@@ -149,9 +152,5 @@ What a new or changed screen must meet. Some older ones don't yet, so fix what y
 2. **Walk the whole path**: how someone finds it, first use with nothing set up, normal use, too little data, failure, a viewer's version, coming back tomorrow.
 3. **Look at it running**, with the sample survey, in light and dark, wide and at 375 px. A passing test says nothing about layout.
 4. **Put before and after screenshots** in the pull request.
-
-## Still open
-
-- **Where the pre-test lives.** See [PRODUCT.md](PRODUCT.md#still-open).
 
 Past work to build on: the [2026 review](ui-ux-review/REPORT.md) and its [wireframes](ui-ux-review/wireframes). W6 replaces W2.

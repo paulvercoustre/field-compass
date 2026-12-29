@@ -96,7 +96,7 @@ def check_consent_does_not_gate(schema: FormSchema, ctx: LintContext) -> Iterabl
             ),
             suggested_fix=(
                 f"Add `relevant` = `${{{consent.name}}} = 'yes'` to the questions that "
-                "follow, or put them in a group with that condition."
+                "follow, or to a group holding those questions."
             ),
         )
     ]

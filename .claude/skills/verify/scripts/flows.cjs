@@ -179,17 +179,17 @@ const FLOWS = {
     const { page } = app;
     await app.go('/test-form');
     await page.getByRole('button', { name: /sample form/ }).click();
-    await page.getByRole('heading', { name: 'Test interviews' }).waitFor();
+    await page.getByRole('heading', { name: /things? to fix in your form/ }).waitFor();
     await app.shot('flow-formtest', { fullPage: true });
     assert(
-      await page.getByRole('heading', { name: 'Form check' }).isVisible(),
-      'formtest: the sample form gets both reports'
+      (await page.getByRole('button', { name: /Which other source/ }).count()) === 1,
+      'formtest: the sample form gets one list, with each problem in it once'
     );
 
     await page.getByRole('button', { name: 'Test another form' }).click();
     const fixture = require('node:path').join(__dirname, '../../../../frontend/utils/__fixtures__/xlsform.xlsx');
     await page.locator('input[type=file]').setInputFiles(fixture);
-    await page.getByRole('heading', { name: 'Form check' }).waitFor();
+    await page.getByRole('heading', { name: /to fix in your form/ }).waitFor();
     assert(true, 'formtest: an uploaded XLSForm is tested');
 
     await page.getByRole('button', { name: 'Test another form' }).click();
@@ -222,15 +222,15 @@ const FLOWS = {
 
     const submissions = async (id) => (await app.api('GET', `/submissions/facets?survey_id=${id}`)).body.tabs.all;
     const before = await submissions('{kobo}');
-    await app.go('/surveys/{kobo}/form/pretest');
+    await app.go('/surveys/{kobo}/form/check');
     await page.getByRole('button', { name: 'Make a test copy' }).click();
     await page.getByRole('button', { name: 'Make test copy' }).click();
     // It opens by itself, on its submissions.
     await page.getByText('Test copy.').waitFor({ timeout: 60_000 });
     const copy = new URL(page.url()).pathname.split('/')[2];
-    assert((await submissions(copy)) > 80, 'ai: a test copy is full of made-up interviews');
+    assert((await submissions(copy)) > 80, 'ai: a test copy is full of simulated interviews');
     assert((await submissions('{kobo}')) === before, 'ai: the survey it copies gets none of them');
-    await until('the made-up interviews to be checked', async () => {
+    await until('the simulated interviews to be checked', async () => {
       await app.go(`/surveys/${copy}/submissions`);
       return page.getByRole('tab', { name: /^Needs review [1-9]/ }).isVisible();
     });
