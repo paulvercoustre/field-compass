@@ -15,7 +15,7 @@ const SURVEY = '/surveys/{sample}';
 // [name, address, words the page must show, who opens it]
 const PAGES = [
   ['sign-in', '/', 'Sign in to Field Compass', null],
-  ['sign-up', '/#register', 'Create your account', null],
+  ['sign-up', '/#register', 'Create your free account', null],
   ['test-form', '/test-form', 'Try a sample form', null],
   ['first-visit', '/', 'Set up your first survey', 'newcomer'],
   ['submissions', `${SURVEY}/submissions`, 'to review', 'owner'],
@@ -44,9 +44,10 @@ const PAGES = [
   ['account/reviewing', '/account/reviewing', 'Open the next submission after a decision', 'owner'],
   ['account/notifications', '/account/notifications', 'The bell at the top of every page', 'owner'],
   ['account/usage', '/account/usage', 'Accounts', 'admin'],
-  ['site', 'site:/', 'before the team leaves the field', null],
+  ['site', 'site:/', 'AI layer you control', null],
   ['site/test-your-form', 'site:/test-your-form/', 'before your enumerators do', null],
   ['site/assistant', 'site:/assistant/', 'Use Field Compass from your AI assistant', null],
+  ['site/not-found', 'site:/404.html', 'This page doesn’t exist', null],
   ['site/privacy', 'site:/privacy/', 'Sub-processors', null],
   ['site/terms', 'site:/terms/', 'Data processing agreement', null],
   ['site/dpa', 'site:/dpa/', 'Security measures', null],

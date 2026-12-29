@@ -75,7 +75,7 @@ describe('FormTestPage', () => {
     const page = render(<FormTestPage />);
     fireEvent.click(page.getByText('Try a sample form'));
     fireEvent.click(await page.findByText('Create a free account'));
-    expect(page.getByText('Create your account')).toBeTruthy();
+    expect(page.getByText('Create your free account')).toBeTruthy();
     expect(page.getByText('Continue with Google').closest('a')?.href).toContain('next=%2Ftest-form');
     expect(testFormWithPeople).not.toHaveBeenCalled();
     page.unmount();

@@ -3,4 +3,5 @@
 # would serve a shell script from the marketing domain.
 README.md
 set-app-url.sh
+link-preview.html
 .DS_Store

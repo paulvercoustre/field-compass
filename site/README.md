@@ -11,8 +11,11 @@ site/
 ├── dpa/         # data processing agreement, accepted at sign-up
 ├── assistant/   # connecting an AI assistant (MCP), one section per assistant
 ├── test-your-form/ # what the free form test finds; the test is a page of the app
-├── styles.css   # hand-written, mirrors the app's dark indigo palette
-├── main.js      # borders the nav on scroll, carries campaign tags to the app
+├── 404.html     # an address that doesn't exist (wrangler.jsonc)
+├── sitemap.xml  # the pages search engines should know; add a new page here
+├── link-preview.png  # what a shared link shows, made from link-preview.html
+├── styles.css   # hand-written, mirrors the app's indigo palette
+├── main.js      # nav, phone menu, plays the pictures, carries campaign tags
 └── providers.js # the assistant page's tabs and copy buttons
 ```
 
@@ -105,13 +108,13 @@ It asserts, with retries to allow for Cloudflare's build finishing after the
 workflow starts: the page returns 200; it is the marketing page and not the app
 shell; the CSP and framing headers are present; the CTAs point at the app with
 no placeholder host left behind; `/privacy/`, `/terms/`, `/dpa/`, `/assistant/` and `/test-your-form/` are served;
-and `set-app-url.sh` and `README.md` still 404.
+and `set-app-url.sh`, `README.md` and `link-preview.html` still 404.
 
 It does **not** check that the newest commit is live — there is no build step
 and so no version stamp to match against. It catches a broken deploy or a
 config regression, not a stale one.
 
-### Security headers### Security headers
+### Security headers
 
 `site/_headers` carries them, because **Caddy no longer serves this site** and
 the header block in `deploy/caddy/Caddyfile` therefore does not apply. The two
@@ -142,7 +145,9 @@ lose the CSP.
   `id` (its link: `/assistant/#gemini`) and a `data-name` (its tab):
   `providers.js` builds the tabs from those sections, so an assistant is added
   by copying one. Keep the steps in step with the app's own
-  (`frontend/components/ai/ConnectSteps.tsx`). Assistants are named in words,
+  (`frontend/components/ai/ConnectSteps.tsx`), except Claude's: the site links
+  to the listing in Claude's directory, and the app gives the address, which a
+  self-hosted server needs. Assistants are named in words,
   not logos: OpenAI, Anthropic and Google each require permission to use theirs.
 
 - **Legal pages.** `privacy/`, `terms/` and `dpa/` are Fieldcompass.org's
@@ -158,39 +163,29 @@ lose the CSP.
   them, copy `inter-latin-wght-normal.woff2` and `inter-latin-ext-wght-normal.woff2`
   from `node_modules/@fontsource-variable/inter/files/`. Its licence is in
   `fonts/OFL.txt`, which must be published with them.
-- **The quality-loop animation** (`#flow`) is CSS only. Each stage runs the
-  same 7s keyframe track offset by a `--i` custom property, so stages fade in
-  one after another, light up as the record reaches them, then clear out for
-  the next cycle; a dot crosses each connector to arrive exactly as the next
-  stage lights up. `animation-fill-mode: backwards` keeps a stage hidden
-  during its delay instead of showing it fully drawn and then popping. Under
-  `prefers-reduced-motion` the animations are switched off entirely rather
-  than collapsed to their end frame -- that frame is "cleared out", so
-  collapsing would empty the section. Retiming is two numbers: the `7s`
-  duration and the `1.4s` step in the `calc()` delays.
-- **The partner carousel is currently switched off.** The whole `.audience`
-  section -- the "Trusted by teams..." lead line, the marquee and the
-  KoboToolbox note beneath it -- is wrapped in `<template id="audience-strip">`
-  in `index.html`, which renders nothing and fetches none of the logos. This is
-  temporary. Delete the `<template>` and `</template>` lines around it to bring
-  it back; nothing else needs changing, and the notes below still describe how
-  it works. A plain HTML comment would not do here: the `--h` custom property
-  on every `<li>` puts a bare `--` inside the comment, which HTML forbids.
-- **The partner carousel** (`#audience`) is a CSS marquee: two identical
+- **The animated pictures** on the home page (the submission, the chat, the
+  three steps) are HTML and CSS, not screenshots, so they don't update when the
+  app does. Their figures are illustrative. As written they show their last
+  frame, which is what reduced motion and no JavaScript show. Each part comes in
+  at its `--at`. They play once: the submission on load, the others
+  (`data-play`) when `main.js` sees them scroll into view.
+- **The logo carousel** (`.trust`) is a CSS marquee: two identical
   `.marquee__group` lists inside one track, animated to `translateX(-50%)`, so
   the copy lands exactly where the original began and the loop has no seam.
   Both groups must stay identical or the seam appears -- the second is
-  `aria-hidden` and its `alt` attributes are empty. It pauses on hover and on
-  keyboard focus, and under `prefers-reduced-motion` the animation is switched
-  off and the row becomes manually scrollable (collapsing it to its end frame
-  would park it half a track to the left).
+  `aria-hidden` and its `alt` attributes are empty. It pauses on hover, and
+  under `prefers-reduced-motion` the row stops and can be scrolled by hand.
+- **The link preview.** After changing `link-preview.html`, open it in a 1200 by
+  630 window and save a screenshot as `link-preview.png`.
+- **Campaign tags.** `main.js` carries `utm_*` and `ref` from page to page and to
+  the app, and adds the page that led there as `utm_content`.
 - **Logo sizing.** These marks range from 0.49 to 4.16 in aspect ratio, so a
   single height would turn the tall ones into slivers. Each `<li>` sets a `--h`
   tuned by eye for equal visual weight; set one when adding a logo rather than
   copying a neighbour's. To resize the whole strip, change `--logo-scale` on
-  `.marquee` (mobile already drops it to 0.7) and the row height on
+  `.marquee` (phones have their own) and the row height on
   `.marquee__group li` -- never the individual `--h` values, or the balance
-  goes. The strip uses `.container--wide` so it runs past the prose column.
+  goes.
 - **Our own logo** is `site/logo.svg`, and `site/logo.png` (512 px) made from it,
   so directory listings can link to it. Keep both addresses working.
 - **Logo files** live in `site/logos/`. Three things to check on any new SVG,
@@ -219,14 +214,12 @@ lose the CSP.
   `viewBox`.
 - **Only add a logo with the organisation's agreement**, and keep the lead line
   honest as those relationships change. It currently reads "Trusted by teams at
-  the world's leading humanitarian and development organisations".
-- **The dashboard illustration** in the hero is HTML and CSS, not a
-  screenshot — no image assets to re-export when the UI changes, but it also
-  won't update on its own. The figures in it are illustrative.
+  humanitarian and development organisations". The quote's author agreed to its
+  wording and to being named by first name only.
 - **Light and dark.** The page follows the visitor's OS setting via
   `prefers-color-scheme`, the same mechanism as the app's `darkMode: 'media'`.
-  Light is the default. The dashboard mock, the code sample and the CTA band
-  stay dark in both themes -- they opt into a set of inverted tokens defined in
-  one block in `styles.css`, so a dark screenshot sits on a light page. To
+  Light is the default. The sample findings on the form test page and the CTA
+  band stay dark in both themes -- they opt into a set of inverted tokens defined in
+  one block in `styles.css`. To
   change a colour, edit the tokens at the top of `styles.css`; nothing below
   hardcodes a palette value.

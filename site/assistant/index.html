@@ -25,6 +25,11 @@
   <meta property="og:title" content="Use Field Compass from your AI assistant">
   <meta property="og:description" content="Connect Claude, ChatGPT or Gemini to Field Compass and set up data quality checks for your KoboToolbox surveys from a chat.">
   <meta property="og:url" content="https://fieldcompass.org/assistant/">
+  <meta property="og:image" content="https://fieldcompass.org/link-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Field Compass. Data quality checks, with an AI layer you control. For KoboToolbox surveys. Free and open source.">
+  <meta name="twitter:card" content="summary_large_image">
 
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23818cf8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z'/%3E%3C/svg%3E">
 
@@ -47,16 +52,28 @@
       </a>
 
       <nav class="nav__links" aria-label="Main">
-        <a href="/#features">Features</a>
-        <a href="/#how">How it works</a>
-        <a href="/#flow">Quality loop</a>
         <a href="/test-your-form/">Test your form</a>
+        <a href="/#ai">AI you control</a>
+        <a href="/#start">What it does</a>
+        <a href="/#how">How it works</a>
         <a href="/assistant/" aria-current="page">AI assistants</a>
       </nav>
 
       <div class="nav__actions">
-        <a class="btn btn--quiet" href="https://app.fieldcompass.org">Log in</a>
+        <a class="btn btn--quiet nav__login" href="https://app.fieldcompass.org">Log in</a>
         <a class="btn btn--primary" href="https://app.fieldcompass.org/#register">Get started</a>
+        <!-- On phones, in place of the links above. -->
+        <details class="menu">
+          <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+          <nav class="menu__panel" aria-label="Menu">
+            <a href="/test-your-form/">Test your form</a>
+            <a href="/#ai">AI you control</a>
+            <a href="/#start">What it does</a>
+            <a href="/#how">How it works</a>
+            <a href="/assistant/" aria-current="page">AI assistants</a>
+            <a href="https://app.fieldcompass.org">Log in</a>
+          </nav>
+        </details>
       </div>
     </div>
   </header>
@@ -80,7 +97,7 @@
 
         <h2 id="what-it-can-do">What it can do</h2>
         <ul>
-          <li><strong>Set you up.</strong> It says what is done and what is still to do, lists the projects in your Kobo account, and adds the one you pick as a survey. Its submissions start coming in from Kobo on their own. No Kobo project at hand? It adds a sample survey of made-up submissions to try everything on.</li>
+          <li><strong>Set you up.</strong> It says what is done and what is still to do, lists the projects in your Kobo account, and adds the one you pick as a survey. No Kobo project at hand? It adds a sample survey of simulated submissions to try everything on.</li>
           <li><strong>Change a survey's settings.</strong> Which questions are the enumerator ID and the interview date, the codes that mean “don't know”, the collection period, the interview length that is flagged, and the built-in checks with their limits. Only a survey's owner can.</li>
           <li><strong>Write checks that fit your data.</strong> It reads the form and summaries of the answers, writes consistency checks in the XLSForm expression language, tests each one on your submissions to show what it would flag, and saves the ones you agree to. They run on your submissions within seconds.</li>
           <li><strong>Turn on suggested checks.</strong> Interview length, weekends, outliers and more, with limits read from the survey's own data.</li>
@@ -95,12 +112,11 @@
             <h3>Claude</h3>
             <p class="provider__needs">Works on every Claude plan, including the free one.</p>
             <ol class="provider__steps">
-              <li>Copy the connector address above.</li>
-              <li>Open <a href="https://claude.ai/customize/connectors">Connectors in Claude</a> and choose <strong>Add</strong>, then <strong>Add custom connector</strong>.</li>
-              <li>Paste the address, choose <strong>Continue</strong>, then <strong>Add</strong>. Leave the rest as it is.</li>
+              <li>Open <a href="https://claude.ai/directory/connectors/fieldcompass">Field Compass in Claude’s directory</a> and add it.</li>
               <li>Choose <strong>Connect</strong>, sign in to Field Compass if it asks, and choose <strong>Allow</strong>.</li>
             </ol>
-            <p class="provider__note">On Claude Team or Enterprise, an owner of your organisation adds it first, under Organization settings › Connectors. You then open Connectors in Claude and do step 4.</p>
+            <p class="provider__note">On Claude Team or Enterprise, an owner of your organisation adds it first, under Organization settings › Connectors. You then open <a href="https://claude.ai/customize/connectors">Connectors in Claude</a> and do step 2.</p>
+            <p class="provider__note">Can’t find it in the directory? In Connectors, choose <strong>Add</strong>, then <strong>Add custom connector</strong>, and paste the connector address above.</p>
             <p class="provider__note">In a chat, if Claude can't find your surveys, choose <strong>+</strong>, then <strong>Connectors</strong>, and switch Field Compass on.</p>
           </section>
 
@@ -166,14 +182,14 @@
               <tr><td><code>get_setup</code></td><td>What is set up and what is still to do, with the page for each step</td><td>Anyone</td><td>Reads</td></tr>
               <tr><td><code>list_kobo_projects</code></td><td>The projects in your Kobo account</td><td>Anyone with Kobo connected</td><td>Reads</td></tr>
               <tr><td><code>add_survey</code></td><td>Adds a Kobo project as a survey</td><td>Anyone with Kobo connected</td><td>Adds</td></tr>
-              <tr><td><code>add_sample_survey</code></td><td>Adds a sample survey of made-up submissions, to try everything without Kobo</td><td>Anyone</td><td>Adds</td></tr>
+              <tr><td><code>add_sample_survey</code></td><td>Adds a sample survey of simulated submissions, to try everything without Kobo</td><td>Anyone</td><td>Adds</td></tr>
               <tr><td><code>get_survey_settings</code></td><td>A survey's identifiers, “don't know” codes, collection period, interview length and built-in checks</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>update_survey_settings</code></td><td>Changes those settings</td><td>Owner</td><td>Changes</td></tr>
               <tr><td><code>turn_on_suggested_checks</code></td><td>Turns on the built-in checks the data supports</td><td>Editor, owner</td><td>Changes</td></tr>
               <tr><td><code>list_surveys</code></td><td>The surveys you can open</td><td>Anyone</td><td>Reads</td></tr>
               <tr><td><code>get_form</code></td><td>A survey's questions, types and answer options</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>get_data_summary</code></td><td>Summaries of the answers: counts and ranges, never text answers</td><td>Anyone with access</td><td>Reads</td></tr>
-              <tr><td><code>pretest_form</code></td><td>Tests a form and its checks before fieldwork, with made-up interviews or people your assistant plays</td><td>Anyone with access</td><td>Reads</td></tr>
+              <tr><td><code>pretest_form</code></td><td>Tests a form and its checks before fieldwork, with simulated interviews or people your assistant plays</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>get_check_syntax</code></td><td>The formula language checks are written in</td><td>Anyone</td><td>Reads</td></tr>
               <tr><td><code>list_flagged_submissions</code></td><td>The submissions waiting for a reviewer, with what the checks found</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>get_enumerator_results</code></td><td>Each enumerator's results, beside the team's</td><td>Anyone with access</td><td>Reads</td></tr>
@@ -224,11 +240,13 @@
       </a>
 
       <nav class="footer__links" aria-label="Footer">
-        <a href="/#features">Features</a>
+        <a href="/test-your-form/">Test your form</a>
         <a href="/assistant/">AI assistants</a>
+        <a href="https://github.com/paulvercoustre/field-compass">GitHub</a>
         <a href="/privacy/">Privacy</a>
         <a href="/terms/">Terms</a>
-        <a href="https://app.fieldcompass.org">Log in</a>
+        <a href="/dpa/">Data processing agreement</a>
+        <a href="mailto:support@fieldcompass.org">Contact</a>
       </nav>
 
       <p class="footer__note">© 2026 Field Compass · MIT licensed</p>

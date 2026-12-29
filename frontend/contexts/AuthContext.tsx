@@ -64,14 +64,7 @@ interface AuthContextType {
   /** The providers the server lets people sign in with (Google, Microsoft). */
   signInProviders: SignInProvider[];
   login: (email: string, password: string) => Promise<void>;
-  register: (
-    email: string,
-    username: string,
-    password: string,
-    fullName: string | undefined,
-    acceptTerms: boolean,
-    inviteToken?: string
-  ) => Promise<void>;
+  register: (email: string, password: string, acceptTerms: boolean, inviteToken?: string) => Promise<void>;
   logout: () => void;
   updateUser: (updates: UserUpdates) => Promise<void>;
   connectKobo: (apiUrl: string, apiKey: string) => Promise<KoboUser | null>;
@@ -296,14 +289,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  const register = async (
-    email: string,
-    username: string,
-    password: string,
-    fullName: string | undefined,
-    acceptTerms: boolean,
-    inviteToken?: string
-  ) => {
+  const register = async (email: string, password: string, acceptTerms: boolean, inviteToken?: string) => {
     const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
       method: 'POST',
       headers: {
@@ -311,9 +297,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       },
       body: JSON.stringify({
         email,
-        username,
         password,
-        full_name: fullName,
         accept_terms: acceptTerms,
         signup_source: readSignupSource(),
         // From an invitation sent to this address: it confirms the address.

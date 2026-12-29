@@ -101,7 +101,8 @@ MAX_FULL_NAME = 255
 
 class UserCreate(BaseModel):
     email: str
-    username: str
+    # Left out by the sign-up form: made from the address (unique_username).
+    username: str | None = None
     password: str
     full_name: str | None = None
     # The sign-up form's checkbox: the terms of service and, for the user's

@@ -27,9 +27,7 @@ const FLOWS = {
     const name = `new${Date.now()}`;
     await app.go('/#register');
     await page.getByLabel('Email').fill(`${name}@example.org`);
-    await page.getByLabel('Username').fill(name);
     await page.getByLabel('Password', { exact: true }).fill('a-long-password');
-    await page.getByLabel('Confirm password').fill('a-long-password');
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Create account' }).click();
     await page.getByText('Set up your first survey').waitFor();
