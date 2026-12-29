@@ -10,7 +10,7 @@ const CONTENTS = [
   ['Your form, settings and checks', 'Copied as they are now. Your survey does not change.'],
   [
     'Simulated interviews',
-    'A few weeks of data from a small field team. One enumerator rushes on purpose, to show what the checks catch.',
+    'A few weeks of data from a small field team. Some interviews are too short on purpose, to show what the checks catch.',
   ],
   [
     'What to fix in the form',
