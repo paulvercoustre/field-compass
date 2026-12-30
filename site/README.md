@@ -10,6 +10,7 @@ site/
 ├── terms/       # terms of service, accepted at sign-up
 ├── dpa/         # data processing agreement, accepted at sign-up
 ├── assistant/   # connecting an AI assistant (MCP), one section per assistant
+├── test-xlsform/ # what the form test checks, for search engines; the test is in the app
 ├── _redirects   # old addresses (a Cloudflare file)
 ├── 404.html     # an address that doesn't exist (wrangler.jsonc)
 ├── sitemap.xml  # the pages search engines should know; add a new page here
@@ -107,7 +108,7 @@ pipeline, so nothing else notices when that deploy breaks.
 It asserts, with retries to allow for Cloudflare's build finishing after the
 workflow starts: the page returns 200; it is the marketing page and not the app
 shell; the CSP and framing headers are present; the CTAs point at the app with
-no placeholder host left behind; `/privacy/`, `/terms/`, `/dpa/`, and `/assistant/` are served; `/test-your-form/` leads to the form test;
+no placeholder host left behind; `/privacy/`, `/terms/`, `/dpa/`, `/assistant/` and `/test-xlsform/` are served; `/test-your-form/` leads to the form test;
 and `set-app-url.sh`, `README.md` and `link-preview.html` still 404.
 
 It does **not** check that the newest commit is live — there is no build step

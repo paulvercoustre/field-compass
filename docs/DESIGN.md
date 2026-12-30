@@ -129,10 +129,10 @@ Write for someone who knows surveys, reads English as a second or third language
 
 ## The website
 
-**Decided** (2026-12-26 to 12-29).
+**Decided** (2026-12-26 to 12-30).
 - What it promises, in order: speed (straight to analysis once fieldwork ends), quality, control over AI, transparency, an easy start. Headings say the benefit.
 - Leading with AI is right, shown as reasonable: a layer on top of the checks, with a person deciding.
-- The form test is a main way in. "Test your form" opens the test itself in the app, with no page in between.
+- The form test is a main way in. "Test your form" opens the test itself in the app, with no page in between. A separate page, `/test-xlsform/`, explains what the test checks, for people who come from a search engine (2026-12-30).
 - On the home page, say "our AI providers" without naming them. The privacy notice names them.
 - Don't ask for the Kobo API key upfront.
 
