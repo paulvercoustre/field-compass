@@ -35,6 +35,7 @@ vi.mock('../contexts/NavigationContext', () => ({
 vi.mock('./onboarding/MakeTestCopy', () => ({
   default: ({ label }: { label: string }) => <button type="button">{label}</button>,
 }));
+vi.mock('./ai/AskClaude', () => ({ default: () => null }));
 vi.mock('./activity/UpdateStatus', () => ({
   useKoboUpdates: () => ({ run: undefined, pulling: false }),
   UpdateStatus: () => null,
