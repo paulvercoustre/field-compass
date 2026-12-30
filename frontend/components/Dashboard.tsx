@@ -18,6 +18,7 @@ import { Decision } from './review/ReviewCard';
 import ColumnResizer from './ui/ColumnResizer';
 import ConfirmDialog from './ui/ConfirmDialog';
 import { Spinner } from './Spinner';
+import AskClaude from './ai/AskClaude';
 import PageHeader from './ui/PageHeader';
 import MakeTestCopy from './onboarding/MakeTestCopy';
 import { columnStyle, columnWidthClass, useColumnWidth } from '../hooks/useColumnWidth';
@@ -677,7 +678,15 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Submissions" actions={<UpdateStatus updates={updates} />}>
+      <PageHeader
+        title="Submissions"
+        actions={
+          <>
+            <AskClaude topic="submissions" config={surveyConfig} />
+            <UpdateStatus updates={updates} />
+          </>
+        }
+      >
         <UpdateNotices updates={updates} />
       </PageHeader>
 
