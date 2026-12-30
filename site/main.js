@@ -49,7 +49,7 @@
 
 // Carries campaign tags (?utm_source=linkedin...) from this page onto its links
 // to the app, so the app can record which campaign a signup came from, and onto
-// the links between pages, so they survive a stop at the form test page.
+// the links between pages, so they survive a stop at another page.
 // Without tags, passes on the site that sent the visitor here (ref=...), which
 // the app would otherwise only see as fieldcompass.org. utm_content says which
 // page led to the app, unless the campaign already uses it.

@@ -72,7 +72,7 @@ const DropZone: React.FC<{ onFile: (file: File) => void; onSample: () => void }>
  * "Test your form": anyone can have an XLSForm checked, with simulated
  * interviews. From there, with an account, into the app: a survey made from the
  * form and filled with simulated responses (SimulatePage), which `onGenerate`
- * opens. The marketing site leads here.
+ * opens. The marketing site's "Test your form" buttons lead here.
  */
 const FormTestPage: React.FC<{ onGenerate: () => void }> = ({ onGenerate }) => {
   const { user } = useAuth();

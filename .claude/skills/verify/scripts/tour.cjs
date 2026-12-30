@@ -46,7 +46,7 @@ const PAGES = [
   ['account/notifications', '/account/notifications', 'The bell at the top of every page', 'owner'],
   ['account/usage', '/account/usage', 'Accounts', 'admin'],
   ['site', 'site:/', 'AI layer you control', null],
-  ['site/test-your-form', 'site:/test-your-form/', 'before your enumerators do', null],
+  ['site/test-xlsform', 'site:/test-xlsform/', 'What the test checks in your form', null],
   ['site/assistant', 'site:/assistant/', 'Use Field Compass from your AI assistant', null],
   ['site/not-found', 'site:/404.html', 'This page doesn’t exist', null],
   ['site/privacy', 'site:/privacy/', 'Sub-processors', null],

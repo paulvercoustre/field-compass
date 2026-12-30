@@ -31,8 +31,7 @@
 
 /* Light is the default; the dark palette below takes over when the visitor's
    OS asks for it, the same way the app's own `darkMode: 'media'` works.
-   The sample findings on the form test page and the CTA band stay dark in
-   both themes (see "inverted panels"). */
+   The CTA band stays dark in both themes (see "inverted panel"). */
 :root {
   color-scheme: light dark;
 
@@ -130,9 +129,9 @@
   }
 }
 
-/* Inverted panels: always dark, in either theme. Every descendant reads these
+/* Inverted panel: always dark, in either theme. Every descendant reads these
    tokens, so nothing inside needs a second set of rules. */
-.demo, .cta {
+.cta {
   /* Set `color` here, not just the token: anything inside that doesn't name a
      colour (the CTA heading) would otherwise inherit the page's
      dark-on-light body colour and vanish against the panel. */
@@ -505,30 +504,6 @@ h2 { font-size: clamp(28px, 3.6vw, 40px); }
   display: block;
 }
 
-/* ------------------------------------------------------------ features --- */
-
-.grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-}
-
-.card {
-  padding: 26px;
-  border-radius: var(--radius);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-card);
-  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
-}
-.card:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-hover);
-  transform: translateY(-2px);
-}
-.card h3 { font-size: 16.5px; font-weight: 600; margin-bottom: 9px; }
-.card p { color: var(--text-muted); font-size: 14.5px; }
-
 /* ------------------------------------------------------------- how it ---- */
 
 .steps {
@@ -581,21 +556,6 @@ h2 { font-size: clamp(28px, 3.6vw, 40px); }
   align-items: center;
 }
 
-.demo {
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: #0b101d;
-  overflow: hidden;
-}
-.demo__label {
-  padding: 11px 16px;
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-weight: 600;
-  color: var(--text-dim);
-  border-bottom: 1px solid var(--border);
-}
 .split__lead { margin-top: 16px; color: var(--text-muted); font-size: 17px; }
 .split__actions {
   display: flex;
@@ -607,27 +567,6 @@ h2 { font-size: clamp(28px, 3.6vw, 40px); }
   color: var(--text-muted);
 }
 .split__actions span { max-width: 300px; }
-
-.demo__reply {
-  padding: 16px;
-  border-top: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.22);
-  font-size: 14px;
-  color: var(--text-muted);
-}
-.demo__reply strong { color: var(--text); font-weight: 600; }
-.demo__reply ul { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
-.demo__reply li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-}
 
 /* ------------------------------------------------------- bands --------- */
 
@@ -980,7 +919,7 @@ h2 { font-size: clamp(28px, 3.6vw, 40px); }
 .faq details p { padding: 0 36px 20px 0; color: var(--text-muted); }
 .faq .faq__more { margin-top: 28px; text-align: center; color: var(--text-muted); }
 .assure { margin-top: 32px; text-align: center; color: var(--text-muted); font-size: 15px; }
-.faq a, .assure a, .hero__note a { text-decoration: underline; text-underline-offset: 3px; }
+.faq a, .assure a, .hero__note a, .path__foot span a { text-decoration: underline; text-underline-offset: 3px; }
 
 .notfound { display: grid; place-items: center; min-height: 560px; padding-block: 72px; text-align: center; }
 .notfound h1 { font-size: clamp(34px, 5vw, 50px); }
@@ -1116,6 +1055,19 @@ h2 { font-size: clamp(28px, 3.6vw, 40px); }
 .prompt__copy, .address__copy { flex: none; padding: 5px 12px; font-size: 13px; }
 .legal ul.prompts + p { margin-top: 14px; }
 
+/* ----------------------------------------------------- form test page --- */
+
+.review__note { color: var(--text-muted); }
+.find code, .checked code { font-family: var(--mono); font-size: 0.9em; color: var(--text); overflow-wrap: anywhere; }
+.checked { display: grid; gap: 56px; }
+.checked__group { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 24px 56px; scroll-margin-top: 88px; }
+.checked h3 { margin-bottom: 10px; font-size: 22px; line-height: 1.25; }
+.checked h4 { margin: 0 0 4px; font-size: 16.5px; font-weight: 600; }
+.checked p { color: var(--text-muted); font-size: 15.5px; }
+.checked ul { margin: 0; padding: 0; list-style: none; }
+.checked li { padding: 18px 0; border-top: 1px solid var(--border); }
+.checked li:last-child { border-bottom: 1px solid var(--border); }
+
 /* -------------------------------------------------------------- footer --- */
 
 .footer {
@@ -1149,8 +1101,8 @@ h2 { font-size: clamp(28px, 3.6vw, 40px); }
 @media (max-width: 980px) {
   .hero__grid, .split { grid-template-columns: minmax(0, 1fr); gap: 48px; }
   .hero__sub { max-width: none; }
-  .grid-3, .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .paths { grid-template-columns: minmax(0, 1fr); }
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .paths, .checked__group { grid-template-columns: minmax(0, 1fr); }
   .split--flip .chat { order: 0; }
 
   .step:not(:last-child)::after { display: none; }
@@ -1164,7 +1116,7 @@ h2 { font-size: clamp(28px, 3.6vw, 40px); }
   .section__head { margin-bottom: 32px; }
   .hero { padding-top: 44px; padding-bottom: 56px; }
   .hero h1 { font-size: 36px; }
-  .grid-3, .steps { grid-template-columns: minmax(0, 1fr); }
+  .steps { grid-template-columns: minmax(0, 1fr); }
   /* Scale the strip rather than the individual logos, so the optical balance
      tuned on desktop survives. */
   .marquee { --gap: 52px; --logo-scale: 1; }
@@ -1176,7 +1128,7 @@ h2 { font-size: clamp(28px, 3.6vw, 40px); }
   .nav__actions { gap: 8px; }
   .btn--quiet { padding-inline: 2px; }
   .btn { padding-inline: 15px; min-height: 44px; }
-  .grid-3, .steps { gap: 12px; }
+  .steps { gap: 12px; }
   .path { padding: 22px; }
   .path ul { margin: 16px 0 20px; gap: 9px; }
   .path .btn { width: 100%; }
