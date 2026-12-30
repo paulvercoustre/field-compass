@@ -1,0 +1,3 @@
+# The form test had a page of its own until December 2026. It is a page of the app.
+/test-your-form/ https://app.fieldcompass.org/test-form 301
+/test-your-form https://app.fieldcompass.org/test-form 301
