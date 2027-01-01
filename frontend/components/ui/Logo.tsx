@@ -1,29 +1,30 @@
 import React from 'react';
 
-/** The compass mark, shared with the marketing site. */
-const LogoMark: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
-  <svg
-    className={className}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={2}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <circle cx="12" cy="12" r="9" />
-    <path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z" />
-  </svg>
-);
-
-/** Mark on an indigo tile, for the sidebar and sign-in page. */
+/**
+ * The logo: a grid of submissions, and a needle pointing at the one worth a
+ * look. The same drawing as site/logo.svg, for the sidebar and sign-in page.
+ * The browser tab has a simpler one (public/favicon.svg).
+ */
 export const LogoTile: React.FC<{ size?: 'sm' | 'lg' }> = ({ size = 'sm' }) => (
-  <span
-    className={`inline-flex flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-indigo-500 to-indigo-600 text-white shadow-sm ring-1 ring-inset ring-white/15 ${
-      size === 'lg' ? 'w-11 h-11 rounded-xl' : 'w-7 h-7'
-    }`}
-  >
-    <LogoMark className={size === 'lg' ? 'w-6 h-6' : 'w-4 h-4'} />
-  </span>
+  <svg className={`flex-shrink-0 ${size === 'lg' ? 'h-11 w-11' : 'h-7 w-7'}`} viewBox="0 0 64 64" aria-hidden="true">
+    <rect width="64" height="64" rx="14.5" fill="#4f46e5" />
+    <g transform="translate(11 12.2) scale(0.64)">
+      <g fill="#a5b4fc">
+        <circle cx="10" cy="10" r="5.4" />
+        <circle cx="32" cy="10" r="5.4" />
+        <circle cx="10" cy="32" r="5.4" />
+        <circle cx="54" cy="32" r="5.4" />
+        <circle cx="32" cy="54" r="5.4" />
+        <circle cx="54" cy="54" r="5.4" />
+      </g>
+      <path
+        d="M45.8 18.2 35.2 40.8 10.4 53.6 23.2 28.8Z"
+        fill="#fff"
+        stroke="#fff"
+        strokeWidth="2.6"
+        strokeLinejoin="round"
+      />
+      <circle cx="54" cy="10" r="7.6" fill="#fbbf24" />
+    </g>
+  </svg>
 );

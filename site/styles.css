@@ -255,18 +255,7 @@ p { margin: 0; }
 }
 .brand:hover { color: var(--text); }
 
-.brand__mark {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-line);
-  color: var(--accent-bright);
-  flex: none;
-}
-.brand__mark svg { width: 19px; height: 19px; display: block; }
+.brand__mark { display: block; width: 34px; height: 34px; flex: none; }
 
 .nav__links {
   display: flex;

@@ -78,6 +78,8 @@ Some older screens still have hand-made buttons and overlays. They are debt, not
 
 A decision button is neutral until chosen. Never rely on colour alone: add a word, a tick or a shape.
 
+**The logo** is a grid of submissions with a compass needle pointing at the amber one, the one worth a look. At 20 px and under, use the simpler drawing without the grid (`site/favicon.svg`). **Decided** (2027-01-01).
+
 **Type.** Inter. `text-sm` for almost everything, `text-xs` for details, `text-base font-semibold` for a page title. `.tabular` on numbers in a column or that change.
 
 **Dark mode** follows the system. Give every colour its `dark:` partner, and look at both.
