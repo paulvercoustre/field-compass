@@ -13,6 +13,8 @@ This workflow runs on:
 
 #### Pipeline Stages
 
+The first three jobs run at the same time. A new push to a pull request cancels the checks still running on its previous one.
+
 1. **Test & Lint** (Job: `test-and-lint`)
    - Lints and format-checks the backend with ruff
    - Type-checks it with pyright
@@ -23,20 +25,17 @@ This workflow runs on:
    - Finds unused files, exports and dependencies (knip)
    - Runs the unit tests (vitest) and the build
 
-3. **Build Docker Image** (Job: `build-docker`)
+3. **Build Docker Image and test it** (Job: `build-docker`)
    - Builds Docker image from `backend/Dockerfile`
-   - Pushes it to GitHub Container Registry (GHCR), except for pull requests
-
-4. **Test in Docker** (Job: `test-in-docker`)
-   - Takes the image just built, as an artifact, not from the registry
    - Builds a PostgreSQL database from `schema.sql` and applies the migrations twice
    - Checks the API's health, then registers, signs in and reads the account
+   - Pushes the image to GitHub Container Registry (GHCR), except for pull requests
 
-5. **Deploy to VM** (Job: `deploy`)
+4. **Deploy to VM** (Job: `deploy`)
    - Only on a push to `main`, once every job above has passed. **Merging a pull request deploys it.**
    - Deploys that commit to the VM over SSH, then checks the site from outside (see section 9 of `VM_DEPLOYMENT_AZURE.md`)
 
-6. **Verify the marketing site** (Job: `verify-marketing-site`)
+5. **Verify the marketing site** (Job: `verify-marketing-site`)
    - Only on a push to `main`. Cloudflare publishes `site/` on its own; this checks what is live.
 
 #### Image Tagging Strategy
@@ -85,7 +84,7 @@ To test the workflow locally:
 2. **Run tests:**
    ```bash
    cd backend
-   DATABASE_URL="sqlite:///:memory:" pytest tests/ -v
+   DATABASE_URL="sqlite:///:memory:" pytest tests/ -n auto -v
    ```
 
    And the frontend, from the repository root:

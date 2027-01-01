@@ -10,11 +10,15 @@ import pytest
 from sqlalchemy.orm import sessionmaker
 
 from database.models import Base, SurveyConfig
-from services import email_confirmation, kobo_servers
+from services import auth, email_confirmation, kobo_servers
 from tests.sqlite_compat import sqlite_engine
 
 # example.com's address: public, so the address check lets it through.
 PUBLIC_IP = "93.184.216.34"
+
+# The tests make hundreds of accounts, and bcrypt is slow on purpose. Its lowest
+# cost, for the tests only: same algorithm, same code.
+auth.pwd_context.update(bcrypt__rounds=4)
 
 
 def resolve_publicly(host, port, **_):
