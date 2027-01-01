@@ -3,7 +3,7 @@ import React from 'react';
 /**
  * The logo: a grid of submissions, and a needle pointing at the one worth a
  * look. The same drawing as site/logo.svg, for the sidebar and sign-in page.
- * The browser tab has a simpler one (index.html, site/favicon.svg).
+ * The browser tab has a simpler one (public/favicon.svg).
  */
 export const LogoTile: React.FC<{ size?: 'sm' | 'lg' }> = ({ size = 'sm' }) => (
   <svg className={`flex-shrink-0 ${size === 'lg' ? 'h-11 w-11' : 'h-7 w-7'}`} viewBox="0 0 64 64" aria-hidden="true">
