@@ -6,7 +6,8 @@ need editor access, as in the app. An assistant reads the form, answer
 summaries and checks, and when it tests a check, the values of the questions
 that check reads for a few flagged submissions -- free text replaced by its
 length. Never whole submissions: what it reads goes to its AI provider.
-The daily review's tools are in review_tools.py, setting up in setup_tools.py.
+The daily review's tools are in review_tools.py, progress and data quality by
+question in results_tools.py, setting up in setup_tools.py.
 
 Checks it saves are marked as the assistant's, are on, and run on the
 survey's submissions seconds later (services/rechecks.py).
@@ -36,6 +37,7 @@ from sqlalchemy.orm import Session
 from database.models import SubmissionCurrent, SurveyAccess, SurveyConfig, User, ValidationRule
 from etl.dk_utils import dk_numeric_codes, dk_string_tokens, dk_text_answers
 from linter.form_source import load_survey_form
+from mcp_server.form_check import with_form_check
 from pretest.played import MAX_PEOPLE, Person, play
 from pretest.report import Pretest
 from routers.surveys import mcp_access_enabled
@@ -61,7 +63,9 @@ Setting up, when the user is new or list_surveys has nothing:
 Reviewing submissions, day to day:
 1. list_flagged_submissions gives those waiting for a decision, with what the checks found and a link to each.
 2. get_enumerator_results gives each enumerator's figures beside the team's, to see whose interviews need attention.
-3. review_submission records a decision and sends it to Kobo. The user decides, not you: show what was found, and call it only for the submissions and decisions they name.
+3. get_question_quality gives the questions to look at first: many "don't know" answers, flags, corrections or rushed answers.
+4. get_progress says how far collection is from its targets, and which groups are behind.
+5. review_submission records a decision and sends it to Kobo. The user decides, not you: show what was found, and call it only for the submissions and decisions they name.
 You don't see the whole submission. When a finding isn't enough to decide on, give the user its link.
 
 Writing checks:
@@ -71,7 +75,7 @@ Writing checks:
 4. test_check each check before saving: it says what is wrong with the formula and how many submissions it would flag, with examples.
 5. create_checks to save them. They run on the survey's submissions seconds later.
 
-Before the pilot, pretest_form tests the form and its checks with simulated interviews. Run it without people first: it finds questions no one reaches, constraints that refuse everything and checks that never fire. Then read the form and play realistic people who differ from one another, open answers included, and give it their answers: it says what the form refused, skipped or flagged. Write what each person would really say, not what the skip logic and constraints want.
+Before the pilot, pretest_form tests the form and its checks. Run it without people first: it reads the form and runs simulated interviews through it. Give the user one list of what to fix, the errors first, whichever way each problem was found. Then read the form and play realistic people who differ from one another, open answers included, and give it their answers: it says what the form refused, skipped or flagged. Write what each person would really say, not what the skip logic and constraints want. To see the survey with data in it, make_test_copy makes a copy filled with simulated interviews: a survey of its own, apart from the real one.
 
 Prefer checks of consistency between answers. Single-answer ranges belong in the form's own constraints. Use list_checks to see what exists before adding."""
 
@@ -329,7 +333,7 @@ def pretest_form(
         ),
     ] = None,
 ) -> dict[str, Any]:
-    """Test the form and its checks before fieldwork, with simulated interviews. Without people: which questions no one reaches, which constraints refuse everything, and which checks never fire. With people you play: what the form refused, skipped or flagged. Nothing is saved or sent to Kobo, and no submission is read."""
+    """Test the form and its checks before fieldwork. Without people: every problem found by reading the form (form_problems: questions that can be left blank, numbers with no limits, skip logic or codes that don't match, and more), and by simulated interviews (findings and checks: questions no one reaches, constraints that refuse everything, checks that never fire). With people you play: what the form refused, skipped or flagged. Nothing is saved or sent to Kobo, and no submission is read."""
     with _session() as db:
         user = _caller(db, _TESTS)
         survey = _survey(db, user, survey_id)
@@ -344,7 +348,9 @@ def pretest_form(
             # The assistant wrote the answers: it needs what became of them.
             result.pop("interviews")
             return result
-        return pretest.run().as_dict()
+        report = pretest.run().as_dict()
+        with_form_check(report, survey, stored)
+        return report
 
 
 def list_checks(survey_id: SurveyId) -> dict[str, Any]:
@@ -596,6 +602,8 @@ def register(server: MCPServer) -> None:
     """Every tool has a title and says whether it only reads, only adds, or changes or
     deletes what is there: Claude's connectors directory requires both."""
     # They build on the helpers here.
+    from mcp_server.copy_tools import make_test_copy
+    from mcp_server.results_tools import get_progress, get_question_quality
     from mcp_server.review_tools import (
         DECIDES,
         get_enumerator_results,
@@ -627,8 +635,11 @@ def register(server: MCPServer) -> None:
         (get_data_summary, "Summarize a survey's answers", READ_ONLY),
         (list_flagged_submissions, "List flagged submissions", READ_ONLY),
         (get_enumerator_results, "Read each enumerator's results", READ_ONLY),
+        (get_question_quality, "Read data quality by question", READ_ONLY),
+        (get_progress, "Read progress towards targets", READ_ONLY),
         (review_submission, "Approve or flag a submission", DECIDES),
         (pretest_form, "Pre-test a form", READ_ONLY),
+        (make_test_copy, "Make a test copy of a survey", KOBO_WRITES),
         (list_checks, "List a survey's checks", READ_ONLY),
         (test_check, "Test a check", READ_ONLY),
         (get_check_syntax, "Read the check formula guide", READ_ONLY),

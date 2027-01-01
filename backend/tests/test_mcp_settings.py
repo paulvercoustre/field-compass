@@ -282,5 +282,6 @@ def test_tools_that_change_what_is_there_are_destructive(client):  # noqa: F811
     assert set(tools) - destructive - read_only == {
         "add_survey",
         "add_sample_survey",
+        "make_test_copy",
         "create_checks",
     }
