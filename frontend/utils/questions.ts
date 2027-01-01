@@ -140,11 +140,15 @@ export const lensRows = (
   }
 };
 
-/** How many a lens has worth a look: its reasons; for Worth a look and All, its rows. */
+/**
+ * How many a lens has worth a look: its reasons; for Worth a look and All, its
+ * rows. Checks also counts every flagged question, as Worth a look lists them.
+ */
 export const lensCount = (lens: Lens, questions: QuestionRow[], total: number, config: SurveyConfig | null): number => {
   const reasons = LENSES.find((l) => l.id === lens)?.reasons;
   if (!reasons) return lensRows(lens, questions, total, config).length;
-  return questions.filter((q) => q.attention.some((a) => reasons.includes(a))).length;
+  return questions.filter((q) => q.attention.some((a) => reasons.includes(a)) || (lens === 'checks' && q.flagged > 0))
+    .length;
 };
 
 /** An answer as it was or became in a correction. */

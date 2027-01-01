@@ -89,6 +89,12 @@ describe('lenses', () => {
     expect(lensRows('all', questions, 100, null).map((q) => q.name)).toEqual(['consent', 'water', 'income', 'hh_size']);
   });
 
+  it('counts under Checks every flagged question Worth a look lists', () => {
+    const flagged = [row('age', { flagged: 1, flagged_by: { too_old: 1 } }), ...questions];
+    expect(lensRows('look', flagged, 100, null).map((q) => q.name)).toContain('age');
+    expect(lensCount('checks', flagged, 100, null)).toBe(1);
+  });
+
   it('sorts a lens by its own signal, and counts the ones worth a look in it', () => {
     expect(lensRows('dk', questions, 100, null).map((q) => q.name)).toEqual(['water', 'income', 'hh_size']);
     expect(lensRows('time', questions, 100, null).map((q) => q.name)).toEqual(['consent', 'hh_size']);
