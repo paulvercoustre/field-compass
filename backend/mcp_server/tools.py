@@ -58,7 +58,7 @@ Setting up, when the user is new or list_surveys has nothing:
 2. Connecting Kobo happens in Field Compass, on the page get_setup links to. Never ask the user for their Kobo API key or password in the chat: send them to that page.
 3. Without a Kobo project at hand, add_sample_survey adds a survey of sample submissions to try everything on.
 4. list_kobo_projects, then add_survey for the project the user picks. Its submissions start coming in from Kobo on their own, and its suggested checks turn on by themselves once enough are in; turn_on_suggested_checks does it now.
-5. get_survey_settings shows a survey's identifiers, "don't know" codes, collection period, interview length and built-in checks; its owner can change them with update_survey_settings.
+5. get_survey_settings shows a survey's identifiers, "don't know" codes, collection period, targets, interview length and built-in checks; its owner can change them with update_survey_settings. Ask how many interviews are planned, in all or per group, and set the targets: get_progress measures against them.
 
 Reviewing submissions, day to day:
 1. list_flagged_submissions gives those waiting for a decision, with what the checks found and a link to each.

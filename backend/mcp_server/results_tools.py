@@ -160,7 +160,7 @@ def get_progress(survey_id: SurveyId) -> dict[str, Any]:
         if overall.target is None:
             result["note"] = (
                 "This survey has no targets, so there is no percentage: its owner can set them "
-                "in the survey's settings in Field Compass."
+                "with update_survey_settings."
             )
         return result
 
