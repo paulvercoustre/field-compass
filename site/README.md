@@ -189,6 +189,13 @@ lose the CSP.
   goes.
 - **Our own logo** is `site/logo.svg`, and `site/logo.png` (512 px) made from it,
   so directory listings can link to it. Keep both addresses working.
+  `site/favicon.svg` is a simpler drawing for browser tabs. `favicon.ico` (the
+  simpler one at 16 and 32 px, the full one at 48) and `apple-touch-icon.png`
+  (180 px, square corners) are made from the two, for search engines, phones and
+  Claude's directory, which shows the icon of the connector's address. The app
+  serves the same four files from `public/`, draws the logo in
+  `frontend/components/ui/Logo.tsx`, and emails have
+  `backend/services/email_logo.png` (80 px): change them together.
 - **Logo files** live in `site/logos/`. Three things to check on any new SVG,
   each of which silently breaks an `<img>`-loaded file:
   1. `xmlns="http://www.w3.org/2000/svg"` must be present. Inline in HTML the
