@@ -615,14 +615,14 @@ def _own_names(labels: dict[str, str]) -> dict[str, str]:
 
 def _places(*districts: tuple[str, str, str]) -> list[dict[str, Any]]:
     return [
-        c("regions", "XA01", "North"),
-        c("regions", "XA02", "South"),
+        c("regions", "AF01", "Kabul"),
+        c("regions", "AF02", "Kapisa"),
         *({**c("districts", code, name), "adm1": region} for code, name, region in districts),
     ]
 
 
 _CASCADE = [
-    q("select_one regions", "admin1", label="Region", required="yes"),
+    q("select_one regions", "admin1", label="Province", required="yes"),
     q(
         "select_one districts",
         "admin2",
@@ -631,12 +631,13 @@ _CASCADE = [
         choice_filter="adm1 = ${admin1}",
     ),
 ]
+# Public, from OCHA's P-code list. Spelled as a team would, here and there.
 _DISTRICTS = [
-    ("XA0101", "Alder", "XA01"),
-    ("XA0102", "Birch", "XA01"),
-    ("XA0103", "Cedar", "XA01"),
-    ("XA0201", "Elm", "XA02"),
-    ("XA0202", "Fir", "XA02"),
+    ("AF0101", "Kabul", "AF01"),
+    ("AF0102", "Paghman", "AF01"),
+    ("AF0103", "Char Asiab", "AF01"),
+    ("AF0201", "Mahmud Raqi", "AF02"),
+    ("AF0205", "Nijrab", "AF02"),
 ]
 
 STANDARDS = [
@@ -734,24 +735,43 @@ STANDARDS = [
         q("calculate", "rcsi_score", calculation=_sum(dict.fromkeys(_COPING, 1))),
         expected=[("indicator_weights", "rcsi_score")],
     ),
+    interview("districts that go by P-codes", *_CASCADE, choices=_places(*_DISTRICTS)),
     interview(
-        "districts that go by P-codes",
-        *_CASCADE,
-        choices=_places(*_DISTRICTS),
-    ),
-    interview(
-        "a P-code mistyped, one used twice and one in the wrong region",
+        "districts that go by the P-codes of December 2026",
         *_CASCADE,
         choices=_places(
-            *_DISTRICTS,
-            ("XA0104", "Dogwood", "XA01"),
-            ("XA0203", "Gum", "XA02"),
-            ("XA0204", "Hazel", "XA02"),
-            ("XA0204", "Ivy", "XA02"),
-            ("XA0205", "Juniper", "XA01"),
-            ("maple", "Maple", "XA02"),
+            ("AFG.001.001", "Kabul", "AF01"),
+            ("AFG.001.002", "Paghman", "AF01"),
+            ("AFG.002.005", "Nijrab", "AF02"),
         ),
+    ),
+    interview(
+        "one P-code in the wrong province",
+        *_CASCADE,
+        choices=_places(*_DISTRICTS, ("AF0206", "Tagab", "AF01")),
         expected=[("pcode_inconsistent", "admin2")],
+    ),
+    interview(
+        "one P-code mistyped",
+        *_CASCADE,
+        choices=_places(*_DISTRICTS, ("AF0299", "Tagab", "AF02")),
+        expected=[("pcode_inconsistent", "admin2")],
+    ),
+    interview(
+        "two P-codes swapped",
+        *_CASCADE,
+        choices=_places(*_DISTRICTS, ("AF0206", "Alasay", "AF02"), ("AF0207", "Tagab", "AF02")),
+        expected=[("pcode_inconsistent", "admin2")],
+    ),
+    interview(
+        "codes of the team's own that look like P-codes",
+        *_CASCADE,
+        choices=[
+            c("regions", "AR01", "North"),
+            c("regions", "AR02", "South"),
+            *({**c("districts", f"DS0{n}", f"Site {n}"), "adm1": "AR01"} for n in range(1, 5)),
+            {**c("districts", "other_one", "Site 5"), "adm1": "AR02"},
+        ],
     ),
     interview(
         "who is interviewed where comes from the sampling design",
@@ -767,9 +787,9 @@ STANDARDS = [
         q("text", "goods", relevant="${trade} = 'trader'"),
         choices=[
             *_places(*_DISTRICTS),
-            {**c("trades", "tailor", "Tailor"), "districts": "XA01 XA02"},
-            {**c("trades", "farmer", "Farmer"), "districts": "XA01"},
-            {**c("trades", "trader", "Trader"), "districts": "XA02"},
+            {**c("trades", "tailor", "Tailor"), "districts": "AF01 AF02"},
+            {**c("trades", "farmer", "Farmer"), "districts": "AF01"},
+            {**c("trades", "trader", "Trader"), "districts": "AF02"},
         ],
     ),
 ]

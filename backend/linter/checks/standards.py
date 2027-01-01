@@ -8,7 +8,6 @@ recognised, or nothing is said (``linter/indicators.py``).
 """
 
 import re
-from collections import Counter
 from collections.abc import Iterable
 from datetime import date
 
@@ -17,7 +16,13 @@ from linter.dk import classify_choice
 from linter.expressions import referenced_names
 from linter.indicators import Module, asked_somewhere, modules, parts_in, weights
 from linter.models import LintContext, LintFinding, finding_for
-from linter.questions import has_vocabulary, iter_answerable, question_search_text
+from linter.pcodes import area_of, looks_like_one
+from linter.questions import (
+    has_vocabulary,
+    iter_answerable,
+    normalize_text,
+    question_search_text,
+)
 from linter.registry import lint_check
 
 _LISTED = 8
@@ -189,9 +194,7 @@ def check_indicator_weights(schema: FormSchema, ctx: LintContext) -> Iterable[Li
 
 # --- P-codes -------------------------------------------------------------------
 
-# A country's letters, then digits: HT0811 (OCHA, guidance on P-codes).
-_PCODE = re.compile(r"[A-Z]{2,3}\d{1,12}")
-_PCODE_SOURCE = "OCHA, Common Operational Datasets"
+_PCODE_SOURCE = "OCHA, Global P-code List"
 _AREAS = (
     "admin1", "admin2", "admin3", "admin4", "adm1", "adm2", "adm3", "adm4", "admin 1", "admin 2",
     "admin 3", "admin 4", "region", "province", "governorate", "state", "district", "county",
@@ -212,21 +215,10 @@ def _areas(schema: FormSchema, question: Question) -> list[Choice]:
     ]
 
 
-def _is_pcode(code: str) -> bool:
-    return _PCODE.fullmatch(code.strip().upper()) is not None
-
-
-def _coded(codes: list[str]) -> bool:
-    """Whether a list goes by P-codes: most of it, from one country or a few."""
-    shaped = [code for code in codes if _is_pcode(code)]
-    countries = {re.sub(r"\d", "", code.upper()) for code in shaped}
-    return (
-        len(shaped) >= max(_ENOUGH, _MOSTLY * len(codes))
-        and len(countries) * _ENOUGH <= len(shaped)
-        and len({len(code) for code in shaped}) <= 3
-        # E01, HH12: short codes a team numbers itself.
-        and min(len(code) for code in shaped) >= 4
-    )
+def _goes_by_pcodes(codes: list[str]) -> bool:
+    """Whether nearly all of a list is on OCHA's. One that isn't may be older, or a team's own."""
+    known = sum(area_of(code) is not None for code in codes)
+    return known >= max(_ENOUGH, _MOSTLY * len(codes))
 
 
 def _asked_areas(schema: FormSchema) -> list[Question]:
@@ -241,27 +233,31 @@ def _asked_areas(schema: FormSchema) -> list[Question]:
 
 @lint_check("pcode_inconsistent", severity="warning", tags=("standards", "pcodes"))
 def check_pcode_inconsistent(schema: FormSchema, ctx: LintContext) -> Iterable[LintFinding]:
-    """In a list that goes by P-codes: options without one, doubles, and areas in the wrong parent."""
-    del ctx
+    """In a list that goes by P-codes, what doesn't match OCHA's."""
     done = set()
     for question in _asked_areas(schema):
         if question.list_name in done:
             continue
         done.add(question.list_name)
         areas = _areas(schema, question)
-        codes = [choice.name for choice in areas]
-        if not _coded(codes):
+        if not _goes_by_pcodes([choice.name for choice in areas]):
             continue
-        problems = []
-        if odd := [code for code in codes if not _is_pcode(code)]:
-            problems.append(f"Not P-codes: {_some([f'`{code}`' for code in odd])}.")
         labels: dict[str, set[str]] = {}
         for choice in areas:
-            labels.setdefault(choice.name, set()).add(choice.label_for())
-        if twice := [code for code, names in labels.items() if len(names) > 1]:
-            problems.append(f"Used for several areas: {_some([f'`{code}`' for code in twice])}.")
-        if strays := _strays(areas):
-            problems.append(f"Listed under another area than their code says: {_some(strays)}.")
+            labels.setdefault(choice.name, set()).add(choice.label_for(ctx.language))
+        problems = [
+            f"{what}: {_some(codes)}."
+            for what, codes in (
+                ("Not on OCHA's list", [f"`{c}`" for c in labels if area_of(c) is None]),
+                (
+                    "Used for several areas",
+                    [f"`{code}`" for code, names in labels.items() if len(names) > 1],
+                ),
+                ("Code of another area", _swapped(areas)),
+                ("In another area on OCHA's list", _strays(areas)),
+            )
+            if codes
+        ]
         if problems:
             yield finding_for(
                 "pcode_inconsistent",
@@ -273,27 +269,51 @@ def check_pcode_inconsistent(schema: FormSchema, ctx: LintContext) -> Iterable[L
                     "P-codes join survey data to maps, population figures and other surveys. An "
                     f"area with a wrong code is lost in the join. Source: {_PCODE_SOURCE}."
                 ),
-                suggested_fix="Compare the list with the country's administrative boundaries on HDX.",
+                suggested_fix=(
+                    "Compare these options with the P-code list on HDX: "
+                    "https://data.humdata.org/dataset/global-pcodes"
+                ),
             )
 
 
-def _strays(areas: list[Choice]) -> list[str]:
-    """Areas whose code doesn't start with their parent's, where nearly all others' do."""
-    columns = Counter(
-        column
-        for choice in areas
-        for column, value in choice.columns().items()
-        if _is_pcode(value) and len(value) < len(choice.name)
-    )
-    for column, filled in columns.items():
-        if filled < _MOSTLY * len(areas):
+def _swapped(areas: list[Choice]) -> list[str]:
+    """
+    Options labelled with the name of another area of the same list. A name that is
+    only spelled differently says nothing.
+    """
+    on_list = {choice.name: area for choice in areas if (area := area_of(choice.name))}
+    called: dict[str, set[str]] = {}
+    for code, area in on_list.items():
+        called.setdefault(normalize_text(area.name), set()).add(code)
+    found = []
+    for choice in areas:
+        if choice.name not in on_list:
             continue
-        under = [(choice.name, choice.columns().get(column, "")) for choice in areas]
-        under = [(code, parent) for code, parent in under if _is_pcode(code) and _is_pcode(parent)]
-        strays = [(c, p) for c, p in under if not c.upper().startswith(p.upper())]
-        if strays and len(strays) <= (1 - _MOSTLY) * len(under):
-            return [f"`{code}` under `{parent}`" for code, parent in strays]
-    return []
+        names = {normalize_text(label) for label in choice.label.values()} - {""}
+        if normalize_text(on_list[choice.name].name) in names:
+            continue
+        # Two areas can share a name: then it can't be told which is meant.
+        meant = {code for name in names for code in called.get(name, ())}
+        if len(meant) == 1:
+            found.append(f"`{choice.name}` ({choice.label_for()} is `{meant.pop()}`)")
+    return found
+
+
+def _strays(areas: list[Choice]) -> list[str]:
+    """Areas the form lists under one area and OCHA under another."""
+    found = {}
+    for choice in areas:
+        area = area_of(choice.name)
+        for value in choice.columns().values():
+            parent = area_of(value)
+            if (
+                area
+                and parent
+                and parent.code.count(".") < area.code.count(".")
+                and not area.is_in(parent)
+            ):
+                found[choice.name] = f"`{choice.name}` under `{value}`"
+    return list(found.values())
 
 
 @lint_check("no_pcodes", severity="info", tags=("standards", "pcodes"))
@@ -313,7 +333,7 @@ def check_no_pcodes(schema: FormSchema, ctx: LintContext) -> Iterable[LintFindin
     if (
         not areas
         or sum(choice.name.isdigit() for choice in areas) > len(areas) / 2
-        or any(_is_pcode(choice.name) and len(choice.name) >= 4 for choice in areas)
+        or any(looks_like_one(choice.name) for choice in areas)
         or any("pcode" in re.sub(r"[^a-z]", "", key.lower()) for c in areas for key in c.columns())
         or any("pcode" in name.lower().replace("_", "") for name in _names(schema))
     ):
@@ -331,8 +351,8 @@ def check_no_pcodes(schema: FormSchema, ctx: LintContext) -> Iterable[LintFindin
             f"spellings. Source: {_PCODE_SOURCE}."
         ),
         suggested_fix=(
-            "Where the country has them, use the P-codes from its administrative boundaries on HDX "
-            "as the option names."
+            "Where the country has them, use the P-codes on HDX as the option names: "
+            "https://data.humdata.org/dataset/global-pcodes"
         ),
     )
 
