@@ -29,6 +29,7 @@ from linter.expressions import (
     required_choice_equalities,
     unresolved_references,
 )
+from linter.indicators import day_questions
 from linter.models import LintContext, LintFinding, finding_for
 from linter.questions import (
     NUMERIC_TYPES,
@@ -211,12 +212,13 @@ def check_dk_not_exclusive(schema: FormSchema, ctx: LintContext) -> Iterable[Lin
 def check_unbounded_numeric(schema: FormSchema, ctx: LintContext) -> Iterable[LintFinding]:
     findings: list[LintFinding] = []
     dont_know = _dont_know_number(schema)
+    of_seven_days = day_questions(schema)
     for question in iter_answerable(schema):
         if question.type not in NUMERIC_TYPES:
             continue
         if question.constraint or question.calculation:
             continue
-        upper = _inferred_numeric_upper(question)
+        upper = 7 if question.path in of_seven_days else _inferred_numeric_upper(question)
         if upper is not None:
             suggested = f". >= 0 and . <= {upper}"
             if dont_know:

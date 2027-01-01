@@ -95,6 +95,7 @@ When their needs conflict, the reviewer's daily loop comes first. **Decided** (2
 | Phones | Nobody is blocked. Review, progress and call sheets work well; settings can say "best on a computer" (2026-12-26). |
 | Outliers | Automatic limits by default. Method, threshold and log scale under Advanced. |
 | Form check and pre-test | One thing to users (2026-12-28): one check, one list of what to fix, never which method found it. Seeing the survey with data in it is a test copy (2026-12-26), offered from the empty Submissions page and the form check. On "Test your form", "Generate simulated responses" leads into the app, to a survey made from the form and filled as it is generated (2026-12-29). |
+| What the form check may claim | An error only when the form's own logic proves it. A standard (an indicator, P-codes) only when the form is recognised as using it, with the source named. Limits that come from the survey's design, such as who is sampled where, are not form errors (Paul, 2027-01-01). Built from the discussion, not yet confirmed word for word. |
 | Pre-test respondents | Rule-made answers aren't good enough for open questions; a cheap AI model writes those. Sample data only: what they run into is never listed as a problem with the form, because a limit can come from the survey's design. **Decided** (2027-01-01). |
 | AI review of translated answers | Reads the original answer, not the translation. |
 | Kobo translations | Never replaced silently. Out-of-date ones are counted, and redone when the owner asks. |

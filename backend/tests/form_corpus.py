@@ -392,6 +392,8 @@ SOUND = [
             c("services", "bank", "Bank"),
             c("services", "none", "None"),
         ],
+        # A suggestion, not a fault.
+        expected=[("no_pcodes", "region")],
     ),
     interview(
         "words that are not what they look like",
@@ -494,6 +496,7 @@ FAULTY = [
         ],
         expected=[
             ("no_options", "district"),
+            ("no_pcodes", "region"),
             ("dk_not_exclusive", "needed"),
             ("always_shown", "impact"),
         ],
@@ -561,4 +564,214 @@ FAULTY = [
     ),
 ]
 
-ALL = [*SOUND, *FAULTY]
+# --- standard indicators and P-codes ------------------------------------------
+
+_WFP = {
+    "FCSStap": "Cereals, grains, roots and tubers (rice, pasta, bread, potato)",
+    "FCSPulse": "Pulses, legumes, nuts and seeds (beans, peanuts, lentils)",
+    "FCSDairy": "Milk and other dairy products (yoghurt, cheese; not butter or milk in tea)",
+    "FCSPr": "Meat, fish and eggs (goat, beef, chicken, fish, eggs)",
+    "FCSVeg": "Vegetables and leaves (spinach, onion, tomatoes)",
+    "FCSFruit": "Fruits (banana, apple, mango)",
+    "FCSFat": "Oil, fat and butter (vegetable oil, ghee)",
+    "FCSSugar": "Sugar, or sweets (sugar, honey, jam, sugary drinks)",
+    "FCSCond": "Condiments and spices (tea, coffee, salt, fish powder, milk in tea)",
+}
+_WFP_WEIGHTS = dict(zip(_WFP, (2, 3, 4, 4, 1, 1, 0.5, 0.5), strict=False))
+_COPING = {
+    "rCSILessQlty": ("Rely on less preferred and less expensive food", 1),
+    "rCSIBorrow": ("Borrow food or rely on help from a relative or friend", 2),
+    "rCSIMealSize": ("Limit portion size of meals at mealtimes", 1),
+    "rCSIMealAdult": ("Restrict consumption by adults so that small children can eat", 3),
+    "rCSIMealNb": ("Reduce the number of meals eaten in a day", 1),
+}
+
+
+def _days(labels: dict[str, str], constraint: str = _DAYS, **instead: str) -> list[dict[str, Any]]:
+    """A question on a number of days for each label. ``instead``: another label for some."""
+    return [
+        q("integer", name, label=label, required="yes", constraint=constraint)
+        for name, label in {**labels, **instead}.items()
+    ]
+
+
+def _ask(days: str) -> dict[str, Any]:
+    text = f"Over the last {days}, on how many days did your household eat the following foods?"
+    return q("note", "ask_foods", label=text)
+
+
+def _without(*names: str) -> dict[str, str]:
+    return {name: label for name, label in _WFP.items() if name not in names}
+
+
+def _sum(weights: dict[str, float]) -> str:
+    return " + ".join(f"${{{name}}} * {weight}" for name, weight in weights.items())
+
+
+def _own_names(labels: dict[str, str]) -> dict[str, str]:
+    """The same questions, numbered by the team."""
+    return {f"f{n}": label for n, label in enumerate(labels.values(), 1)}
+
+
+def _places(*districts: tuple[str, str, str]) -> list[dict[str, Any]]:
+    return [
+        c("regions", "XA01", "North"),
+        c("regions", "XA02", "South"),
+        *({**c("districts", code, name), "adm1": region} for code, name, region in districts),
+    ]
+
+
+_CASCADE = [
+    q("select_one regions", "admin1", label="Region", required="yes"),
+    q(
+        "select_one districts",
+        "admin2",
+        label="District",
+        required="yes",
+        choice_filter="adm1 = ${admin1}",
+    ),
+]
+_DISTRICTS = [
+    ("XA0101", "Alder", "XA01"),
+    ("XA0102", "Birch", "XA01"),
+    ("XA0103", "Cedar", "XA01"),
+    ("XA0201", "Elm", "XA02"),
+    ("XA0202", "Fir", "XA02"),
+]
+
+STANDARDS = [
+    interview(
+        "the standard food and coping modules, scored as defined",
+        _ask("7 days"),
+        *_days(_WFP),
+        q(
+            "integer",
+            "FCSNPrEggs",
+            label="Of which, eggs",
+            relevant="${FCSPr} > 0",
+            constraint=_DAYS,
+        ),
+        q("calculate", "FCS", calculation=_sum(_WFP_WEIGHTS)),
+        q("calculate", "fcs_any", calculation=_sum(dict.fromkeys(_WFP, 1))),
+        q("note", "ask_coping", label="During the last 7 days, on how many days did you have to:"),
+        *_days({name: label for name, (label, _) in _COPING.items()}),
+        q("calculate", "rCSI", calculation=_sum({n: w for n, (_, w) in _COPING.items()})),
+    ),
+    interview(
+        "the food module in French",
+        q(
+            "note",
+            "intro",
+            label="Combien de jours, au cours des 7 derniers jours, avez-vous mangé :",
+        ),
+        *_days(
+            {
+                "a1": "Céréales et tubercules",
+                "a2": "Légumineuses et noix",
+                "a3": "Légumes et feuilles",
+                "a4": "Fruits",
+                "a5": "Viande, poisson et œufs",
+                "a6": "Lait et produits laitiers",
+                "a7": "Huile, graisse et beurre",
+                "a8": "Sucre et sucreries",
+                "a9": "Condiments et épices",
+            }
+        ),
+    ),
+    interview(
+        "food asked about in other ways",
+        *[
+            q("select_one yn", f"hdds_{n}", label=f"Yesterday, did anyone eat {label}")
+            for n, label in enumerate(_WFP.values())
+        ],
+        *[
+            q("decimal", f"price_{n}", label=f"Price of {label}", constraint=". >= 0")
+            for n, label in enumerate(_WFP.values())
+        ],
+        q("note", "month", label="In the last 30 days, on how many days did you eat:"),
+        *_days(
+            {"m1": "Meat", "m2": "Fruit", "m3": "Milk", "m4": "Vegetables"}, ". >= 0 and . <= 30"
+        ),
+    ),
+    interview(
+        "a food group left out of the score",
+        _ask("7 days"),
+        *_days(_without("FCSDairy")),
+        expected=[("indicator_part_missing", "FCSStap")],
+    ),
+    interview(
+        "a food group asked in words the check doesn't know",
+        _ask("7 days"),
+        *_days(_own_names(_without("FCSDairy") | {"x": "Kefir and labneh"})),
+    ),
+    interview(
+        "two food groups in one question, in a module that doesn't give its name",
+        _ask("7 days"),
+        *_days(_own_names(_without("FCSVeg", "FCSFruit") | {"both": "Vegetables and fruits"})),
+        expected=[("indicator_part_missing", "f1")],
+    ),
+    interview(
+        "foods eaten in the last month",
+        _ask("30 days"),
+        *_days(_WFP, ". >= 0 and . <= 30"),
+        expected=[("indicator_recall", "FCSStap"), ("indicator_days_over_7", "FCSStap")],
+    ),
+    interview(
+        "condiments counted in the score, and dairy and pulses swapped",
+        _ask("7 days"),
+        *_days(_WFP),
+        q(
+            "calculate",
+            "fcs_score",
+            calculation=_sum({**_WFP_WEIGHTS, "FCSDairy": 3, "FCSPulse": 4, "FCSCond": 1}),
+        ),
+        q("calculate", "fcs_share", calculation="${fcs_score} div 112"),
+        expected=[("indicator_weights", "fcs_score")],
+    ),
+    interview(
+        "every coping strategy counted the same",
+        *_days({name: label for name, (label, _) in _COPING.items()}),
+        q("calculate", "rcsi_score", calculation=_sum(dict.fromkeys(_COPING, 1))),
+        expected=[("indicator_weights", "rcsi_score")],
+    ),
+    interview(
+        "districts that go by P-codes",
+        *_CASCADE,
+        choices=_places(*_DISTRICTS),
+    ),
+    interview(
+        "a P-code mistyped, one used twice and one in the wrong region",
+        *_CASCADE,
+        choices=_places(
+            *_DISTRICTS,
+            ("XA0104", "Dogwood", "XA01"),
+            ("XA0203", "Gum", "XA02"),
+            ("XA0204", "Hazel", "XA02"),
+            ("XA0204", "Ivy", "XA02"),
+            ("XA0205", "Juniper", "XA01"),
+            ("maple", "Maple", "XA02"),
+        ),
+        expected=[("pcode_inconsistent", "admin2")],
+    ),
+    interview(
+        "who is interviewed where comes from the sampling design",
+        *_CASCADE,
+        q(
+            "select_one trades",
+            "trade",
+            label="Trade",
+            required="yes",
+            choice_filter="contains(districts, ${admin1})",
+        ),
+        q("text", "crops", relevant="${trade} = 'farmer'"),
+        q("text", "goods", relevant="${trade} = 'trader'"),
+        choices=[
+            *_places(*_DISTRICTS),
+            {**c("trades", "tailor", "Tailor"), "districts": "XA01 XA02"},
+            {**c("trades", "farmer", "Farmer"), "districts": "XA01"},
+            {**c("trades", "trader", "Trader"), "districts": "XA02"},
+        ],
+    ),
+]
+
+ALL = [*SOUND, *FAULTY, *STANDARDS]
