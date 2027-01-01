@@ -59,8 +59,9 @@ const McpAccessSection: React.FC<McpAccessSectionProps> = ({
           </label>
           <p className="text-xs text-gray-500 dark:text-gray-400">
             Team members with access to this survey can connect their own AI assistant (like Claude, ChatGPT or Gemini)
-            to read the form, answer summaries, flagged submissions&apos; findings and enumerators&apos; results, never
-            whole submissions. Editors can also test or add checks, and approve or flag submissions.
+            to read the form, answer summaries, progress, flagged submissions&apos; findings and enumerators&apos;
+            results, never whole submissions. Editors can also test or add checks, approve or flag submissions, and make
+            test copies.
           </p>
           {!isOwner && (
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
