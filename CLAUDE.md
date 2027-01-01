@@ -16,6 +16,6 @@ This repository is public. Never write an unfixed weakness, a secret or real sur
 
 ## Before a pull request
 
-- Backend, from `backend/`: `ruff check .`, `ruff format --check .`, `pyright`, `pytest`
+- Backend, from `backend/`: `ruff check .`, `ruff format --check .`, `pyright`, `pytest -n auto`
 - Frontend, from the root: `npm run format:check`, `npx tsc --noEmit`, `npx knip`, `npm test`
 - Before you open or update a pull request that changes what the app does or shows, check it in the running app with the `verify` skill, if `.claude/skills/verify` exists.
