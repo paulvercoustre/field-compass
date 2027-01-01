@@ -6,6 +6,8 @@ replies or errors, standing in for endpoints that differ in what they accept.
 """
 
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -313,6 +315,29 @@ class TestSteppingDown:
             _call(endpoint)
         assert raised.value.category == BAD_REQUEST
         assert len(endpoint.requests) == 1
+
+    @pytest.mark.parametrize(
+        ("refuses", "rejection"),
+        [
+            ("temperature", "'temperature' does not support 0.2 with this model."),
+            ("max_completion_tokens", "Unsupported parameter: 'max_completion_tokens'."),
+        ],
+    )
+    def test_calls_side_by_side_all_learn_from_the_first(self, refuses, rejection):
+        """Simulated respondents are written by several calls at once, on one profile."""
+        together = threading.Barrier(4, timeout=5)
+
+        class Endpoint(FakeEndpoint):
+            def _create(self, **request):
+                if refuses in request:
+                    together.wait()  # each was sent before any was rejected
+                    raise _rejected(rejection)
+                return _reply('{"answer": "yes"}')
+
+        provider = ResolvedProvider(api_key="sk-test", model="some-model")
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            calls = [pool.submit(_call, Endpoint(), provider) for _ in range(4)]
+        assert [call.result()[0] for call in calls] == [{"answer": "yes"}] * 4
 
 
 class TestReplies:
