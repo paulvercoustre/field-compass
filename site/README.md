@@ -189,6 +189,9 @@ lose the CSP.
   goes.
 - **Our own logo** is `site/logo.svg`, and `site/logo.png` (512 px) made from it,
   so directory listings can link to it. Keep both addresses working.
+  `site/favicon.svg` is a simpler drawing for browser tabs. The app has the
+  same two in `frontend/components/ui/Logo.tsx` and `index.html`, and emails
+  have `backend/services/email_logo.png` (80 px): change them together.
 - **Logo files** live in `site/logos/`. Three things to check on any new SVG,
   each of which silently breaks an `<img>`-loaded file:
   1. `xmlns="http://www.w3.org/2000/svg"` must be present. Inline in HTML the
