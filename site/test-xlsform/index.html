@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<!--
+  What the form test checks, for people who search for how to test an XLSForm.
+  Every "Test your form" button opens the test itself, in the app
+  (frontend/pages/FormTestPage.tsx): this page is never on the way to it.
+  Say only what the test does: backend/linter/checks and backend/pretest.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test your XLSForm for KoboToolbox before fieldwork — Field Compass</title>
+  <meta name="description" content="What to test in an XLSForm before fieldwork: skip logic, constraints, choice lists, consent, translations. Upload your form for KoboToolbox and see what to fix. Free, no account needed.">
+  <meta name="theme-color" content="#070b16">
+  <link rel="canonical" href="https://fieldcompass.org/test-xlsform/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Test your XLSForm for KoboToolbox before fieldwork">
+  <meta property="og:description" content="Simulated interviews follow your form’s skip logic and constraints and show what to fix. Free, no account needed.">
+  <meta property="og:url" content="https://fieldcompass.org/test-xlsform/">
+  <meta property="og:image" content="https://fieldcompass.org/link-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Field Compass. Data quality checks, with an AI layer you control. For KoboToolbox surveys. Free and open source.">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" href="/logo.png" sizes="512x512">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
+  <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="nav" id="nav">
+    <div class="container nav__inner">
+      <a class="brand" href="/" aria-label="Field Compass, home">
+        <img class="brand__mark" src="/logo.svg" alt="" width="34" height="34">
+        Field Compass
+      </a>
+
+      <nav class="nav__links" aria-label="Main">
+        <a href="https://app.fieldcompass.org/test-form">Test your form</a>
+        <a href="/#ai">AI you control</a>
+        <a href="/#start">What it does</a>
+        <a href="/#how">How it works</a>
+        <a href="/assistant/">AI assistants</a>
+      </nav>
+
+      <div class="nav__actions">
+        <a class="btn btn--quiet nav__login" href="https://app.fieldcompass.org">Log in</a>
+        <a class="btn btn--primary" href="https://app.fieldcompass.org/#register">Get started</a>
+        <!-- On phones, in place of the links above. -->
+        <details class="menu">
+          <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+          <nav class="menu__panel" aria-label="Menu">
+            <a href="https://app.fieldcompass.org/test-form">Test your form</a>
+            <a href="/#ai">AI you control</a>
+            <a href="/#start">What it does</a>
+            <a href="/#how">How it works</a>
+            <a href="/assistant/">AI assistants</a>
+            <a href="https://app.fieldcompass.org">Log in</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="container hero__grid">
+        <div>
+          <h1>Test your XLSForm <em>before fieldwork</em></h1>
+          <p class="hero__sub">
+            Upload your KoboToolbox form. Simulated interviews follow its skip logic and constraints,
+            and you get one list of what to fix.
+          </p>
+          <div class="hero__cta">
+            <a class="btn btn--primary btn--lg" href="https://app.fieldcompass.org/test-form">Test your form</a>
+          </div>
+          <p class="hero__note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+            <span>Free, no account needed. Your form isn’t stored.</span>
+          </p>
+        </div>
+
+        <!-- From the app's sample form (frontend/constants/sampleForm.ts). -->
+        <div class="review">
+          <div class="review__head"><strong>Sample household survey</strong><span class="review__note">To fix</span></div>
+          <div class="find" style="--at: 0.4s">
+            <div class="find__top"><strong>“How many minutes does it take to fetch water?” refuses every answer</strong></div>
+            <p>The question is required, so every interview stops there.</p>
+          </div>
+          <div class="find" style="--at: 1.2s">
+            <div class="find__top"><strong>“Which village?” can have no options to choose from</strong></div>
+            <p>No village is listed for the district East.</p>
+          </div>
+          <div class="find" style="--at: 2s">
+            <div class="find__top"><strong>“Which other source?” is never shown</strong></div>
+            <p>The question waits for <code>Other</code>, and the option’s code is <code>other</code>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--band" id="what-it-checks">
+      <div class="container">
+        <div class="section__head section__head--center section__head--wide">
+          <h2>What the test checks in your form</h2>
+          <p>Mistakes that are easy to make in an XLSForm, and hard to see by reading it.</p>
+        </div>
+        <div class="checked">
+          <div class="checked__group" id="stops">
+            <div>
+              <h3>What breaks an interview</h3>
+              <p>The form uploads to Kobo without an error, then goes wrong in front of a respondent.</p>
+            </div>
+            <ul>
+              <li><h4>A question that refuses every answer</h4><p>With the constraint <code>. &lt; 0 and . &gt; 300</code>, no number is accepted. If the question is required, every interview ends there.</p></li>
+              <li><h4>A choice list with nothing to choose</h4><p>A choice filter shows the villages of the chosen district, and one district has no villages in the list.</p></li>
+              <li><h4>A question that never appears</h4><p>The condition is <code>${water} = 'Other'</code>, but the option’s code is <code>other</code>.</p></li>
+            </ul>
+          </div>
+          <div class="checked__group" id="wrong">
+            <div>
+              <h3>What collects the wrong data</h3>
+              <p>The interview goes well, and the problem shows up during analysis.</p>
+            </div>
+            <ul>
+              <li><h4>Questions that continue after consent is refused</h4><p>A respondent says no, and the form still asks for their answers.</p></li>
+              <li><h4>A condition that is always true</h4><p>A question meant for some people is asked of everyone.</p></li>
+              <li><h4>A calculation that uses a missing question</h4><p>A question was renamed, and the calculation still has its old name.</p></li>
+              <li><h4>Numbers and dates with no limits</h4><p>An age of 250 or a birth date in the future is accepted.</p></li>
+              <li><h4>“Don’t know” chosen together with real answers</h4><p>In a question with several answers, nothing prevents someone from choosing both.</p></li>
+              <li><h4>Several codes for “don’t know”</h4><p>The code is <code>-99</code> in one list and <code>98</code> in another, so a filter on one misses the other.</p></li>
+            </ul>
+          </div>
+          <div class="checked__group" id="missing">
+            <div>
+              <h3>What is missing from the form</h3>
+              <p>What the form doesn’t record in the first interviews is lost.</p>
+            </div>
+            <ul>
+              <li><h4>The audit log</h4><p>Without a row of type <code>audit</code>, you can’t see how long each question took.</p></li>
+              <li><h4>The enumerator and the interview date</h4><p>You need both to follow up with your team and to check the collection period.</p></li>
+              <li><h4>Answers that identify the interview</h4><p>Consent, enumerator and case ID questions that can be left blank.</p></li>
+              <li><h4>Translations</h4><p>Questions and options with no label in one of the form’s languages.</p></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="container">
+        <div class="section__head section__head--center section__head--wide">
+          <h2>From upload to a corrected form</h2>
+        </div>
+        <div class="steps">
+          <div class="step">
+            <div class="step__num">1</div>
+            <h3>Upload your form</h3>
+            <p>Choose the XLSForm you use in Kobo, or start with a sample form.</p>
+          </div>
+          <div class="step">
+            <div class="step__num">2</div>
+            <h3>See what to fix</h3>
+            <p>Each problem names the question and the cause. What stops an interview comes first.</p>
+          </div>
+          <div class="step">
+            <div class="step__num">3</div>
+            <h3>Correct and test again</h3>
+            <p>Upload the corrected form to see that each problem is gone.</p>
+          </div>
+        </div>
+        <p class="assure">With a free account, simulated respondents, written by AI, also answer your open questions.</p>
+      </div>
+    </section>
+
+    <section class="section section--band" id="faq">
+      <div class="container faq">
+        <div class="section__head section__head--center">
+          <h2>Questions about the form test</h2>
+        </div>
+        <div>
+          <details open>
+            <summary>Kobo accepts my form. Do I still need to test it?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <p>Yes. Kobo checks that a form can be opened and filled in. A form can pass and still have a question no one sees, or a constraint that refuses every answer.</p>
+          </details>
+          <details>
+            <summary>Does the test replace a pilot?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <p>No. The test finds mistakes in the form’s logic, so your pilot can focus on what needs real people: whether questions are understood, translations, and the length of the interview.</p>
+          </details>
+          <details>
+            <summary>Which file do I upload?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <p>The .xlsx file of your form. If you built your form in Kobo, open the project’s form and choose Download XLS.</p>
+          </details>
+          <details>
+            <summary>Is my form stored?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <p>No. Your form’s questions and logic are sent for the test and are not stored. If you create an account and generate simulated responses, your form is saved there as a survey, until you delete the survey. <a href="/privacy/">Privacy notice</a></p>
+          </details>
+          <details>
+            <summary>What if part of my form can’t be tested?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <p>The result lists it as not tested, so you know what to try by hand.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="cta">
+          <h2>Start fieldwork with a form that works</h2>
+          <p>Upload your form and see what to fix.</p>
+          <div class="cta__actions">
+            <a class="btn btn--primary btn--lg" href="https://app.fieldcompass.org/test-form">Test your form</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <a class="brand" href="/">
+        <img class="brand__mark" src="/logo.svg" alt="" width="34" height="34">
+        Field Compass
+      </a>
+
+      <nav class="footer__links" aria-label="Footer">
+        <a href="https://app.fieldcompass.org/test-form">Test your form</a>
+        <a href="/test-xlsform/">What the form test checks</a>
+        <a href="/assistant/">AI assistants</a>
+        <a href="https://github.com/paulvercoustre/field-compass">GitHub</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="/dpa/">Data processing agreement</a>
+        <a href="mailto:support@fieldcompass.org">Contact</a>
+      </nav>
+
+      <p class="footer__note">© 2026 Field Compass · MIT licensed</p>
+    </div>
+  </footer>
+
+  <script src="/main.js" defer></script>
+</body>
+</html>

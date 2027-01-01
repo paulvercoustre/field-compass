@@ -96,10 +96,16 @@ export const pretestForm = (surveyId: string, labelColumn?: string | null) =>
     'Could not pre-test this form.'
   );
 
+/** A survey just filled with simulated interviews. */
+export interface TestCopy {
+  survey_id: string;
+  survey_name: string;
+}
+
 /** A test copy of the survey, full of simulated interviews. With the AI, it counts as one AI request. */
 export const makeTestCopy = (surveyId: string, withAi: boolean) =>
   orMessage(
-    request<{ survey_id: string; survey_name: string }>(`/api/surveys/${surveyId}/test-copies`, {
+    request<TestCopy>(`/api/surveys/${surveyId}/test-copies`, {
       method: 'POST',
       body: JSON.stringify({ with_ai: withAi }),
     }),

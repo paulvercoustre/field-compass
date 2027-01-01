@@ -41,7 +41,7 @@ from mcp.server.auth.provider import ProviderTokenVerifier
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp_types import Tool
+from mcp_types import Icon, Tool
 from pydantic import AnyHttpUrl
 from starlette.applications import Starlette
 from starlette.requests import Request as StarletteRequest
@@ -122,6 +122,10 @@ def _with_types(schema: Any, definitions: dict[str, Any]) -> Any:
     return typed
 
 
+# The website's copy: assistants fetch it from outside, whatever host the app runs on.
+LOGO = Icon(src="https://fieldcompass.org/logo.png", mime_type="image/png", sizes=["512x512"])
+
+
 class FieldCompassServer(MCPServer):
     async def list_tools(self) -> list[Tool]:
         return [
@@ -147,6 +151,7 @@ def build_server() -> MCPServer:
             title="Field Compass",
             instructions=INSTRUCTIONS,
             website_url="https://fieldcompass.org",
+            icons=[LOGO],
             auth_server_provider=provider,
             auth=AuthSettings(
                 issuer_url=issuer,
@@ -174,6 +179,7 @@ def build_server() -> MCPServer:
             title="Field Compass",
             instructions=INSTRUCTIONS,
             website_url="https://fieldcompass.org",
+            icons=[LOGO],
             token_verifier=ProviderTokenVerifier(provider),
             auth=AuthSettings(
                 issuer_url=issuer,

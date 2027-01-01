@@ -230,8 +230,8 @@ this as a demo-only mode and do not create real user accounts on it.
 
 ## 9) Automatic deploys from CI
 
-Pushes to `main` deploy themselves once `test-and-lint`, `build-docker` and
-`test-in-docker` have all passed (see `.github/workflows/ci-cd.yml`). A failure
+Pushes to `main` deploy themselves once `test-and-lint`, `frontend` and
+`build-docker` have all passed (see `.github/workflows/ci-cd.yml`). A failure
 anywhere upstream skips the deploy entirely.
 
 The pipeline SSHes in as a dedicated key that is **pinned to the deploy script

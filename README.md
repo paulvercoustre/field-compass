@@ -9,7 +9,7 @@ Field Compass pulls submissions from a Kobo project, checks each one against the
 - **Audio transcription and translation:** recordings are transcribed (ElevenLabs) and answers translated. Both can be sent back to Kobo.
 - **Form check:** before fieldwork, one list of what to fix in the form and its quality checks: questions no one reaches, good answers the form refuses, missing limits and translations, checks that never fire. It reads the form, then runs simulated interviews through it.
 - **Test copy:** the survey filled with about 100 simulated interviews, to see every page with data in it. AI can write the simulated respondents, open answers included. The survey itself and Kobo are not touched.
-- **Test your form:** at `/test-form`, anyone can upload an XLSForm for the same form check, without an account.
+- **Test your form:** at `/test-form`, anyone can upload an XLSForm for the same form check, without an account. With one, "Generate simulated responses" makes a survey from the form and opens it in the app, filled with data.
 - **Review and follow-up:** approve or flag submissions (synced to Kobo's validation status), see progress against targets, and follow each enumerator's results.
 - **Teams:** surveys are shared with editors and viewers by email; someone without an account is sent an invitation. AI features run on each owner's own API key, or on a monthly allowance included per user.
 
@@ -76,7 +76,7 @@ The ones you're most likely to set:
 pip install -r requirements.txt
 ruff check . && ruff format --check .
 pyright
-DATABASE_URL=sqlite:///:memory: pytest
+DATABASE_URL=sqlite:///:memory: pytest -n auto
 
 # Frontend (from the repository root)
 npx tsc --noEmit

@@ -10,7 +10,8 @@ site/
 ├── terms/       # terms of service, accepted at sign-up
 ├── dpa/         # data processing agreement, accepted at sign-up
 ├── assistant/   # connecting an AI assistant (MCP), one section per assistant
-├── test-your-form/ # what the free form test finds; the test is a page of the app
+├── test-xlsform/ # what the form test checks, for search engines; the test is in the app
+├── _redirects   # old addresses (a Cloudflare file)
 ├── 404.html     # an address that doesn't exist (wrangler.jsonc)
 ├── sitemap.xml  # the pages search engines should know; add a new page here
 ├── link-preview.png  # what a shared link shows, made from link-preview.html
@@ -107,7 +108,7 @@ pipeline, so nothing else notices when that deploy breaks.
 It asserts, with retries to allow for Cloudflare's build finishing after the
 workflow starts: the page returns 200; it is the marketing page and not the app
 shell; the CSP and framing headers are present; the CTAs point at the app with
-no placeholder host left behind; `/privacy/`, `/terms/`, `/dpa/`, `/assistant/` and `/test-your-form/` are served;
+no placeholder host left behind; `/privacy/`, `/terms/`, `/dpa/`, `/assistant/` and `/test-xlsform/` are served; `/test-your-form/` leads to the form test;
 and `set-app-url.sh`, `README.md` and `link-preview.html` still 404.
 
 It does **not** check that the newest commit is live — there is no build step
@@ -188,6 +189,17 @@ lose the CSP.
   goes.
 - **Our own logo** is `site/logo.svg`, and `site/logo.png` (512 px) made from it,
   so directory listings can link to it. Keep both addresses working.
+  `site/favicon.svg` is a simpler drawing for browser tabs. `favicon.ico` (the
+  simpler one at 16 and 32 px, the full one at 48) and `apple-touch-icon.png`
+  (180 px, square corners) are made from the two, for search engines, phones and
+  Claude's directory, which shows the icon of the connector's address. The app
+  serves the same four files from `public/`, draws the logo in
+  `frontend/components/ui/Logo.tsx`, and emails have
+  `backend/services/email_logo.png` (80 px): change them together.
+  `site/logo-mark.svg` and `logo-mark.png` (512 px, transparent) are the logo
+  without its square, for places that put icons in a frame of their own, in
+  light and dark: the Icon URL of Claude's directory listing is
+  `https://fieldcompass.org/logo-mark.png`.
 - **Logo files** live in `site/logos/`. Three things to check on any new SVG,
   each of which silently breaks an `<img>`-loaded file:
   1. `xmlns="http://www.w3.org/2000/svg"` must be present. Inline in HTML the
@@ -218,8 +230,7 @@ lose the CSP.
   wording and to being named by first name only.
 - **Light and dark.** The page follows the visitor's OS setting via
   `prefers-color-scheme`, the same mechanism as the app's `darkMode: 'media'`.
-  Light is the default. The sample findings on the form test page and the CTA
-  band stay dark in both themes -- they opt into a set of inverted tokens defined in
-  one block in `styles.css`. To
-  change a colour, edit the tokens at the top of `styles.css`; nothing below
-  hardcodes a palette value.
+  Light is the default. The CTA band stays dark in both themes: it opts into a
+  set of inverted tokens defined in one block in `styles.css`. To change a
+  colour, edit the tokens at the top of `styles.css`; nothing below hardcodes a
+  palette value.

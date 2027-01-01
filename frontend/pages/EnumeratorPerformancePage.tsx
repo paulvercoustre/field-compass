@@ -4,6 +4,7 @@ import { useSurvey } from '../contexts/SurveyContext';
 import { RequestedTab, useNavigation } from '../contexts/NavigationContext';
 import { FilterState, PerformanceData } from '../types';
 import { Spinner } from '../components/Spinner';
+import AskClaude from '../components/ai/AskClaude';
 import PageHeader from '../components/ui/PageHeader';
 import { UpdateNotices, UpdateStatus, useKoboUpdates } from '../components/activity/UpdateStatus';
 import CapabilityNotice from '../components/ui/CapabilityNotice';
@@ -126,6 +127,7 @@ const EnumeratorPerformancePage: React.FC<EnumeratorPerformancePageProps> = ({
         actions={
           <>
             <PeriodSelect value={period} onChange={setPeriod} />
+            <AskClaude topic="team" config={config} period={period} />
             <UpdateStatus updates={updates} />
           </>
         }

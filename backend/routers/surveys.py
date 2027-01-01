@@ -139,7 +139,8 @@ def get_surveys(
                 "is_owner": survey.user_id == current_user.user_id,
                 # Made-up submissions, to try the app (services/sample_survey.py).
                 "is_sample": sample_survey.is_sample(survey),
-                # The survey it is a made-up copy of (services/test_copies.py), or null.
+                # Filled with simulated responses (services/test_copies.py): the survey it
+                # copies, None for an uploaded form. Null for any other survey.
                 "test_copy": test_copies.mark_of(survey),
             }
         )

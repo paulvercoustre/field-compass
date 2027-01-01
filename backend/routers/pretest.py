@@ -103,9 +103,17 @@ def make_test_copy(
     A test copy of the survey, filled with made-up interviews and owned by the
     caller (services/test_copies.py). Editor access.
     """
+    made = copy_for_testing(db, survey, current_user, with_ai=payload.with_ai)
+    return TestCopy(survey_id=made.survey_id, survey_name=made.survey_name)
+
+
+def copy_for_testing(
+    db: DbSession, survey: SurveyConfig, current_user: User, *, with_ai: bool
+) -> SurveyConfig:
+    """The copy, for the app and for an assistant (mcp_server/copy_tools.py)."""
     try:
         test_copies.check_can_copy(db, survey, current_user)
-        provider = provider_for(db, survey, current_user, CHECKS) if payload.with_ai else None
+        provider = provider_for(db, survey, current_user, CHECKS) if with_ai else None
         config = test_copies.latest_form(survey, suggested_checks.live_form(survey, current_user))
         schema = schema_from_payload(config.get("kobo_tool"))
         if schema.is_empty:
@@ -113,30 +121,33 @@ def make_test_copy(
                 "This survey has no form yet. Read the form from the Kobo project first."
             )
         cast = None
-        if payload.with_ai:
-            cast = _written(db, survey, current_user, schema, config, provider)
-        made = test_copies.make(db, survey, current_user, config, cast)
+        if with_ai:
+            cast = cast_for(db, current_user, schema, config, survey=survey, provider=provider)
+        return test_copies.make(db, survey, current_user, config, cast)
     except test_copies.CantCopy as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
-    return TestCopy(survey_id=made.survey_id, survey_name=made.survey_name)
 
 
-def _written(
+def cast_for(
     db: DbSession,
-    survey: SurveyConfig,
     user: User,
     schema: FormSchema,
     config: dict[str, Any],
-    provider: ResolvedProvider | None,
+    *,
+    survey: SurveyConfig | None = None,
+    provider: ResolvedProvider | None = None,
 ) -> test_copies.Cast:
-    """The AI's respondents and open answers, written side by side and counted as one request."""
+    """
+    The AI's respondents and open answers, written side by side and counted as
+    one request. ``survey``: the one copied, None for an uploaded form.
+    """
     record = usage_recorder(
         db,
-        survey.survey_id,
+        survey.survey_id if survey else None,
         PRETEST,
         provider=provider,
         user_id=user.user_id,
-        billed_user_id=survey.user_id,
+        billed_user_id=survey.user_id if survey else user.user_id,
         merge_retries=True,
     )
     language = survey_label_language(config, schema.languages)

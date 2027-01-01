@@ -52,7 +52,7 @@ const PermissionBadge: React.FC<{ permission?: string }> = ({ permission }) => {
 /** Each test copy right after the survey it copies; with the survey not in the list, where it was. */
 const withCopies = (surveys: Survey[]): Survey[] => {
   const ids = new Set(surveys.map((s) => s.survey_id));
-  const isNested = (s: Survey) => Boolean(s.test_copy && ids.has(s.test_copy.of));
+  const isNested = (s: Survey) => Boolean(s.test_copy?.of && ids.has(s.test_copy.of));
   return surveys
     .filter((s) => !isNested(s))
     .flatMap((s) => [

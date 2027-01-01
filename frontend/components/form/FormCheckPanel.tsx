@@ -8,6 +8,8 @@ import {
   PretestRun,
   PretestRunSummary,
 } from '../../services/pretestApi';
+import { FORM_TEST_PATH } from '../../utils/appUrl';
+import { keepForm } from '../../utils/testForm';
 import MakeTestCopy from '../onboarding/MakeTestCopy';
 import { Spinner } from '../Spinner';
 import Banner from '../ui/Banner';
@@ -23,7 +25,7 @@ interface FormCheckPanelProps {
   /** Turning a finding into a quality check. */
   canAdopt: boolean;
   labelColumn?: string | null;
-  /** On a test copy: the survey it copies, or null when that one is gone. */
+  /** On a test copy: the survey it copies, or null when that one is gone or it was made from an uploaded form. */
   copyOf?: string | null;
   /** Checks without being asked when it is set and changes: a form just read from Kobo. */
   autoRunKey?: number;
@@ -49,6 +51,11 @@ const RunSelect: React.FC<{ runs: PretestRunSummary[]; value: string; onChange: 
     ))}
   </select>
 );
+
+const testCorrectedForm = () => {
+  keepForm(null); // the page opens ready for a file, not on the form as it was
+  window.location.assign(FORM_TEST_PATH);
+};
 
 const messageOf = (error: unknown, otherwise: string) => (error instanceof Error ? error.message : otherwise);
 
@@ -201,6 +208,8 @@ const FormCheckPanel: React.FC<FormCheckPanelProps> = ({
           actions={
             copyOf && canEdit ? (
               <MakeTestCopy surveyId={copyOf} label="Try again with the latest form" variant="secondary" />
+            ) : copyOf === null ? (
+              <Button onClick={testCorrectedForm}>Test the corrected form</Button>
             ) : undefined
           }
         />

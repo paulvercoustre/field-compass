@@ -202,6 +202,37 @@ const FLOWS = {
     assert(true, `formtest: a file that is no form is refused: "${await page.getByRole('alert').innerText()}"`);
   },
 
+  /** From a tested form into the app: a survey made from it, filled with simulated responses. */
+  async simulate({ open, assert }) {
+    const app = await open({ as: 'owner' });
+    const { page } = app;
+    await app.go('/test-form');
+    await page.getByRole('button', { name: /sample form/ }).click();
+    await page.getByRole('button', { name: 'Generate simulated responses' }).click();
+    await page.getByText('Generating simulated responses…').waitFor();
+    assert(new URL(page.url()).pathname === '/simulate', 'simulate: the button leads into the app at once');
+    await page.getByText('Test survey.').waitFor({ timeout: 60_000 });
+    const made = new URL(page.url()).pathname.split('/')[2];
+    const { body } = await app.api('GET', `/submissions/facets?survey_id=${made}`);
+    assert(body.tabs.all > 80, 'simulate: then its survey opens, full of simulated responses');
+    await until('the simulated responses to be checked', async () => {
+      await app.go(`/surveys/${made}/submissions`);
+      return page.getByRole('tab', { name: /^Needs review [1-9]/ }).isVisible();
+    });
+    await app.shot('flow-simulate');
+
+    await page.getByRole('button', { name: 'See what to fix' }).click();
+    await page.getByRole('button', { name: 'Test the corrected form' }).waitFor({ timeout: 60_000 });
+    await page.getByText('Widow, 68, lives alone').first().waitFor();
+    await app.shot('flow-simulate-fix', { fullPage: true });
+    assert(true, 'simulate: what to fix is listed, with who met it');
+
+    await page.getByRole('button', { name: 'Delete this test survey' }).click();
+    await page.getByRole('button', { name: 'Delete test survey', exact: true }).click();
+    await page.getByText('Test survey.').waitFor({ state: 'hidden' });
+    assert((await app.api('GET', `/surveys/${made}`)).status === 404, 'simulate: the survey can be deleted');
+  },
+
   /** The AI features, answered by the stand-in: what is sent, shown and refused, not how good the AI is. */
   async ai({ open, assert }) {
     const app = await open({ as: 'owner' });
@@ -249,7 +280,7 @@ const FLOWS = {
 };
 
 // The surveys they change: flows that share one take turns.
-const TURNS = [['signup'], ['formtest'], ['checks'], ['review', 'pull', 'ai']];
+const TURNS = [['signup'], ['formtest', 'simulate'], ['checks'], ['review', 'pull', 'ai']];
 
 const asked = process.argv.slice(2);
 if (asked.some((name) => !FLOWS[name])) {

@@ -308,7 +308,7 @@ const CustomChecks: React.FC<CustomChecksProps> = ({
 
       {panel === 'assistant' && (
         <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50/60 p-4 dark:border-gray-800 dark:bg-gray-950/40">
-          <AssistantPanel surveyName={surveyName} onClose={closePanel} />
+          <AssistantPanel surveyId={surveyId} surveyName={surveyName} onClose={closePanel} />
         </div>
       )}
 

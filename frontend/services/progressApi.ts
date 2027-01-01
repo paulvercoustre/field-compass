@@ -15,7 +15,7 @@ export interface Survey {
   /** A sample survey: made-up submissions, to try the app (backend/services/sample_survey.py). */
   is_sample?: boolean;
   /** A test copy of a survey, which is a sample survey too: the survey it copies, and which copy it is. */
-  test_copy?: { of: string; number: number } | null;
+  test_copy?: { of: string | null; number: number } | null;
 }
 
 export interface SurveyAccessEntry {

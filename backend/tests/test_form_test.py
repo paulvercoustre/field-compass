@@ -8,8 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from database.models import AIUsage, Base, SurveyConfig
-from pretest import writer
 from routers import form_test
+from services import test_copies
 from services.ai_service import ai_service
 from services.rate_limit import limiter
 from tests.lint_forms import HEALTHY, _choice, _q, form
@@ -47,8 +47,12 @@ def member(visitor):
     return visitor
 
 
-def _test(client, source, path="/api/form-test"):
-    return client.post(path, json={"form": source})
+def _test(client, source):
+    return client.post("/api/form-test", json={"form": source})
+
+
+def _survey(client, source, name="Households"):
+    return client.post("/api/form-test/survey", json={"form": source, "name": name})
 
 
 BROKEN = form(
@@ -71,8 +75,8 @@ class TestWithoutAnAccount:
         with TestingSessionLocal() as db:
             assert db.query(SurveyConfig).count() == 0
 
-    def test_ai_respondents_need_an_account(self, visitor):
-        assert _test(visitor, HEALTHY, "/api/form-test/people").status_code == 401
+    def test_simulated_responses_need_an_account(self, visitor):
+        assert _survey(visitor, HEALTHY).status_code == 401
 
     def test_a_sheet_with_no_questions_is_said_so(self, visitor):
         reply = _test(visitor, {"survey": [{"title": "not a form"}]})
@@ -124,8 +128,8 @@ class TestWithoutAnAccount:
         assert time.monotonic() - started < 10
 
 
-class TestWithAiRespondents:
-    def ask(self, client, *, remaining=30, source=HEALTHY):
+class TestASurveyFromTheForm:
+    def ask(self, client, *, remaining=30, source=HEALTHY, name="Households"):
         ai = _AI(_reply("a farmer", consent="yes", age="150"))
         with (
             patch.object(ai_service, "ai", ai),
@@ -133,27 +137,72 @@ class TestWithAiRespondents:
             patch("routers.ai.rule_requests_remaining", return_value=remaining),
             patch("pretest.writer.operator_provider", return_value=SimpleNamespace()),
         ):
-            return ai, _test(client, source, "/api/form-test/people")
+            return ai, _survey(client, source, name)
 
-    def test_they_are_interviewed_and_count_as_one_request(self, member):
+    def test_it_is_filled_with_simulated_responses(self, member):
         _, reply = self.ask(member)
-        assert reply.status_code == 200, reply.text
-        assert "answer_refused" in {p["kind"] for p in reply.json()["problems"]}
+        assert reply.status_code == 201, reply.text
+        survey_id = reply.json()["survey_id"]
+        row = next(r for r in member.get("/api/surveys").json() if r["survey_id"] == survey_id)
+        assert row["survey_name"] == "Households" and row["is_sample"] and row["is_owner"]
+        assert row["test_copy"] == {"of": None, "number": 1} and row["kobo_asset_id"] is None
+        listed = member.get("/api/submissions", params={"survey_id": survey_id, "review": "all"})
+        assert listed.json()["total"] > 50
+
+        [run] = member.get(f"/api/surveys/{survey_id}/pretest/runs").json()
+        kept = member.get(f"/api/surveys/{survey_id}/pretest/runs/{run['run_id']}").json()
+        assert "answer_refused" in {p["kind"] for p in kept["report"]["problems"]}
+
+    def test_it_counts_as_one_ai_request_of_the_person_asking(self, member):
+        self.ask(member)
         with TestingSessionLocal() as db:
             row = db.query(AIUsage).one()
             assert row.survey_id is None and row.user_id is not None
             assert row.billed_user_id == row.user_id
-            assert row.output_tokens == 2000 * len(writer.KINDS)
+
+    def test_no_enumerator_in_the_form_is_named(self, member):
+        choices = [_choice("team", "sam", "Sam Example"), _choice("team", "kim", "Kim Example")]
+        source = form(_q("select_one team", "enumerator_id"), _q("integer", "age"), choices=choices)
+        _, reply = self.ask(member, source=source)
+        assert reply.status_code == 201, reply.text
+        with TestingSessionLocal() as db:
+            made = db.query(SurveyConfig).one()
+            assert "Example" not in str(made.config_data)
+            assert made.config_data["core_identifiers"]["enumerator"] == "enumerator_id"
+
+    def test_each_is_new_with_a_name_of_its_own_up_to_a_limit(self, member):
+        names = [self.ask(member)[1].json()["survey_name"] for _ in range(2)]
+        assert names == ["Households", "Households (2)"]
+        with patch.object(test_copies, "MAX_COPIES", 2):
+            ai, reply = self.ask(member)
+        assert reply.status_code == 400 and "Delete one" in reply.json()["detail"]
+        assert ai.calls == []
+
+    def test_a_name_taken_meanwhile_in_another_tab(self, member):
+        self.ask(member)
+        with patch.object(test_copies, "_name", side_effect=["Households", "Households (2)"]):
+            _, reply = self.ask(member)
+        assert reply.status_code == 201 and reply.json()["survey_name"] == "Households (2)"
 
     def test_not_past_the_monthly_limit(self, member):
         ai, reply = self.ask(member, remaining=0)
         assert reply.status_code == 429 and "resets on 1 " in reply.json()["detail"]
         assert ai.calls == []
 
+    def test_not_before_the_address_is_confirmed(self, member):
+        with patch("services.email_confirmation.unconfirmed", return_value=True):
+            ai, reply = self.ask(member)
+        assert reply.status_code == 403 and ai.calls == []
+
     def test_a_form_too_long_for_the_ai_is_refused_before_it_is_asked(self, member):
         rows = [_q("text", f"q{n}") for n in range(form_test.MAX_AI_QUESTIONS + 1)]
         ai, reply = self.ask(member, source=form(*rows))
         assert reply.status_code == 413 and ai.calls == []
+
+    def test_a_form_too_large_to_store_is_refused(self, member):
+        with patch.object(test_copies, "MAX_FORM", 10):
+            ai, reply = self.ask(member)
+        assert reply.status_code == 400 and ai.calls == []
 
 
 def test_a_choice_list_is_read(visitor):

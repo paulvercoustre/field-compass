@@ -1,13 +1,15 @@
 """
 A survey's settings as an assistant reads and changes them
 (mcp_server/setup_tools.py): the identifiers, the "don't know" codes and
-options, the collection period, the interview length, and the built-in checks.
+options, the collection period, the collection targets, the interview length,
+and the built-in checks.
 
 Changes are checked the way the settings page checks them, and stored the way
 it stores them: a check's values are saved with its switch, as the page saves
 a section's keys together (frontend/utils/qualityCheckSettings.ts), and the
-stored submissions are checked again soon after (``save``). The sampling
-frame, AI review and open answers stay on the settings page.
+stored submissions are checked again soon after (``save``). Targets are stored
+as frontend/hooks/useCollectionTargets.ts stores them: one way of setting them
+replaces another. AI review and open answers stay on the settings page.
 
 Only a survey's owner changes its settings, as on the page.
 """
@@ -25,12 +27,22 @@ from sqlalchemy.orm import Session
 
 from database.models import SurveyConfig, User
 from etl.dk_utils import dk_numeric_codes, normalize_text_answer
+from linter.form_source import schema_from_payload
 from services import app_events, kobo_updates
+from services.progress import targets_by_combination
 from services.survey_config import (
+    SAMPLING_MODE_BY_VARIABLE,
+    SAMPLING_MODE_NONE,
+    SAMPLING_MODE_TOTAL,
+    SAMPLING_MODE_UPLOADED,
     QualityChecks,
     built_in_checks,
     get_global_parameters,
     get_quality_checks,
+    get_sampling_mode,
+    get_sampling_variable,
+    get_targets_by_value,
+    get_total_target,
     outlier_method_to_turn_on,
 )
 
@@ -40,6 +52,11 @@ DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 _NUMERIC_TYPES = ("integer", "decimal", "calculate")
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _MAX_MINUTES = 24 * 60
+_MAX_TARGET = 1_000_000
+# Groups read back; one can set as many.
+_MAX_GROUPS = 500
+# The column of a targets file that holds the target (services/progress.py).
+_TARGET_COLUMN = "target"
 
 Number = int | float
 
@@ -80,6 +97,46 @@ class DontKnow(BaseModel):
 class CollectionPeriod(BaseModel):
     start: str | None = Field(None, description="First day of collection, YYYY-MM-DD")
     end: str | None = Field(None, description="Last day of collection, YYYY-MM-DD")
+
+
+TargetNumber = Annotated[
+    int, Field(gt=0, le=_MAX_TARGET, description="How many interviews are planned")
+]
+
+
+class AnswerTarget(BaseModel):
+    answer: str = Field(
+        max_length=255, description="The answer option's name (code), not its label"
+    )
+    target: TargetNumber
+
+
+class CombinationTarget(BaseModel):
+    answers: dict[str, str] = Field(
+        description="The group: an answer for each question, by name, e.g. "
+        "{'region': 'north', 'gender': 'female'}. The same questions in every group"
+    )
+    target: TargetNumber
+
+
+class Targets(BaseModel):
+    kind: Literal["none", "total", "by_answer", "by_combination"] = Field(
+        description="total: one number for the whole survey. by_answer: a number for each answer "
+        "to one question, such as each region. by_combination: a number for each group made by "
+        "several questions, such as women in the north. none: no targets"
+    )
+    total: int | None = Field(
+        None, gt=0, le=_MAX_TARGET, description="For total: how many interviews are planned"
+    )
+    question: str | None = Field(
+        None, max_length=255, description="For by_answer: the single-choice question"
+    )
+    answers: list[AnswerTarget] | None = Field(
+        None, max_length=_MAX_GROUPS, description="For by_answer: every group and its target"
+    )
+    combinations: list[CombinationTarget] | None = Field(
+        None, max_length=_MAX_GROUPS, description="For by_combination: every group and its target"
+    )
 
 
 class InterviewLength(BaseModel):
@@ -156,6 +213,11 @@ class SettingsChange(BaseModel):
     identifiers: Identifiers | None = None
     dont_know: DontKnow | None = None
     collection_period: CollectionPeriod | None = None
+    targets: Targets | None = Field(
+        None,
+        description="How many interviews are planned. These replace all the targets there are, "
+        "an uploaded file's included, so give every group",
+    )
     interview_length: InterviewLength | None = None
     checks: Checks | None = None
 
@@ -173,6 +235,34 @@ def _dk_strings(special_values: dict[str, Any], key: str) -> list[str]:
     raw = special_values.get(key)
     values = raw if isinstance(raw, list) else [raw]
     return [v.strip() for v in values if isinstance(v, str) and v.strip()]
+
+
+def read_targets(config: dict[str, Any] | None) -> dict[str, Any]:
+    """The collection targets, in the words ``Targets`` takes them in."""
+    mode = get_sampling_mode(config)
+    if mode == SAMPLING_MODE_TOTAL:
+        return {"kind": "total", "total": get_total_target(config)}
+    if mode == SAMPLING_MODE_BY_VARIABLE:
+        groups = [{"answer": a, "target": n} for a, n in get_targets_by_value(config).items()]
+        return {
+            "kind": "by_answer",
+            "total": sum(group["target"] for group in groups) or None,
+            "question": get_sampling_variable(config),
+            "answers": groups,
+        }
+    if mode == SAMPLING_MODE_UPLOADED:
+        planned = targets_by_combination(config)
+        out: dict[str, Any] = {
+            "kind": "by_combination",
+            "total": sum(target for _, target in planned) or None,
+            "combinations": [
+                {"answers": answers, "target": target} for answers, target in planned[:_MAX_GROUPS]
+            ],
+        }
+        if len(planned) > _MAX_GROUPS:
+            out["more_combinations"] = len(planned) - _MAX_GROUPS
+        return out
+    return {"kind": "none"}
 
 
 def read(config: dict[str, Any] | None) -> dict[str, Any]:
@@ -195,6 +285,7 @@ def read(config: dict[str, Any] | None) -> dict[str, Any]:
             "start": params.data_collection_start_date or None,
             "end": params.data_collection_end_date or None,
         },
+        "targets": read_targets(config),
         "interview_length": {
             "min_minutes": params.min_survey_duration_minutes,
             "max_minutes": params.max_survey_duration_minutes,
@@ -290,6 +381,8 @@ def changed(config: dict[str, Any] | None, change: SettingsChange) -> dict[str, 
         _change_dont_know(new, form, change.dont_know, problems)
     if change.collection_period is not None or change.interview_length is not None:
         _change_parameters(new, change, problems)
+    if change.targets is not None:
+        _change_targets(new, change.targets, problems)
     if change.checks is not None:
         _change_checks(new, form, change.checks, get_quality_checks(config or {}), problems)
     if problems:
@@ -384,6 +477,98 @@ def _change_parameters(new: dict[str, Any], change: SettingsChange, problems: li
         ):
             problems.append("The shortest interview length must be below the longest.")
     new["global_parameters"] = params
+
+
+def _change_targets(new: dict[str, Any], change: Targets, problems: list[str]) -> None:
+    """One way of setting targets, without what belonged to another, as the page stores it."""
+    schema = schema_from_payload(new.get("kobo_tool"))
+    frame: dict[str, Any] = {
+        **(new.get("sampling_frame") or {}),
+        "mode": SAMPLING_MODE_NONE,
+        "total_target": None,
+        "variable": None,
+        "targets_by_value": {},
+        "sampling_cols": [],
+        "frame_data": None,
+    }
+
+    def options(name: str) -> set[str] | None:
+        """A single-choice question's answers; None when any answer is possible."""
+        question = schema.get(name)
+        if question is None or question.type != "select_one":
+            return None
+        return {choice.name for choice in schema.choices_for(question)} or None
+
+    def usable(name: str) -> bool:
+        """Whether each submission has one answer to the question, or a problem is noted."""
+        question = schema.get(name)
+        if schema.is_empty:
+            return True
+        if question is None or question.is_structural:
+            problems.append(f"The form has no question named '{name}' to set targets by.")
+        elif question.repeat_name or (question.raw or {}).get("roster_name"):
+            problems.append(f"'{name}' is in a repeat: targets need one answer per submission.")
+        elif question.type == "select_multiple":
+            problems.append(
+                f"'{name}' takes several answers: targets need one answer per submission."
+            )
+        else:
+            return True
+        return False
+
+    def unknown(name: str, answers: set[str]) -> None:
+        allowed = options(name)
+        if allowed is not None and (wrong := sorted(answers - allowed)):
+            problems.append(
+                f"'{name}' has no answer option named {', '.join(wrong)}: use names, not labels."
+            )
+
+    if change.kind == "total":
+        if change.total is None:
+            problems.append("Say how many interviews are planned in total.")
+        frame.update(mode=SAMPLING_MODE_TOTAL, total_target=change.total)
+    elif change.kind == "by_answer":
+        name = (change.question or "").strip()
+        targets = {group.answer.strip(): group.target for group in change.answers or []}
+        if not name or not targets:
+            problems.append("Say which question the targets are for, and each answer's target.")
+        elif usable(name):
+            if not schema.is_empty and options(name) is None:
+                problems.append(
+                    f"'{name}' has no list of answers: set its targets by_combination instead."
+                )
+            unknown(name, set(targets))
+        if len(targets) < len(change.answers or []):
+            problems.append("An answer is there twice: give each one target.")
+        frame.update(
+            mode=SAMPLING_MODE_BY_VARIABLE,
+            variable=name,
+            targets_by_value=targets,
+            sampling_cols=[name],
+        )
+    elif change.kind == "by_combination":
+        rows = change.combinations or []
+        columns = list(rows[0].answers) if rows else []
+        if not columns:
+            problems.append("Give each group's answers and its target.")
+        elif any(set(row.answers) != set(columns) for row in rows):
+            problems.append("Every group needs an answer to the same questions.")
+        elif _TARGET_COLUMN in columns:
+            problems.append(f"A question named '{_TARGET_COLUMN}' can't be used to group targets.")
+        else:
+            for name in columns:
+                if usable(name):
+                    unknown(name, {row.answers[name] for row in rows})
+            if len({tuple(row.answers[name] for name in columns) for row in rows}) < len(rows):
+                problems.append("A group is there twice: give each one target.")
+        frame.update(
+            mode=SAMPLING_MODE_UPLOADED,
+            sampling_cols=columns,
+            admin_level_for_label=columns[0] if columns else "",
+            # The target first: it is found by its name, and a question's can look like one.
+            frame_data=[{_TARGET_COLUMN: row.target, **row.answers} for row in rows],
+        )
+    new["sampling_frame"] = frame
 
 
 def _change_outliers(

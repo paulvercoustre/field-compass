@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the checks still running on its previous
+# one. Every other run has a group of its own: a push to main is never cancelled.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 env:
   PYTHON_VERSION: '3.11'
   REGISTRY: ghcr.io
@@ -37,10 +43,8 @@ jobs:
     - name: Install dependencies
       working-directory: ./backend
       run: |
-        python -m pip install --upgrade pip
+        # Includes ruff, pyright and pytest, at the versions used locally
         pip install -r requirements.txt
-        # Install linting and type-checking tools
-        pip install ruff==0.16.10 pyright==1.1.414
     
     - name: Lint with ruff
       working-directory: ./backend
@@ -64,7 +68,8 @@ jobs:
     - name: Run unit tests
       working-directory: ./backend
       run: |
-        pytest tests/ -v --tb=short --cov=. --cov-report=xml --cov-report=term
+        # -n auto: one process per core of the runner
+        pytest tests/ -n auto -v --tb=short --cov=. --cov-report=xml --cov-report=term
       env:
         # Tests use SQLite in-memory, no DATABASE_URL needed
         DATABASE_URL: "sqlite:///:memory:"
@@ -114,17 +119,33 @@ jobs:
       run: npm run build
 
   # ============================================
-  # Job 2: Build Docker Image
+  # Job 2: Build the Docker image, test it, publish it
   # ============================================
   build-docker:
-    name: Build Docker Image
+    name: Build Docker Image and test it
     runs-on: ubuntu-latest
-    needs: test-and-lint
+    # Runs alongside the unit tests rather than after them. The deploy waits for
+    # both, so an image whose unit tests fail may be published but never deploys.
     timeout-minutes: 15
     
     permissions:
       contents: read
       packages: write
+    
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: field_compass_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+        ports:
+          - 5432:5432
     
     steps:
     - name: Checkout code
@@ -164,6 +185,8 @@ jobs:
     # Always build, so every PR is compiled and tested -- but into the local
     # daemon only. Publishing a PR's image would turn untrusted contributor
     # code into a durable, pullable artifact in the registry.
+    # The steps below test this exact image, by its local tag. There is no pull
+    # and no fallback: a green tick must mean this commit was tested.
     - name: Build image
       uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
       with:
@@ -173,95 +196,9 @@ jobs:
         tags: field-compass-backend:ci
         cache-from: type=gha
         cache-to: type=gha,mode=max
-    
-    # Handed to test-in-docker as an artifact so that job tests THIS commit's
-    # image, with no registry round-trip and nothing to fall back to.
-    - name: Export image for the test job
-      run: docker save field-compass-backend:ci -o /tmp/backend-image.tar
-    
-    - name: Upload image artifact
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-      with:
-        name: backend-image
-        path: /tmp/backend-image.tar
-        retention-days: 1
-    
-    - name: Publish image
-      if: github.event_name != 'pull_request'
-      uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
-      with:
-        context: ./backend
-        file: ./backend/Dockerfile
-        push: true
-        tags: ${{ steps.meta.outputs.tags }}
-        labels: ${{ steps.meta.outputs.labels }}
-        cache-from: type=gha
-    
-    - name: Output image info
-      if: github.event_name != 'pull_request'
-      run: |
-        echo "Image published:"
-        echo "${{ steps.meta.outputs.tags }}"
 
-  # ============================================
-  # Job 3: Test in Docker Container
-  # ============================================
-  test-in-docker:
-    name: Test in Docker
-    runs-on: ubuntu-latest
-    needs: build-docker
-    timeout-minutes: 10
-    
-    services:
-      postgres:
-        image: postgres:15-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: field_compass_test
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-    # The image comes from the build job as an artifact, NOT from the registry.
-    # The previous version pulled by tag and fell back to :latest when the tag
-    # was missing -- which health-checked the CURRENT PRODUCTION image and
-    # reported success for code that was never in the commit under test.
-    # There is deliberately no fallback here: if the artifact is missing the
-    # job fails, because a green tick must mean this commit was tested.
-    - name: Download image built from this commit
-      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-      with:
-        name: backend-image
-        path: /tmp
-    
-    - name: Load image
-      run: |
-        docker load -i /tmp/backend-image.tar
-        docker image inspect field-compass-backend:ci > /dev/null
-        echo "Loaded image built from ${{ github.sha }}"
-    
-    - name: Wait for PostgreSQL
-      run: |
-        # Install PostgreSQL client if not available
-        sudo apt-get update && sudo apt-get install -y postgresql-client || true
-        until pg_isready -h localhost -p 5432 -U postgres; do
-          echo "Waiting for PostgreSQL..."
-          sleep 2
-        done
-    
     - name: Initialize test database
       run: |
-        # Install PostgreSQL client if not available
-        sudo apt-get update && sudo apt-get install -y postgresql-client || true
-
         # Stands in for /docker-entrypoint-initdb.d, which is how a brand-new
         # production volume is built.
         PGPASSWORD=postgres psql -h localhost -U postgres -d field_compass_test \
@@ -312,17 +249,8 @@ jobs:
         
         echo "CONTAINER_ID=$CONTAINER_ID" >> $GITHUB_ENV
         
-        # Wait for container to start
-        echo "Waiting for container to start..."
-        sleep 10
-        
-        # Show container logs for debugging
-        echo "=== Container logs ==="
-        docker logs $CONTAINER_ID || true
-        echo "======================"
-        
         # Test health endpoint with retries
-        MAX_RETRIES=30
+        MAX_RETRIES=70
         RETRY_COUNT=0
         HEALTH_CHECK_PASSED=false
         
@@ -333,7 +261,7 @@ jobs:
           fi
           RETRY_COUNT=$((RETRY_COUNT + 1))
           echo "Waiting for health endpoint... ($RETRY_COUNT/$MAX_RETRIES)"
-          sleep 2
+          sleep 1
         done
         
         if [ "$HEALTH_CHECK_PASSED" = false ]; then
@@ -441,15 +369,33 @@ jobs:
     # earned. The health check above is the real gate. Add genuine integration
     # tests here when they exist -- a step that cannot fail is worse than none.
 
+    # Only once the container works. Rebuilt from the cache of the build above.
+    - name: Publish image
+      if: github.event_name != 'pull_request'
+      uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+      with:
+        context: ./backend
+        file: ./backend/Dockerfile
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+    
+    - name: Output image info
+      if: github.event_name != 'pull_request'
+      run: |
+        echo "Image published:"
+        echo "${{ steps.meta.outputs.tags }}"
+
   # ============================================
-  # Job 4: Deploy to the Azure VM
+  # Job 3: Deploy to the Azure VM
   # ============================================
   # Only runs for a direct push to main, and only after every preceding job has
   # gone green -- `needs` makes a failure anywhere upstream skip this entirely.
   deploy:
     name: Deploy to VM
     runs-on: ubuntu-latest
-    needs: [test-in-docker, frontend]
+    needs: [test-and-lint, build-docker, frontend]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     timeout-minutes: 20
 
@@ -603,7 +549,7 @@ jobs:
         # just a broken link. Retried like the home page: the first deploy that
         # adds one may still be building. Each page is checked for one of its
         # own anchors, so a fallback page can't pass for it.
-        for page in "privacy/ sub-processors" "terms/ liability" "dpa/ annex-ii" "assistant/ connect" "test-your-form/ what-it-tests"; do
+        for page in "privacy/ sub-processors" "terms/ liability" "dpa/ annex-ii" "assistant/ connect" "test-xlsform/ what-it-checks"; do
           set -- $page
           C=000
           for i in $(seq 1 20); do
@@ -621,6 +567,18 @@ jobs:
           fi
           echo "✓ /$1 published"
         done
+
+        # site/_redirects: the form test's old address leads to the app's page.
+        for i in $(seq 1 20); do
+          TO=$(curl -s -o /dev/null -w '%{redirect_url}' --max-time 15 "$BASE/test-your-form/" || true)
+          if [ "$TO" = "$APP/test-form" ]; then break; fi
+          echo "  attempt $i: /test-your-form/ leads to '$TO' — retrying"
+          sleep 6
+        done
+        if [ "$TO" != "$APP/test-form" ]; then
+          echo "::error::/test-your-form/ does not lead to $APP/test-form"; exit 1
+        fi
+        echo "✓ /test-your-form/ leads to the form test"
 
         # site/.assetsignore keeps these out of the upload.
         for p in set-app-url.sh README.md link-preview.html; do
