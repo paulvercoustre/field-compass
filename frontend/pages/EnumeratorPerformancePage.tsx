@@ -5,6 +5,7 @@ import { RequestedTab, useNavigation } from '../contexts/NavigationContext';
 import { FilterState, PerformanceData } from '../types';
 import { Spinner } from '../components/Spinner';
 import AskClaude from '../components/ai/AskClaude';
+import Banner from '../components/ui/Banner';
 import PageHeader from '../components/ui/PageHeader';
 import { UpdateNotices, UpdateStatus, useKoboUpdates } from '../components/activity/UpdateStatus';
 import CapabilityNotice from '../components/ui/CapabilityNotice';
@@ -180,7 +181,15 @@ const EnumeratorPerformancePage: React.FC<EnumeratorPerformancePageProps> = ({
               <Spinner />
             </div>
           ) : error ? (
-            <div className="p-4 text-center text-sm text-red-600 dark:text-red-400">{error}</div>
+            <Banner tone="error">
+              <p>{error}</p>
+              <button
+                onClick={() => fetchData()}
+                className="mt-1 text-sm font-medium underline underline-offset-2 hover:no-underline"
+              >
+                Try again
+              </button>
+            </Banner>
           ) : unavailable.length > 0 ? (
             // The survey has no enumerator configured. Everything here groups
             // by enumerator, so rendering it would show a single synthetic
