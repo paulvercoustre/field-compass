@@ -16,7 +16,7 @@ from linter.dk import classify_choice
 from linter.expressions import referenced_names
 from linter.indicators import Module, asked_somewhere, modules, parts_in, weights
 from linter.models import LintContext, LintFinding, finding_for
-from linter.pcodes import area_of, looks_like_one
+from linter.pcodes import area_of, looks_like_one, not_on_list
 from linter.questions import (
     has_vocabulary,
     iter_answerable,
@@ -248,7 +248,7 @@ def check_pcode_inconsistent(schema: FormSchema, ctx: LintContext) -> Iterable[L
         problems = [
             f"{what}: {_some(codes)}."
             for what, codes in (
-                ("Not on OCHA's list", [f"`{c}`" for c in labels if area_of(c) is None]),
+                ("Not on OCHA's list", [f"`{c}`" for c in not_on_list(list(labels))]),
                 (
                     "Used for several areas",
                     [f"`{code}`" for code, names in labels.items() if len(names) > 1],
@@ -287,7 +287,7 @@ def _swapped(areas: list[Choice]) -> list[str]:
         called.setdefault(normalize_text(area.name), set()).add(code)
     found = []
     for choice in areas:
-        if choice.name not in on_list:
+        if choice.name not in on_list or not on_list[choice.name].name:
             continue
         names = {normalize_text(label) for label in choice.label.values()} - {""}
         if normalize_text(on_list[choice.name].name) in names:

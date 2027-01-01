@@ -23,7 +23,7 @@ _EARLIER = re.compile(r"([A-Z]{2,3})\d[\w.-]*")
 @dataclass(frozen=True)
 class Area:
     code: str  # the new one, which starts with that of the area it is in
-    name: str
+    name: str  # empty when areas with different names share the code
 
     def is_in(self, other: "Area") -> bool:
         return self.code.startswith(f"{other.code}.")
@@ -38,6 +38,16 @@ def _countries() -> tuple[dict[str, str], frozenset[str]]:
     return dict(row.split("\t") for row in rows), names
 
 
+def _either(one: Area, other: Area) -> Area:
+    """What is sure of an earlier code that areas share: where both are, and a common name."""
+    shared = []
+    for part, its in zip(one.code.split("."), other.code.split("."), strict=False):
+        if part != its:
+            break
+        shared.append(part)
+    return Area(".".join(shared), one.name if one.name == other.name else "")
+
+
 # A form is about one country or a few.
 @lru_cache(maxsize=8)
 def _areas(country: str) -> dict[str, Area]:
@@ -47,8 +57,8 @@ def _areas(country: str) -> dict[str, Area]:
             code, earlier, name = row.split("\t")
             area = Area(code, name)
             areas[code] = area
-            if earlier:
-                areas.setdefault(earlier, area)
+            if earlier := earlier.upper():
+                areas[earlier] = _either(areas[earlier], area) if earlier in areas else area
     return areas
 
 
@@ -59,6 +69,21 @@ def looks_like_one(code: str) -> bool:
     if found := _NEW.fullmatch(code):
         return found[1] in countries
     return bool((found := _EARLIER.fullmatch(code)) and found[1] in prefixes)
+
+
+def not_on_list(codes: list[str]) -> list[str]:
+    """
+    The codes OCHA's list doesn't have for the countries of the others. Some countries
+    mix in earlier codes without their letters (``10509``), which say nothing alone.
+    """
+    known = [area for code in codes if (area := area_of(code))]
+    countries = {area.code.split(".")[0] for area in known}
+    return [
+        code
+        for code in codes
+        if area_of(code) is None
+        and not any(code.strip().upper() in _areas(country) for country in countries)
+    ]
 
 
 def area_of(code: str) -> Area | None:

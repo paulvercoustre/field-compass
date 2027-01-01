@@ -746,10 +746,30 @@ STANDARDS = [
         ),
     ),
     interview(
+        "a country whose P-codes don't all have its letters",
+        q("select_one communes", "admin3", label="Commune", required="yes"),
+        choices=[
+            c("communes", "KH010201", "Banteay Neang"),
+            c("communes", "KH010202", "Bat Trang"),
+            c("communes", "KH010203", "Chamnaom"),
+            c("communes", "KH010204", "Kouk Ballangk"),
+            c("communes", "10509", "Ou Beichoan"),
+        ],
+    ),
+    interview(
         "one P-code in the wrong province",
         *_CASCADE,
         choices=_places(*_DISTRICTS, ("AF0206", "Tagab", "AF01")),
         expected=[("pcode_inconsistent", "admin2")],
+    ),
+    interview(
+        "P-codes that two areas share on OCHA's list",
+        q("select_one townships", "admin3", label="Township", required="yes"),
+        choices=[
+            c("townships", "MMR001002", "Waingmaw"),
+            c("townships", "MMR001003", "Injangyang"),
+            c("townships", "MMR001004", "Tanai"),
+        ],
     ),
     interview(
         "one P-code mistyped",
