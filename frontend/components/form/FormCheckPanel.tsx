@@ -15,7 +15,7 @@ import { Spinner } from '../Spinner';
 import Banner from '../ui/Banner';
 import Button from '../ui/Button';
 import { Card, CardHeader } from '../ui/Card';
-import { count } from './FormCheckParts';
+import { Interviews } from './FormCheckParts';
 import WhatToFix, { Adopt } from './WhatToFix';
 
 interface FormCheckPanelProps {
@@ -46,7 +46,6 @@ const RunSelect: React.FC<{ runs: PretestRunSummary[]; value: string; onChange: 
     {runs.map((run) => (
       <option key={run.run_id} value={run.run_id}>
         {new Date(run.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-        {`, ${count(run.problems, 'problem')}`}
       </option>
     ))}
   </select>
@@ -67,7 +66,7 @@ interface Result {
 /**
  * The form check: reads the form, runs simulated interviews through it and
  * its quality checks, and gives one list of what to fix. On a test copy it
- * runs by itself, with what the copy's simulated respondents met.
+ * runs by itself, with the copy's simulated respondents to read below it.
  */
 const FormCheckPanel: React.FC<FormCheckPanelProps> = ({
   surveyId,
@@ -230,11 +229,15 @@ const FormCheckPanel: React.FC<FormCheckPanelProps> = ({
             <CardHeader
               className="flex-[1_1_20rem]"
               title="Earlier runs with simulated respondents"
-              description="Results for the form as it was at the time."
+              description="What the respondents answered, with the form as it was at the time."
             />
             <RunSelect runs={runs} value={people?.run_id ?? ''} onChange={(runId) => void openRun(runId)} />
           </Card>
-          {people && <WhatToFix key={people.run_id} reading={null} interviews={null} people={people.report} />}
+          {people && (
+            <Card>
+              <Interviews interviews={people.report.interviews} />
+            </Card>
+          )}
         </>
       )}
     </div>

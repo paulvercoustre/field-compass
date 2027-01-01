@@ -4,8 +4,9 @@ found about its skip logic, constraints and quality checks.
 
 A question or a check that no ordinary interview reaches is searched for: short
 interviews that ask only what decides it, with the values its logic names. What
-the search doesn't find is reported as "never, in the tries made", not as
-impossible.
+the search doesn't find is a finding only when every answer that matters was
+tried (``pretest/proof.py``). Otherwise it is listed as not tested: a sound form
+called faulty costs more than a fault left to the pilot.
 
 The same made-up interviews every time (``SEED``), so a fixed form shows as a
 fixed form.
@@ -17,7 +18,7 @@ import copy
 import random
 import re
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -29,11 +30,13 @@ from etl.dk_utils import dk_numeric_codes, dk_string_tokens, dk_text_answers
 from etl.hfc_engine import HFCEngine
 from forms.answers import find_answer
 from forms.schema import FormSchema
+from linter.expressions import referenced_choice_equalities
 from linter.form_source import SurveyForm
 from linter.models import survey_label_language
 from linter.questions import headline_label
-from pretest.expressions import names_read
-from pretest.interview import Form, Interviewer, Refusal, Walk
+from pretest.expressions import Unreadable, constants, holds, is_plain, names_read
+from pretest.interview import Form, Interviewer, Item, Refusal, Walk
+from pretest.proof import MAX_INTERVIEWS, Everything, around, why_not
 from pretest.respondents import MadeUp
 from rules.formula import is_formula_rule
 from services.survey_config import built_in_checks
@@ -44,6 +47,8 @@ TRIES = 200
 SECONDS = 12.0
 # A check that flags every interview, once this many could be judged.
 _ALWAYS_FROM = 10
+# Answers to one question looked into, when each leaves another with no options.
+_MAX_EMPTY = 12
 # A blank counts only where the question was shown: `is-blank()`, or `is_empty()` in older checks.
 _LOOKS_FOR_BLANKS = re.compile(r"\bis[-_](?:blank|empty)\s*\(")
 
@@ -160,7 +165,6 @@ class Pretest:
         self.schema = schema
         self.form = Form(schema)
         self.today = today or date.today()
-        self.interviewer = Interviewer(self.form, self.today)
         self.logic_missing = logic_missing
         self.engine = HFCEngine(db, survey)
         # The stored copy may have no skip logic when this one, read from Kobo, does.
@@ -172,6 +176,9 @@ class Pretest:
         self.rng = random.Random(SEED)
         self.clock = _Clock(seconds)
         self.language = language or survey_label_language(self.config, schema.languages)
+        self.interviewer = Interviewer(self.form, self.today, self.language)
+        # Logic no interview got past, by question and what about it, that may be sound.
+        self._unsettled: dict[tuple[str, str], str] = {}
         # Answers that led to each question, to start a search from.
         self._ways: dict[str, dict[str, str]] = {}
 
@@ -201,6 +208,7 @@ class Pretest:
         extra: Sequence[str] = (),
         enforce: bool = True,
         blanks: float = 0.0,
+        given: Mapping[str, str] | None = None,
     ) -> Walk | None:
         """An interview that meets the goal, asking only what ``names`` depend on."""
         targets = list(names)
@@ -220,14 +228,57 @@ class Pretest:
                 self.rng,
                 self.today,
                 mentions=mentions,
-                fixed=fixed,
+                fixed=fixed | dict(given or {}),
                 blanks=blanks,
                 skip_required=not enforce,
+                # A score is only reached when its parts are high, or low, together.
+                high=self.rng.random() if number % 4 == 1 else None,
             )
             walk = self.interviewer.run(who, only=only, enforce=enforce)
             if goal(walk):
                 return walk
         return None
+
+    def _settle(
+        self,
+        names: Iterable[str],
+        goal: Callable[[Walk], bool],
+        *,
+        extra: Sequence[str] = (),
+        enforce: bool = True,
+        blanks: float = 0.0,
+    ) -> tuple[Walk | None, bool]:
+        """
+        An interview that meets the goal, and whether that is settled: found, or
+        shown not to exist by trying every answer that matters.
+        """
+        targets = list(names)
+        found = self._search(targets, goal, extra=extra, enforce=enforce, blanks=blanks)
+        if found is not None:
+            return found, True
+        only = self.form.closure(targets)
+        if self.clock.ran_out or self._unread(targets) or why_not(self.form, only, extra):
+            return None, False
+        everyone = Everything(self.form, self.today, only, extra, skip_required=not enforce)
+        if everyone.misses_some(self.form, only):
+            return None, False
+        for _ in range(MAX_INTERVIEWS):
+            if not self.clock.left():
+                return None, False
+            walk = self.interviewer.run(everyone, only=only, enforce=enforce)
+            # One the form stops half-way gets nowhere.
+            if not (walk.refused or walk.blank) and goal(walk):
+                return walk, True
+            if not everyone.next():
+                return None, not self._unread(targets)
+        return None, False
+
+    def _unread(self, names: Iterable[str]) -> bool:
+        """Whether anything these questions depend on could not be read, or known."""
+        only = self.form.closure(names)
+        return any(name in only for name, _ in self.interviewer.unreadable) or any(
+            self.form.items[name].is_unknowable for name in only if name in self.form.items
+        )
 
     # --- the form -------------------------------------------------------------
 
@@ -245,25 +296,38 @@ class Pretest:
         for name in asked:
             if name in shown:
                 continue
-            found = self._search([name], lambda walk, name=name: name in walk.shown)
+            found, settled = self._settle([name], lambda walk, name=name: name in walk.shown)
             if found is not None:
                 walks.append(found)
                 shown |= found.shown
                 self._note_ways(found)
             elif self.clock.ran_out:
                 break
-            else:
+            elif settled:
                 never.append(name)
+            else:
+                gates = " and ".join(f"`{gate}`" for gate in self.form.items[name].gates)
+                self._unsettled[name, "skip logic"] = gates
         report.questions_reached = len(shown.intersection(asked))
         report.findings += self._never_shown(never)
         report.findings += self._always_shown(asked, shown, walks)
         report.findings += self._stuck(walks)
         report.findings += self._empty_lists(walks)
+        report.findings = self._causes(report.findings)
         report.checks = [*self._built_in(walks), *self._custom(walks)]
         report.not_tested = self.untested()
         report.findings.sort(key=lambda finding: _ORDER[finding.severity])
         report.complete = not self.clock.ran_out
         return report
+
+    def _causes(self, findings: list[Finding]) -> list[Finding]:
+        """Without what only follows from a question that refuses every answer."""
+        dead = {name for f in findings if f.kind == "refuses_all" for name in f.questions}
+        return [
+            finding
+            for finding in findings
+            if not any((self.form.closure([name]) - {name}) & dead for name in finding.questions)
+        ]
 
     def label(self, name: str) -> str:
         item = self.form.items.get(name)
@@ -272,11 +336,8 @@ class Pretest:
     def _never_shown(self, never: list[str]) -> list[Finding]:
         """One finding per condition: a group nobody reaches is one problem, not twenty."""
         by_gates: dict[tuple[str, ...], list[str]] = {}
-        unknown = {name for name, _ in self.interviewer.unreadable}
         for name in never:
             item = self.form.items[name]
-            if name in unknown:
-                continue
             waits_for = [
                 other
                 for gate in item.gates
@@ -303,8 +364,14 @@ class Pretest:
                     "never_shown",
                     ERROR,
                     what,
-                    f"The question appears only when {' and '.join(f'`{g}`' for g in gates)}. "
-                    f"None of {TRIES} targeted tries met this condition.{more}",
+                    (
+                        f"The question appears only when {' and '.join(f'`{g}`' for g in gates)}. "
+                        "No answers the form accepts meet this condition."
+                        if gates
+                        else "The repeat around the question never has an entry: check the "
+                        "repeat's count."
+                    )
+                    + more,
                     names,
                 )
             )
@@ -324,93 +391,221 @@ class Pretest:
             own = self.form.items[name].question.relevant
             if not own or name not in shown or name in skipped or not names_read(own):
                 continue
-            if (name, "skip logic") in self.interviewer.unreadable:
+            # `count-selected(${crops}) > 0`: it only makes sure of an answer the form
+            # already insists on. Harmless.
+            if self._unread([name]) or not self._holds_for_no_one(own):
                 continue
-            if self._search([name], lambda walk, name=name: name in walk.skipped) is not None:
-                continue
+            found, settled = self._settle([name], lambda walk, name=name: name in walk.skipped)
             if self.clock.ran_out:
                 break
+            if found is not None or not settled:
+                continue
             findings.append(
                 Finding(
                     "always_shown",
                     WARNING,
                     f"{self.label(name)} is never skipped",
-                    f"The condition `{own}` was true in all {TRIES} tries aimed at making "
-                    "the condition false. Check the condition.",
+                    f"The condition `{own}` is true whatever people answer.{self._why_true(own)}",
                     [name],
                 )
             )
         return findings
+
+    def _holds_for_no_one(self, expression: str) -> bool:
+        """Whether a condition is true before anything is answered."""
+        try:
+            return holds(expression, lambda name: "", today=self.today)
+        except Unreadable:
+            return False
+
+    def _why_true(self, condition: str) -> str:
+        """The answer a condition waits for and no one can give, when that is why."""
+        for name, value in referenced_choice_equalities(condition):
+            item = self.form.items.get(name.rsplit("/", 1)[-1])
+            if item is None or not item.choices:
+                continue
+            if value not in {choice.name for choice in item.choices}:
+                if value == "other" and item.question.or_other:
+                    continue
+                return f" `{value}` is not one of the options of `{item.name}`."
+            if item.choice_filter is None:
+                continue
+            found, settled = self._settle(
+                [item.name],
+                lambda walk, name=item.name, value=value: (
+                    value in walk.values.get(name, "").split()
+                ),
+                extra=[condition],
+            )
+            if found is None and settled:
+                return (
+                    f" `{value}` is never among the options offered for `{item.name}`, because of "
+                    f"the choice filter `{item.choice_filter}`."
+                )
+        return ""
 
     def _given(self, refusal: Refusal) -> str:
         given = [f"`{name}` = {value or 'blank'}" for name, value in refusal.given]
         return f" with {', '.join(given)}" if given else ""
 
     def _stuck(self, walks: list[Walk]) -> list[Finding]:
-        refusals: dict[str, list[Refusal]] = {}
+        refusals: dict[str, list[tuple[Walk, Refusal]]] = {}
         accepted: set[str] = set()
         for walk in walks:
             accepted.update(walk.values)
             for refusal in walk.refused:
-                refusals.setdefault(refusal.name, []).append(refusal)
+                refusals.setdefault(refusal.name, []).append((walk, refusal))
         findings = []
         for name, found in refusals.items():
             item = self.form.items[name]
-            if (name, "constraint") in self.interviewer.unreadable:
+            if self._unread([name]):
                 continue
             rule = f"`{item.question.constraint}`"
-            kind = item.question.type
-            if name not in accepted and kind != "text":
-                findings.append(
-                    Finding(
-                        "refuses_all",
-                        ERROR if item.question.required else WARNING,
-                        f"{self.label(name)} refused every answer",
-                        f"The constraint {rule} accepted none of the answers tried."
-                        + (
-                            " The question is required, so the interview stops there."
-                            if item.question.required
-                            else ""
-                        ),
-                        [name],
+            if name not in accepted:
+                taken, settled = self._settle([name], lambda walk, name=name: name in walk.values)
+                if not settled:
+                    self._unsettled[name, "constraint"] = rule
+                if taken is None and settled:
+                    findings.append(
+                        Finding(
+                            "refuses_all",
+                            ERROR if item.question.required else WARNING,
+                            f"{self.label(name)} refuses every answer",
+                            f"No answer meets the constraint {rule}."
+                            + (
+                                " The question is required, so the interview stops there."
+                                if item.question.required
+                                else ""
+                            ),
+                            [name],
+                        )
                     )
-                )
-            elif name in accepted and kind != "text" and found[0].given:
+                continue
+            why = next((w for walk, r in found if (w := self._why_stuck(item, walk, r))), None)
+            if why:
                 findings.append(
                     Finding(
                         "sometimes_refuses_all",
                         WARNING,
                         f"{self.label(name)} can leave the interview stuck",
-                        f"The constraint {rule} accepted none of the answers tried"
-                        f"{self._given(found[0])}. Check that those earlier answers should be "
-                        "allowed together.",
+                        f"The constraint {rule} refuses every answer when {why}",
                         [name],
                     )
                 )
         return findings
 
+    def _why_stuck(self, item: Item, walk: Walk, refusal: Refusal) -> str | None:
+        """
+        The one earlier answer that makes a constraint refuse everything, and what
+        to do. Several that don't add up are what a constraint is there to catch.
+        """
+        blank = [name for name, value in refusal.given if value == ""]
+        given = [(name, value) for name, value in refusal.given if value != ""]
+        if not refusal.given or len(given) > 1 or any(name in walk.blank for name in blank):
+            return None
+        if not self._refuses_whatever(item, dict(refusal.given)):
+            return None
+        if blank:
+            listed = " and ".join(f"`{name}`" for name in blank)
+            return (
+                f"{listed} has no answer. Make {listed} required, or let the constraint pass "
+                "when that answer is blank."
+            )
+        ((name, value),) = given
+        earlier = self.form.items.get(name)
+        if earlier is None or not item.question.required:
+            return None
+        if value.startswith("-") and not earlier.question.constraint:
+            return None  # no one is -3 years old: the form check says the question takes any number
+        return (
+            f"`{name}` = {value}. Skip this question for that answer, or refuse that answer "
+            f"to `{name}`."
+        )
+
+    def _refuses_whatever(self, item: Item, given: dict[str, str]) -> bool:
+        """Whether a constraint refuses every answer, after these. False when that can't be told."""
+        constraint, kind = item.question.constraint or "", item.question.type
+        if not is_plain(constraint) or kind not in ("integer", "decimal", "range", "date"):
+            return False
+        named = [*constants(constraint), *(value for value in given.values() if value)]
+        return not any(
+            self._takes(constraint, answer, given) for answer in around(kind, named, self.today)
+        )
+
+    def _takes(self, constraint: str, answer: str, given: dict[str, str]) -> bool:
+        try:
+            return holds(
+                constraint,
+                lambda name: given.get(name.rsplit("/", 1)[-1], ""),
+                today=self.today,
+                current=answer,
+            )
+        except Unreadable:
+            return True
+
     def _empty_lists(self, walks: list[Walk]) -> list[Finding]:
-        findings, seen = [], set()
-        for walk in walks:
+        """One finding per filter and what empties it, however many questions share it."""
+        empty: dict[tuple[str, str, str], list[str]] = {}
+        for walk in list(walks):
             for refusal in walk.no_options:
-                if refusal.name in seen:
-                    continue
                 # A blank it filters on is a blank question's doing, not the list's.
                 if any(value == "" for _, value in refusal.given):
                     continue
-                seen.add(refusal.name)
+                if any(refusal.name in names for names in empty.values()):
+                    continue
+                if self._unread([refusal.name]):
+                    continue
                 item = self.form.items[refusal.name]
-                findings.append(
-                    Finding(
-                        "no_options",
-                        ERROR if item.question.required else WARNING,
-                        f"{self.label(refusal.name)} can have no options to choose from",
-                        f"The choice filter `{item.choice_filter}` leaves nothing on the list"
-                        f"{self._given(refusal)}.",
-                        [refusal.name],
-                    )
+                when, one = self._empties(item, refusal)
+                severity = ERROR if one and item.question.required else WARNING
+                key = (str(item.choice_filter), when, severity)
+                empty.setdefault(key, []).append(refusal.name)
+        findings = []
+        for (choice_filter, when, severity), names in empty.items():
+            what = (
+                f"{self.label(names[0])} can have no options to choose from"
+                if len(names) == 1
+                else f"{len(names)} questions can have no options to choose from"
+            )
+            findings.append(
+                Finding(
+                    "no_options",
+                    severity,
+                    what,
+                    f"The choice filter `{choice_filter}` leaves nothing on the list when {when}.",
+                    names,
                 )
+            )
         return findings
+
+    def _empties(self, item: Item, refusal: Refusal) -> tuple[str, bool]:
+        """The answers that leave a list empty, and whether a single one is enough."""
+        if len(refusal.given) > 1:
+            return " and ".join(f"`{name}` is {value}" for name, value in refusal.given), False
+        if not refusal.given:
+            return "anyone is asked", True
+        ((name, met),) = refusal.given
+        parent = self.form.items.get(name)
+        codes = [choice.name for choice in parent.choices] if parent else []
+        if parent is None or parent.question.type != "select_one" or len(codes) > 60:
+            return f"`{name}` is {met}", True
+        values = [met]
+        for code in dict.fromkeys(codes):
+            if code == met or self.interviewer.options_given(item.name, {name: code}):
+                continue
+            if len(values) == _MAX_EMPTY:
+                break
+            # Not every answer leads to the question.
+            if self._search(
+                [item.name],
+                lambda walk, code=code: any(
+                    r.name == item.name and r.given == ((name, code),) for r in walk.no_options
+                ),
+                given={name: code},
+            ):
+                values.append(code)
+        listed = values[0] if len(values) == 1 else f"{', '.join(values[:-1])} or {values[-1]}"
+        return f"`{name}` is {listed}", True
 
     def untested(self) -> list[dict[str, str]]:
         listed = [
@@ -420,6 +615,15 @@ class Pretest:
                 "why": f"Uses something the pre-test can't work out: `{expression}`",
             }
             for (name, what), expression in self.interviewer.unreadable.items()
+        ]
+        listed += [
+            {
+                "question": name,
+                "what": what,
+                "why": f"No simulated interview got past {logic}. That may still be possible.",
+            }
+            for (name, what), logic in self._unsettled.items()
+            if (name, what) not in self.interviewer.unreadable
         ]
         for name, item in self.form.items.items():
             if item.question.type.endswith("_from_file"):
@@ -454,7 +658,18 @@ class Pretest:
             flagged += tried.flagged
             example = example or tried.example
         if example is not None:
+            # A clean interview it leaves alone shows it is the right way round, however rare.
+            passed = settled = True
             if judged >= _ALWAYS_FROM and flagged == judged:
+                passed, settled = self._leaves_some(check)
+            if not settled:
+                return result(
+                    NOT_TESTED,
+                    f"The check flagged all {judged} simulated answers, but some answers may "
+                    "still pass. Try the check on a submission that is fine.",
+                    example,
+                )
+            if not passed:
                 return result(
                     ALWAYS,
                     f"The check flagged all {judged} simulated answers. A check describes the "
@@ -463,6 +678,16 @@ class Pretest:
                 )
             return result(FIRES, "The check flags the problem described.", example)
         return self._hunt(check, result)
+
+    def _leaves_some(self, check: _Check) -> tuple[bool, bool]:
+        """Whether the check lets any interview pass, and whether that is settled."""
+
+        def passes(walk: Walk) -> bool:
+            tried = check.run(walk.data)
+            return tried.judged > 0 and tried.flagged == 0
+
+        walk, settled = self._settle(check.names, passes, extra=[check.logic])
+        return walk is not None, settled
 
     def _runnable(self, rule: ValidationRule) -> _Check | None:
         """The rule as the engine runs it: a formula, or an older Python-style expression."""
@@ -498,6 +723,7 @@ class Pretest:
 
     def _hunt(self, check: _Check, result: Callable[..., CheckResult]) -> CheckResult:
         could_judge = False
+        settled = False
 
         def flags(walk: Walk) -> bool:
             nonlocal could_judge
@@ -506,7 +732,7 @@ class Pretest:
             return tried.flagged > 0
 
         for enforce in (True, False):
-            found = self._search(
+            found, settled = self._settle(
                 check.names, flags, extra=[check.logic], enforce=enforce, blanks=0.2
             )
             if found is not None:
@@ -522,16 +748,18 @@ class Pretest:
             return result(
                 NOT_TESTED, "The check needs the form's skip logic, which couldn't be read."
             )
+        if not settled:
+            return result(
+                NOT_TESTED,
+                "No simulated interview made the check flag. Real answers may still do so.",
+            )
         if not could_judge:
             return result(
                 NEVER,
                 "No interview had all the answers this check needs. Check the skip logic of "
                 "the questions in the formula.",
             )
-        return result(
-            NEVER,
-            f"None of {TRIES} targeted tries made the check flag. Review the formula.",
-        )
+        return result(NEVER, "No answers to this form can make the check flag. Review the formula.")
 
     def _built_in(self, walks: list[Walk]) -> list[CheckResult]:
         """Each built-in check that is on, given an interview with the problem it looks for."""

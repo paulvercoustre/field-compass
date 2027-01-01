@@ -1,5 +1,6 @@
 """Shared question classification used by several checks."""
 
+import unicodedata
 from collections.abc import Iterator
 from re import compile as re_compile
 
@@ -35,9 +36,12 @@ _WORD = re_compile(r"[a-z0-9]+")
 
 
 def normalize_text(value: str | None) -> str:
-    """Lowercase, strip punctuation to spaces — for vocabulary matching."""
+    """Lowercase, no accents, punctuation to spaces — for vocabulary matching."""
     if not value:
         return ""
+    if not value.isascii():
+        letters = unicodedata.normalize("NFKD", value.replace("\u2019", "'"))
+        value = "".join(letter for letter in letters if not unicodedata.combining(letter))
     return " ".join(_WORD.findall(value.lower().replace("'", "")))
 
 
@@ -53,6 +57,89 @@ def has_vocabulary(text: str, tokens: tuple[str, ...]) -> bool:
         return False
     padded = f" {text} "
     return any(f" {normalize_text(token)} " in padded for token in tokens if token)
+
+
+# Who conducts the interview, in the languages forms come in most.
+_ENUMERATOR = (
+    "enumerator",
+    "enum",
+    "interviewer",
+    "surveyor",
+    "data collector",
+    "field officer",
+    "field agent",
+    "field worker",
+    "fieldworker",
+    "enqueteur",
+    "enquetrice",
+    "encuestador",
+    "encuestadora",
+    "entrevistador",
+    "entrevistadora",
+    "inquiridor",
+)
+# What a question addressed to the enumerator, or about them, asks for instead of who they are.
+_NOT_WHO = (
+    "comment",
+    "comments",
+    "note",
+    "notes",
+    "observation",
+    "observations",
+    "observe",
+    "remark",
+    "remarks",
+    "feedback",
+    "impression",
+    "impressions",
+    "opinion",
+    "describe",
+    "write",
+    "saw",
+    "gender",
+    "sex",
+    "age",
+    "phone",
+    "commentaire",
+    "commentaires",
+    "remarque",
+    "remarques",
+    "comentario",
+    "comentarios",
+    "observacion",
+    "observaciones",
+    "observacoes",
+    "sexe",
+    "sexo",
+)
+
+_NOTES = ("comment", "comments", "note", "notes", "observation", "observations", "remark", "remarks",
+    "commentaire", "commentaires", "remarque", "remarques", "comentario", "comentarios",
+    "observacion", "observaciones", "observacoes")  # fmt: skip
+_MAX_NOTES_LABEL = 3  # words, as in "Any other comments"
+
+
+def asks_for_enumerator(question: Question) -> bool:
+    """Whether a question records who conducts the interview, not something they noticed."""
+    text = question_search_text(question)
+    return has_vocabulary(text, _ENUMERATOR) and not has_vocabulary(text, _NOT_WHO)
+
+
+def is_for_enumerator(question: Question) -> bool:
+    """
+    Whether a question is the enumerator's to answer: who they are, or their notes.
+    "Comments" alone is a box for notes. "What is your opinion of ..." is not, nor is
+    "What comments do you have on the services you received?".
+    """
+    if has_vocabulary(question_search_text(question), _ENUMERATOR):
+        return True
+    labels = [normalize_text(label) for label in question.label.values() if label]
+    return (
+        question.type == "text"
+        and not question.required
+        and any(has_vocabulary(label, _NOTES) for label in labels or [question.name])
+        and all(len(label.split()) <= _MAX_NOTES_LABEL for label in labels)
+    )
 
 
 def is_answerable(question: Question) -> bool:

@@ -35,7 +35,7 @@ const NewFormCheck: React.FC<NewFormCheckProps> = ({ form, labelColumn }) => {
       </p>
     );
   }
-  return <WhatToFix reading={report} interviews={null} people={null} isSurvey={false} />;
+  return <WhatToFix reading={report} interviews={null} isSurvey={false} />;
 };
 
 export default NewFormCheck;

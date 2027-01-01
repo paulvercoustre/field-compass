@@ -2,9 +2,11 @@
 Interviews with people an AI plays: the answers it wrote for each go through
 the form, and what the form refused, never asked or flagged comes back.
 
-The people are realistic, so a refusal here is usually the form's problem, and
-a flag is often a check that would cry wolf in the field. Problems are counted
-over everyone: one person's odd answer is noise, the same one for five is not.
+What the form did with an answer is not a problem with the form by itself:
+whoever plays someone also slips, and a limit often comes from the survey's
+design, such as which groups are interviewed in which district. So the app never
+lists these clashes as things to fix (Paul, 2027-01-01). Only an assistant that
+plays people gets them, to judge with the user.
 """
 
 from __future__ import annotations
@@ -13,7 +15,8 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from pretest.interview import Item, Walk
+from linter.dk import classify_choice
+from pretest.interview import Form, Item, Walk
 from pretest.report import Pretest
 from pretest.respondents import Played
 from services.survey_config import built_in_check_of
@@ -54,6 +57,16 @@ class Person:
     answers: Mapping[str, Any]
 
 
+@dataclass(frozen=True)
+class Clash:
+    """Something a person would answer, and what the form did instead of taking it."""
+
+    kind: str
+    name: str
+    details: str
+    answer: str | None = None
+
+
 @dataclass
 class _Problem:
     kind: str
@@ -70,7 +83,8 @@ def play(pretest: Pretest, people: Sequence[Person]) -> dict[str, Any]:
     for person in people:
         played = Played(person.answers)
         walk = pretest.interviewer.run(played)
-        for kind, subject, details, example in _problems(pretest, walk, played):
+        found = [(c.kind, c.name, c.details, c.answer) for c in clashes(pretest.form, walk, played)]
+        for kind, subject, details, example in [*found, *_flags(pretest, walk)]:
             problem = problems.setdefault((kind, subject), _Problem(kind, subject, details))
             if kind != FLAGGED and subject in pretest.form.items:
                 problem.label = pretest.label(subject)
@@ -127,52 +141,62 @@ def _in_words(pretest: Pretest, item: Item, answer: str) -> str:
     return ", ".join(labels.get(code, code) for code in answer.split())
 
 
-def _problems(
-    pretest: Pretest, walk: Walk, person: Played
-) -> Iterator[tuple[str, str, str, str | None]]:
-    """(kind, question or check, details, an example)."""
-    items = pretest.form.items
+def clashes(form: Form, walk: Walk, person: Played) -> Iterator[Clash]:
+    """Where a person's answers and the form's rules didn't agree."""
+    items = form.items
     explained = set(person.not_offered)
     for refusal in walk.refused:
         explained.add(refusal.name)
+        if _mixes(items[refusal.name], refusal.answer):
+            continue
         rule = items[refusal.name].question.constraint
-        yield REFUSED, refusal.name, f"The constraint `{rule}` refused the answer.", refusal.answer
+        details = f"The constraint `{rule}` refused the answer."
+        yield Clash(REFUSED, refusal.name, details, refusal.answer)
     for name, (answer, options) in person.not_offered.items():
+        if not options:
+            continue  # words where a number goes: nobody can type that in Kobo
         listed = ", ".join(options[:_MAX_OPTIONS]) + (", …" if len(options) > _MAX_OPTIONS else "")
-        details = f"The options were: {listed}." if options else "The answer must be a number."
-        yield NOT_AN_OPTION, name, details, answer
+        yield Clash(NOT_AN_OPTION, name, f"The options were: {listed}.", answer)
     for refusal in walk.no_options:
         explained.add(refusal.name)
+        if any(value == "" for _, value in refusal.given):
+            continue  # they left out the answer the list goes by
         rule = items[refusal.name].choice_filter
-        given = ", ".join(f"{name} = {value or 'blank'}" for name, value in refusal.given)
-        yield NO_OPTIONS, refusal.name, f"The choice filter `{rule}` left no options.", given
-    for name in walk.blank:
+        given = ", ".join(f"{name} = {value}" for name, value in refusal.given)
+        yield Clash(NO_OPTIONS, refusal.name, f"The choice filter `{rule}` left no options.", given)
+    for name in dict.fromkeys(walk.blank):
         if name not in explained:
-            yield (
+            yield Clash(
                 NOT_ANSWERED,
                 name,
                 "The form requires an answer from someone who had none to give. The question "
                 "may not apply to everyone.",
-                None,
             )
     for name in person.names():
         if name not in items:
-            yield NOT_IN_FORM, name, "Not in the form.", None
+            yield Clash(NOT_IN_FORM, name, "Not in the form.")
         elif name not in walk.shown and items[name].is_asked:
             gates = " and ".join(f"`{gate}`" for gate in items[name].gates)
-            yield (
+            yield Clash(
                 NEVER_ASKED,
                 name,
                 f"Some respondents had an answer, but the form skipped the question: {gates}."
                 if gates
                 else "Some respondents had an answer, but the form didn't ask.",
-                None,
             )
+
+
+def _mixes(item: Item, answer: str) -> bool:
+    """Whether an answer ticks "none" or "don't know" along with something else."""
+    ticked = [choice for choice in item.choices if choice.name in answer.split()]
+    return len(ticked) > 1 and any(classify_choice(choice) for choice in ticked)
+
+
+def _flags(pretest: Pretest, walk: Walk) -> Iterator[tuple[str, str, str, str | None]]:
     names = {str(rule.rule_id): rule.rule_name for rule in pretest.rules}
     for issue in pretest.engine.run_checks(walk.data, "pretest"):
-        if built_in_check_of(issue.check) in _ABOUT_FIELDWORK:
-            continue
-        if issue.check == "missing_enumerator":
+        built_in = built_in_check_of(issue.check)
+        if built_in in _ABOUT_FIELDWORK or issue.check == "missing_enumerator":
             continue
         rule_id = str((issue.metadata or {}).get("rule_id"))
         yield FLAGGED, names.get(rule_id, issue.check), issue.message, None

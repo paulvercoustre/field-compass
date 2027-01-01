@@ -87,7 +87,9 @@ _SYSTEM = f"""You play respondents in a survey, to pre-test its form before fiel
 Invent {PER_CALL} people and give each one's answers to the form's questions, as an enumerator would record them.
 
 - Each person is consistent: every answer fits who they are and their other answers.
-- Answer every question that applies to them. Leave out the ones that don't.
+- Answer every question that applies to them, to the last one. Leave out only those that make no sense for this person, such as the age of a child they don't have, or a "please specify" when they didn't answer "other".
+- If they refuse to take part, give that answer and nothing after it.
+- "None", "don't know" and "prefer not to say" are never ticked with another option.
 - Choice questions: the option's code, never its label. Several codes for a select_multiple are separated by spaces.
 - Numbers: digits only. Dates: YYYY-MM-DD.
 - Open questions: what this person would really say, in their own voice and in the language of the form's labels. Be specific to their life, and vary the length. Never write filler such as "sample answer".

@@ -292,7 +292,7 @@ class TestTheForm:
             ],
         )
         (finding,) = pretested(source).findings
-        assert finding.kind == "no_options" and "`region` = s" in finding.details
+        assert finding.kind == "no_options" and "`region` is s" in finding.details
 
     def test_what_it_cannot_work_out_is_listed_and_not_a_finding(self):
         source = form(
@@ -334,6 +334,7 @@ class TestTheChecks:
                 ("fires", "${children} > ${size}"),
                 ("rare", "${children} = 7 and ${size} = 8"),
                 ("wrong way round", "${size} > 0"),
+                ("wrong way round, or not", "${size} * 3 + ${children} != 1234"),
                 ("stopped by the form", "${size} > 100"),
                 ("impossible", "${size} > 5 and ${size} < 3"),
                 ("never together", "${land} > ${wage}"),
@@ -346,6 +347,8 @@ class TestTheChecks:
             "fires": "fires",
             "rare": "fires",
             "wrong way round": "always",
+            # Flags everyone met, but arithmetic can't be tried in full: not called a fault.
+            "wrong way round, or not": "not_tested",
             "stopped by the form": "prevented",
             "impossible": "never",
             "never together": "never",
@@ -500,6 +503,30 @@ class TestPeople:
     def test_an_options_label_counts_as_the_option(self):
         assert self.played({"enumerator_id": "Amina", "consent": "No"})["problems"] == []
 
+    @pytest.mark.parametrize(
+        "slip",
+        [
+            {"land": "about 3"},
+            {"land": "1.0"},
+            {"land": "not sure"},
+            {"sources": "River, Well"},
+            {"sources": "none river"},
+        ],
+    )
+    def test_how_an_answer_is_written_is_never_the_forms_fault(self, slip):
+        source = form(
+            _q("integer", "land", constraint=". <= 5"),
+            _q(
+                "select_multiple src",
+                "sources",
+                constraint="not(selected(., 'none') and count-selected(.) > 1)",
+            ),
+            choices=[_choice("src", c, c.title()) for c in ("none", "river", "well")],
+        )
+        with TestingSessionLocal() as db:
+            pretest = Pretest(db, _survey(db, source), load_form_schema(source), today=TODAY)
+            assert play(pretest, [Person("x", slip)])["problems"] == []
+
 
 # --------------------------------------------------------------------------
 # People written by the AI
@@ -556,9 +583,10 @@ class TestTheWriter:
 
     def test_a_failed_call_costs_only_its_people(self):
         spent = []
-        people = self.written(_AI(_reply("x"), failures=1), record=spent.append)
+        ai = _AI(_reply("x"), failures=1)
+        people = self.written(ai, record=spent.append)
         assert len(people) == len(writer.KINDS) - 1
-        assert len(spent) == len(writer.KINDS)
+        assert len(spent) == len(ai.calls)
 
     def test_every_call_failing_is_an_error(self):
         with pytest.raises(AIError):
@@ -597,13 +625,13 @@ class TestFromTheApp:
         with TestingSessionLocal() as db:
             user = _ensure_test_user(db)
             survey_id, other = (_survey(db, HEALTHY).survey_id for _ in range(2))
-            for problems in (1, 0):
+            for people in (1, 2):
                 db.add(
                     PretestRun(
                         survey_id=survey_id,
                         created_by=user.user_id,
-                        people=2,
-                        problems=problems,
+                        people=people,
+                        problems=0,
                         respondents=[],
                         report={"people": 2, "problems": [], "interviews": []},
                     )
@@ -611,7 +639,7 @@ class TestFromTheApp:
                 db.commit()
         runs = f"/api/surveys/{survey_id}/pretest/runs"
         listed = client.get(runs).json()
-        assert [row["problems"] for row in listed] == [0, 1]
+        assert [row["people"] for row in listed] == [2, 1]
         assert "report" not in listed[0]
         assert client.get(f"{runs}/{listed[1]['run_id']}").json()["report"]["people"] == 2
         assert client.get(f"/api/surveys/{other}/pretest/runs").json() == []

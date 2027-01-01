@@ -5,7 +5,9 @@ The largest category of avoidable field errors is a question that accepts
 values it should reject. Each of these has a known XLSForm idiom.
 """
 
+import re
 from collections.abc import Iterable
+from datetime import date
 
 from forms.schema import Choice, FormSchema, Question
 from linter.auto_rules import (
@@ -14,16 +16,24 @@ from linter.auto_rules import (
     unbounded_date_future_rule,
     unbounded_numeric_rule,
 )
-from linter.dk import CATEGORY_LABELS, DONT_KNOW, classify_choice, exclusive_choices
+from linter.dk import (
+    CATEGORY_LABELS,
+    DONT_KNOW,
+    NUMERIC_CONVENTIONS,
+    classify_choice,
+    exclusive_choices,
+)
 from linter.expressions import (
     has_exclusive_select_constraint,
     referenced_choice_equalities,
     required_choice_equalities,
     unresolved_references,
 )
+from linter.indicators import day_questions
 from linter.models import LintContext, LintFinding, finding_for
 from linter.questions import (
     NUMERIC_TYPES,
+    asks_for_enumerator,
     has_vocabulary,
     headline_label,
     is_answerable,
@@ -33,13 +43,17 @@ from linter.questions import (
 from linter.registry import lint_check
 
 _AGE_TOKENS = ("age", "age years", "how old")
+# "Children of school age" is a count, "average age" a figure worked out.
+_NOT_AGE_TOKENS = ("school age", "working age", "age group", "how many", "number of", "average")
 _HH_SIZE_TOKENS = (
     "household size",
     "hh size",
-    "number of members",
     "hhsize",
-    "hh size",
-    "household members",
+    "family size",
+    "how many household members",
+    "number of household members",
+    "how many people live in this household",
+    "how many people live in your household",
 )
 _PAST_DATE_TOKENS = (
     "birth",
@@ -49,22 +63,33 @@ _PAST_DATE_TOKENS = (
     "interview date",
     "date of interview",
 )
+_FUTURE_DATE_TOKENS = (
+    "plan",
+    "planned",
+    "intend",
+    "expect",
+    "expected",
+    "next",
+    "will",
+    "deadline",
+)
+_CONSENT_TOKENS = ("consent", "consentement", "consentimiento", "consentimento")
+# Agreeing to a photo or a recording is asked apart, and often of some people only.
+_MEDIA_TOKENS = ("photo", "picture", "image", "recording", "record", "recorded", "audio", "video")
 _IDENTIFIER_TOKENS = (
-    "enumerator",
-    "enumerator id",
-    "interviewer",
-    "consent",
     "household id",
     "hh id",
     "case id",
     "respondent id",
     "interview id",
 )
+# `or . = -99`: an answer a constraint lets through.
+_LET_THROUGH = re.compile(r"(?<![\w.}])\.\s*=\s*['\"]?(-?\d+)\b")
 
 
 def _inferred_numeric_upper(question: Question) -> int | None:
     text = question_search_text(question)
-    if has_vocabulary(text, _AGE_TOKENS):
+    if has_vocabulary(text, _AGE_TOKENS) and not has_vocabulary(text, _NOT_AGE_TOKENS):
         return 120
     if has_vocabulary(text, _HH_SIZE_TOKENS):
         return 40
@@ -72,7 +97,49 @@ def _inferred_numeric_upper(question: Question) -> int | None:
 
 
 def _looks_like_identifier(question: Question) -> bool:
-    return has_vocabulary(question_search_text(question), _IDENTIFIER_TOKENS)
+    text = question_search_text(question)
+    if has_vocabulary(text, _CONSENT_TOKENS):
+        return question.type != "text" and not has_vocabulary(text, _MEDIA_TOKENS)
+    return asks_for_enumerator(question) or has_vocabulary(text, _IDENTIFIER_TOKENS)
+
+
+def _dont_know_number(schema: FormSchema) -> str | None:
+    """The number the form's own constraints let through as "don't know"."""
+    for question in schema.questions:
+        for code in _LET_THROUGH.findall(question.constraint or ""):
+            if code in NUMERIC_CONVENTIONS or code.startswith("-"):
+                return str(code)
+    return None
+
+
+def _narrowed_by_name(question: Question) -> bool:
+    """Whether its options are those ticked earlier, where "none" was the place to look."""
+    choice_filter = str((question.raw or {}).get("choice_filter") or "")
+    return re.search(r"(?<![\w${/])name(?![\w}])", choice_filter) is not None
+
+
+def _is_kept_apart(question: Question, choice: Choice, others: list[Choice]) -> bool:
+    """
+    Whether the constraint already refuses ``choice`` ticked with another option,
+    however it is written. One that can't be worked out gets the benefit of the doubt.
+    """
+    # Here, not above: the pre-test reads the linter's modules.
+    from pretest.expressions import Unreadable, holds, names_read
+
+    constraint = question.constraint
+    if not constraint:
+        return False
+    if names_read(constraint) or not others:
+        return has_exclusive_select_constraint(constraint, choice.name)
+    try:
+        return not any(
+            holds(
+                constraint, lambda name: "", today=date.today(), current=f"{choice.name} {o.name}"
+            )
+            for o in others
+        )
+    except Unreadable:
+        return True
 
 
 def _has_choice_filter(question: Question) -> bool:
@@ -102,12 +169,11 @@ def check_dk_not_exclusive(schema: FormSchema, ctx: LintContext) -> Iterable[Lin
         if question.type != "select_multiple":
             continue
         exclusives = exclusive_choices(schema, question)
-        if not exclusives:
+        if not exclusives or _narrowed_by_name(question):
             continue
+        others = [choice for choice in schema.choices_for(question) if choice not in exclusives]
         unconstrained = [
-            choice
-            for choice in exclusives
-            if not has_exclusive_select_constraint(question.constraint, choice.name)
+            choice for choice in exclusives if not _is_kept_apart(question, choice, others)
         ]
         if not unconstrained:
             continue
@@ -116,6 +182,9 @@ def check_dk_not_exclusive(schema: FormSchema, ctx: LintContext) -> Iterable[Lin
             f"“{choice.name}” ({_meaning_of(choice)})" for choice in unconstrained
         )
         selected = " or ".join(f"selected(., '{code}')" for code in codes)
+        rule = f"not(({selected}) and count-selected(.) > 1)"
+        if question.constraint:
+            rule = f"({question.constraint}) and {rule}"
         findings.append(
             finding_for(
                 "dk_not_exclusive",
@@ -132,7 +201,7 @@ def check_dk_not_exclusive(schema: FormSchema, ctx: LintContext) -> Iterable[Lin
                     "real answer is not a usable response, and makes the don't-know "
                     "rate wrong."
                 ),
-                suggested_fix=f"not(({selected}) and count-selected(.) > 1)",
+                suggested_fix=rule,
                 auto_rule=dk_not_exclusive_rule(question, codes, ctx.language),
             )
         )
@@ -142,17 +211,23 @@ def check_dk_not_exclusive(schema: FormSchema, ctx: LintContext) -> Iterable[Lin
 @lint_check("unbounded_numeric", severity="warning", tags=("constraints", "form_logic"))
 def check_unbounded_numeric(schema: FormSchema, ctx: LintContext) -> Iterable[LintFinding]:
     findings: list[LintFinding] = []
+    dont_know = _dont_know_number(schema)
+    of_seven_days = day_questions(schema)
     for question in iter_answerable(schema):
         if question.type not in NUMERIC_TYPES:
             continue
-        if question.constraint:
+        if question.constraint or question.calculation:
             continue
-        upper = _inferred_numeric_upper(question)
+        upper = 7 if question.path in of_seven_days else _inferred_numeric_upper(question)
         if upper is not None:
-            suggested = f"(. >= 0 and . <= {upper}) or . = -99"
+            suggested = f". >= 0 and . <= {upper}"
+            if dont_know:
+                suggested = f"({suggested}) or . = {dont_know}"
             extra = f" A typical range for this question is 0–{upper}."
         else:
-            suggested = "Add a constraint with a plausible min and max, and allow the DK code."
+            suggested = "Add a constraint with a plausible min and max" + (
+                f", and allow `{dont_know}` for “don't know”." if dont_know else "."
+            )
             extra = ""
         findings.append(
             finding_for(
@@ -179,10 +254,16 @@ def check_unbounded_date(schema: FormSchema, ctx: LintContext) -> Iterable[LintF
     for question in iter_answerable(schema):
         if question.type != "date":
             continue
-        if question.constraint:
+        if question.constraint or question.calculation:
             continue
-        past = has_vocabulary(question_search_text(question), _PAST_DATE_TOKENS)
-        suggested = ". <= today()" if past else "Add a constraint, e.g. `. <= today()`."
+        text = question_search_text(question)
+        past = has_vocabulary(text, _PAST_DATE_TOKENS)
+        if past:
+            suggested = ". <= today()"
+        elif has_vocabulary(text, _FUTURE_DATE_TOKENS):
+            suggested = "Add a constraint, e.g. `. >= today()` for something still to come."
+        else:
+            suggested = "Add a constraint, e.g. `. <= today()` for something that has happened."
         findings.append(
             finding_for(
                 "unbounded_date",
@@ -296,12 +377,11 @@ def check_condition_missing_choice(schema: FormSchema, ctx: LintContext) -> Iter
             message=f"“{headline_label(question, ctx.language)}” has a condition on a missing choice",
             details=(
                 f"`{question.name}`'s condition checks whether `{ref_name}` is `{value}`, "
-                f"but that value is not in the `{list_name}` list, so that part of the "
-                "condition is never true."
+                f"but that value is not in the `{list_name}` list, so no one can give that answer."
             ),
             why_it_matters=(
                 "The question appears at the wrong time. With `not(…)` around that "
-                "part, everyone gets the question, even people meant to skip."
+                "part, or `!=`, everyone gets the question, even people meant to skip."
             ),
             suggested_fix=f"Use a value that exists on `{list_name}`, or add `{value}` to that list.",
         )
@@ -314,6 +394,14 @@ def check_condition_missing_choice(schema: FormSchema, ctx: LintContext) -> Iter
 def check_orphan_choice_list(schema: FormSchema, ctx: LintContext) -> Iterable[LintFinding]:
     del ctx
     used = {question.list_name for question in schema.questions if question.list_name}
+    # Named somewhere else on a row: a Kobo matrix, a rating, `search()`.
+    used |= {
+        word
+        for question in schema.questions
+        for value in (question.raw or {}).values()
+        if isinstance(value, str)
+        for word in re.findall(r"[\w.-]+", value)
+    }
     findings: list[LintFinding] = []
     for list_name in sorted(schema.choices_by_list):
         if list_name in used:

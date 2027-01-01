@@ -10,8 +10,8 @@ figures. Its mark says which survey it copies and its number. Each one is new:
 an earlier copy stays until someone deletes it.
 
 When Field Compass's AI writes the respondents, their interviews are kept with
-the copy as a pre-test run (``PretestRun``): what the form refused, never asked
-or flagged.
+the copy as a pre-test run (``PretestRun``). They are sample data: what the form
+refused them says nothing sure about the form, so none of it is kept as a problem.
 
 A form uploaded on the "Test your form" page gets the same without a survey to
 copy: ``make_from_form``. Its mark names no survey.
@@ -51,7 +51,7 @@ MAX_COPIES = 10
 MAX_FORM = 5_000_000
 _NAME_LENGTH = 255
 _PERIOD_AFTER_TODAY = timedelta(days=10)
-# For the AI's respondents to go through the form again, for what it got wrong.
+# For the AI's respondents to go through the form again, to keep their interviews.
 _PLAY_SECONDS = 10.0
 
 
@@ -356,7 +356,7 @@ def _fill(
 
 
 def _keep_run(db: Session, survey: SurveyConfig, user: User, people: Sequence[Person]) -> None:
-    """What the form and the copy's checks made of the AI's respondents."""
+    """The interviews of the AI's respondents, as the form took them."""
     db.flush()  # sessions don't autoflush: the checks just added are read back
     stored = load_survey_form(survey)
     language = survey_label_language(survey.config_data, stored.schema.languages)
@@ -374,8 +374,8 @@ def _keep_run(db: Session, survey: SurveyConfig, user: User, people: Sequence[Pe
             survey_id=survey.survey_id,
             created_by=user.user_id,
             people=report["people"],
-            problems=len(report["problems"]),
+            problems=0,
             respondents=[{"who": person.who, "answers": dict(person.answers)} for person in people],
-            report=report,
+            report={**report, "problems": []},
         )
     )

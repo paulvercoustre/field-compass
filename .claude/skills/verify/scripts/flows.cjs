@@ -268,9 +268,10 @@ const FLOWS = {
     await app.shot('flow-ai-copy');
 
     await page.getByRole('button', { name: 'See what to fix' }).click();
-    await page.getByText('Widow, 68, lives alone').first().waitFor({ timeout: 60_000 });
+    await page.getByText(/^What the \d+ simulated respondents answered$/).click({ timeout: 60_000 });
+    await page.getByText('Widow, 68, lives alone').first().waitFor();
     await app.shot('flow-ai-fix', { fullPage: true });
-    assert(true, 'ai: what the form got wrong is listed, with who met it');
+    assert(true, 'ai: what the simulated respondents answered can be read');
 
     await page.getByRole('button', { name: 'Delete this copy' }).click();
     await page.getByRole('button', { name: 'Delete copy', exact: true }).click();

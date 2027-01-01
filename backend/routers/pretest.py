@@ -5,8 +5,8 @@ its skip logic, constraints and quality checks get wrong (``pretest/``).
 Two ways. The first is rules only, free, and tries to reach every question and
 check. The second is a test copy of the survey, filled with interviews
 (services/test_copies.py): Field Compass's AI writes the people when asked,
-which counts as one of the user's AI requests, and what the form made of them is
-kept with the copy (``PretestRun``). Neither sends anything to Kobo or reads a
+which counts as one of the user's AI requests, and their interviews are kept
+with the copy (``PretestRun``). Neither sends anything to Kobo or reads a
 submission.
 
 Plain ``def`` endpoints, as in ``routers/lint.py``: the work is synchronous and
@@ -54,7 +54,6 @@ class RunSummary(BaseModel):
     created_at: datetime
     created_by: str | None
     people: int
-    problems: int
 
 
 class RunDetail(RunSummary):
@@ -187,7 +186,6 @@ def _detail(run: PretestRun, username: str | None) -> RunDetail:
         created_at=run.created_at,
         created_by=username,
         people=run.people,
-        problems=run.problems,
         report=run.report,
     )
 
@@ -201,7 +199,6 @@ def list_pretest_runs(survey: ViewableSurvey, db: DbSession) -> list[RunSummary]
             PretestRun.created_at,
             User.username,
             PretestRun.people,
-            PretestRun.problems,
         )
         .outerjoin(User, User.user_id == PretestRun.created_by)
         .filter(PretestRun.survey_id == survey.survey_id)
@@ -209,10 +206,8 @@ def list_pretest_runs(survey: ViewableSurvey, db: DbSession) -> list[RunSummary]
         .limit(MAX_LISTED)
     )
     return [
-        RunSummary(
-            run_id=run_id, created_at=at, created_by=username, people=people, problems=problems
-        )
-        for run_id, at, username, people, problems in rows
+        RunSummary(run_id=run_id, created_at=at, created_by=username, people=people)
+        for run_id, at, username, people in rows
     ]
 
 

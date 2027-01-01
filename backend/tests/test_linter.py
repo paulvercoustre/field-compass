@@ -3,6 +3,8 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from database.models import ValidationRule
 from etl.hfc_engine import HFCEngine
 from forms.schema import DEFAULT_LANGUAGE, DIALECT_API, Choice, load_form_schema
@@ -56,6 +58,7 @@ from tests.lint_forms import (
     UNREACHABLE,
     UNREACHABLE_FILTERED,
     UNTRANSLATED,
+    _q,
 )
 
 
@@ -277,6 +280,24 @@ class TestConsentGating:
     def test_gated_consent_is_silent(self):
         report = run_lint(load_form_schema(CONSENT_GATED))
         assert _ids(report, "consent_does_not_gate") == []
+
+    @pytest.mark.parametrize(
+        ("label", "reported"),
+        [
+            ("What is your opinion of the services?", True),
+            ("What comments do you have on the aid you received?", True),
+            ("Please describe your household", True),
+            ("Any other comments", False),
+            ("Interviewer: write what you observed", False),
+        ],
+    )
+    def test_only_the_enumerators_own_notes_are_left_out(self, label, reported):
+        ungated = {
+            **CONSENT_GATED,
+            "survey": [*CONSENT_GATED["survey"], _q("text", "q9", label=label)],
+        }
+        found = _ids(run_lint(load_form_schema(ungated)), "consent_does_not_gate")
+        assert bool(found) is reported
 
 
 class TestNoEnumerator:

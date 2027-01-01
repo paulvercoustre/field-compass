@@ -30,12 +30,10 @@ const AdoptButton: React.FC<{ finding: LintFinding; adopt?: Adopt }> = ({ findin
 
 interface DetailsProps {
   fix: Fix;
-  interviews: PeopleReport['interviews'];
   adopt?: Adopt;
 }
 
-const Details: React.FC<DetailsProps> = ({ fix, interviews, adopt }) => {
-  const met = interviews.filter((interview) => fix.people.includes(interview.who));
+const Details: React.FC<DetailsProps> = ({ fix, adopt }) => {
   const several = fix.findings.length > 1;
   return (
     <>
@@ -45,11 +43,7 @@ const Details: React.FC<DetailsProps> = ({ fix, interviews, adopt }) => {
           <Sentence text={text} />
         </p>
       ))}
-      {fix.answers.length > 0 && (
-        <p className={`mt-2 ${TEXT}`}>
-          {fix.people.length > 0 ? 'Answers given' : 'For example'}: {fix.answers.join(' · ')}
-        </p>
-      )}
+      {fix.answers.length > 0 && <p className={`mt-2 ${TEXT}`}>For example: {fix.answers.join(' · ')}</p>}
       {fix.why && (
         <>
           <h5 className={HEADING}>Why it matters</h5>
@@ -97,12 +91,6 @@ const Details: React.FC<DetailsProps> = ({ fix, interviews, adopt }) => {
           </p>
         </>
       )}
-      {met.length > 0 && (
-        <>
-          <h5 className={`${HEADING} mb-2`}>Who met it</h5>
-          <Interviews interviews={met} />
-        </>
-      )}
       {fix.where === 'Check' && (
         <p className="mt-5 text-sm text-gray-500 dark:text-gray-400">
           Change the check in Settings, under Quality checks.
@@ -121,7 +109,8 @@ const howItWasChecked = (read: boolean, interviewed: boolean): string => {
 interface WhatToFixProps {
   reading: LintReport | null;
   interviews: PretestReport | null;
-  people: PeopleReport | null;
+  /** On a test copy: the respondents the AI wrote, to read. */
+  people?: PeopleReport | null;
   /** A form that is not a survey yet has no quality checks to report on. */
   isSurvey?: boolean;
   adopt?: Adopt;
@@ -130,7 +119,7 @@ interface WhatToFixProps {
 
 /** What the form check found, as one list to work through. How each was found is not the reader's concern. */
 const WhatToFix: React.FC<WhatToFixProps> = ({ reading, interviews, people, isSurvey = true, adopt, actions }) => {
-  const fixes = useMemo(() => fixesOf(reading, interviews, people), [reading, interviews, people]);
+  const fixes = useMemo(() => fixesOf(reading, interviews), [reading, interviews]);
   const [openId, setOpenId] = useState<string | null>(null);
   const details = useRef<HTMLDivElement>(null);
   const open = fixes.find((fix) => fix.id === openId) ?? fixes[0];
@@ -158,7 +147,7 @@ const WhatToFix: React.FC<WhatToFixProps> = ({ reading, interviews, people, isSu
             title={
               fixes.length > 0 ? `${count(fixes.length, 'thing')} to fix in your form` : 'Nothing to fix in your form'
             }
-            description={howItWasChecked(reading !== null, interviews !== null || people !== null)}
+            description={howItWasChecked(reading !== null, interviews !== null)}
           />
           {actions}
         </div>
@@ -190,11 +179,6 @@ const WhatToFix: React.FC<WhatToFixProps> = ({ reading, interviews, people, isSu
                               <span className="block break-words text-sm font-medium text-gray-900 dark:text-white">
                                 {fix.title}
                               </span>
-                              {fix.summary && (
-                                <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
-                                  {fix.summary}
-                                </span>
-                              )}
                             </span>
                             {fix.where === 'Check' && <Tag tone="gray">Quality check</Tag>}
                           </button>
@@ -206,7 +190,7 @@ const WhatToFix: React.FC<WhatToFixProps> = ({ reading, interviews, people, isSu
               })}
             </div>
             <div ref={details} className="min-w-0 flex-1 px-5 py-5">
-              <Details key={open.id} fix={open} interviews={people?.interviews ?? []} adopt={adopt} />
+              <Details key={open.id} fix={open} adopt={adopt} />
             </div>
           </div>
         )}

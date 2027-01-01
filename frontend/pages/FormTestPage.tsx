@@ -266,7 +266,7 @@ const FormTestPage: React.FC<{ onGenerate: () => void }> = ({ onGenerate }) => {
                 by reading the form are below.
               </Banner>
             )}
-            <WhatToFix reading={report.lint} interviews={report.pretest} people={null} isSurvey={false} />
+            <WhatToFix reading={report.lint} interviews={report.pretest} isSurvey={false} />
             <Card>
               <CardHeader
                 className=""
