@@ -196,6 +196,10 @@ lose the CSP.
   serves the same four files from `public/`, draws the logo in
   `frontend/components/ui/Logo.tsx`, and emails have
   `backend/services/email_logo.png` (80 px): change them together.
+  `site/logo-mark.svg` and `logo-mark.png` (512 px, transparent) are the logo
+  without its square, for places that put icons in a frame of their own, in
+  light and dark: the Icon URL of Claude's directory listing is
+  `https://fieldcompass.org/logo-mark.png`.
 - **Logo files** live in `site/logos/`. Three things to check on any new SVG,
   each of which silently breaks an `<img>`-loaded file:
   1. `xmlns="http://www.w3.org/2000/svg"` must be present. Inline in HTML the
