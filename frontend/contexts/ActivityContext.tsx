@@ -10,6 +10,7 @@ import {
 import { ApiError } from '../services/apiBase';
 import { useAuth } from './AuthContext';
 import { NavigationTarget, useNavigation } from './NavigationContext';
+import { useSurvey } from './SurveyContext';
 import { needReview } from '../utils/glossary';
 
 /** Polling: often while something runs, rarely otherwise, and on focus. */
@@ -142,20 +143,23 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [user, announceFinished]);
 
-  // Poll: a timeout chain, so the interval follows whether anything runs.
+  // Poll: a timeout chain, so the interval follows whether anything runs. One
+  // at a time: starting it again ends the one before, even in the middle of a read.
+  const chain = useRef(0);
+  const poll = useCallback(async () => {
+    const mine = ++chain.current;
+    if (timer.current) window.clearTimeout(timer.current);
+    await refresh();
+    if (mine !== chain.current) return;
+    timer.current = window.setTimeout(poll, activityRef.current.active ? ACTIVE_POLL_MS : IDLE_POLL_MS);
+  }, [refresh]);
   useEffect(() => {
     if (!user) return;
-    let cancelled = false;
-    const tick = async () => {
-      await refresh();
-      if (cancelled) return;
-      timer.current = window.setTimeout(tick, activityRef.current.active ? ACTIVE_POLL_MS : IDLE_POLL_MS);
-    };
-    tick();
+    poll();
     const onFocus = () => refresh();
     window.addEventListener('focus', onFocus);
     return () => {
-      cancelled = true;
+      chain.current += 1;
       if (timer.current) window.clearTimeout(timer.current);
       window.removeEventListener('focus', onFocus);
     };
@@ -165,11 +169,18 @@ export const ActivityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   /** Poll sooner after something was started, rather than waiting a minute. */
   const pollSoon = useCallback(() => {
     if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(async function tick() {
-      await refresh();
-      timer.current = window.setTimeout(tick, activityRef.current.active ? ACTIVE_POLL_MS : IDLE_POLL_MS);
-    }, 1000);
-  }, [refresh]);
+    chain.current += 1;
+    timer.current = window.setTimeout(poll, 1000);
+  }, [poll]);
+
+  // A survey just added, a sample one included, is checked seconds later:
+  // look when one is opened, or its findings could take a minute to show.
+  const { selectedSurvey } = useSurvey();
+  const openSurvey = selectedSurvey?.survey_id;
+  useEffect(() => {
+    if (openSurvey) pollSoon();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openSurvey]);
 
   const trackRun = useCallback(
     (run: RunSummary) => {

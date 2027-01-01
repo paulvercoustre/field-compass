@@ -22,9 +22,9 @@ const setup = (
     refresh: vi.fn(),
   });
 
-const as = (permission: 'owner' | 'editor' | 'viewer') =>
+const as = (permission: 'owner' | 'editor' | 'viewer', is_sample = false) =>
   vi.mocked(useSurvey).mockReturnValue({
-    selectedSurvey: { survey_id: 's1', survey_name: 'S', kobo_asset_id: 'a', permission },
+    selectedSurvey: { survey_id: 's1', survey_name: 'S', kobo_asset_id: 'a', permission, is_sample },
   } as unknown as ReturnType<typeof useSurvey>);
 
 const current = (container: HTMLElement) => container.querySelector('[aria-current="step"]')?.textContent;
@@ -50,6 +50,17 @@ describe('SetupSteps', () => {
     expect(current(view.container)).toContain('Connect Kobo');
     fireEvent.click(view.getByRole('button', { name: 'Connect Kobo' }));
     expect(navigate).toHaveBeenCalledWith({ view: 'userSettings', tab: 'kobo' });
+  });
+
+  it('leads a sample survey to its first review, and to Kobo only after', () => {
+    as('owner', true);
+    setup({ kobo_connected: false, checks_on: true });
+    const view = render(<SetupSteps />);
+    expect(current(view.container)).toContain('Review your first submission');
+    expect(view.getByRole('button', { name: 'Review one' })).toBeTruthy();
+    cleanup();
+    setup({ kobo_connected: false, checks_on: true, decided: true });
+    expect(current(render(<SetupSteps />).container)).toContain('Connect Kobo');
   });
 
   it('opens the queue for the first review, or says submissions are on their way', () => {

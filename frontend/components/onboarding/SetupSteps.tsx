@@ -6,7 +6,17 @@ import { CheckIcon } from '../ui/icons';
 
 type StepState = 'done' | 'current' | 'upcoming';
 
-const STEPS = ['Connect Kobo', 'Add a survey', 'Turn on checks', 'Review your first submission'] as const;
+type Step = 'kobo' | 'survey' | 'checks' | 'review';
+
+const NAMES: Record<Step, string> = {
+  kobo: 'Connect Kobo',
+  survey: 'Add a survey',
+  checks: 'Turn on checks',
+  review: 'Review your first submission',
+};
+const STEPS: Step[] = ['kobo', 'survey', 'checks', 'review'];
+// A sample survey or a test copy works without Kobo, which comes once it has been tried.
+const SAMPLE_STEPS: Step[] = ['survey', 'checks', 'review', 'kobo'];
 
 const Marker: React.FC<{ number: number; state: StepState }> = ({ number, state }) => (
   <span
@@ -36,16 +46,22 @@ const SetupSteps: React.FC = () => {
   const { navigate } = useNavigation();
   if (!setupContext?.setup || !selectedSurvey || selectedSurvey.permission === 'viewer') return null;
   const { setup, hidden, hide } = setupContext;
-  const done = [setup.kobo_connected, true, setup.checks_on, setup.decided];
-  if (hidden || done.every(Boolean)) return null;
-  const current = done.indexOf(false);
+  const done: Record<Step, boolean> = {
+    kobo: setup.kobo_connected,
+    survey: true,
+    checks: setup.checks_on,
+    review: setup.decided,
+  };
+  const steps = selectedSurvey.is_sample ? SAMPLE_STEPS : STEPS;
+  const current = steps.find((step) => !done[step]);
+  if (hidden || !current) return null;
 
   const action =
-    current === 0 ? (
+    current === 'kobo' ? (
       <button type="button" className={linkClass} onClick={() => navigate({ view: 'userSettings', tab: 'kobo' })}>
         Connect Kobo
       </button>
-    ) : current === 2 ? (
+    ) : current === 'checks' ? (
       <button type="button" className={linkClass} onClick={() => navigate({ view: 'settings', tab: 'quality' })}>
         Turn on checks
       </button>
@@ -65,21 +81,21 @@ const SetupSteps: React.FC = () => {
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-gray-200 bg-gray-50 px-6 py-2.5 text-[13px] dark:border-gray-800 dark:bg-gray-900">
       {/* On a phone, only where things stand: four steps don't fit on a line. */}
       <p className="font-medium text-gray-900 sm:hidden dark:text-white">
-        Step {current + 1} of 4: {STEPS[current]}
+        Step {steps.indexOf(current) + 1} of 4: {NAMES[current]}
       </p>
       <ol aria-label="Setup" className="hidden flex-wrap items-center gap-x-6 gap-y-2 sm:flex">
-        {STEPS.map((name, index) => {
-          const state: StepState = done[index] ? 'done' : index === current ? 'current' : 'upcoming';
+        {steps.map((step, index) => {
+          const state: StepState = done[step] ? 'done' : step === current ? 'current' : 'upcoming';
           return (
             <li
-              key={name}
+              key={step}
               aria-current={state === 'current' ? 'step' : undefined}
               className={`flex items-center gap-2 ${
                 state === 'current' ? 'font-semibold text-gray-900 dark:text-white' : 'text-gray-600 dark:text-gray-400'
               }`}
             >
               <Marker number={index + 1} state={state} />
-              {name}
+              {NAMES[step]}
               <span className="sr-only">{state === 'done' ? ' (done)' : ''}</span>
             </li>
           );

@@ -93,6 +93,20 @@ def request(db: Session, survey: SurveyConfig, now: datetime | None = None) -> N
     db.info.setdefault(_TO_SEND, set()).add(str(survey.survey_id))
 
 
+def starting(db: Session, survey_ids: list[Any], now: datetime | None = None) -> bool:
+    """Whether a re-check of one of these surveys is asked for and about to start."""
+    now = now or datetime.utcnow()
+    return bool(survey_ids) and bool(
+        db.query(
+            exists().where(
+                UpdateSchedule.survey_id.in_(survey_ids),
+                # Neither a retry hours away nor one that never started.
+                UpdateSchedule.recheck_at.between(now - OVERDUE, now + DEBOUNCE),
+            )
+        ).scalar()
+    )
+
+
 @event.listens_for(Session, "after_commit")
 def _send_requested(session: Session) -> None:
     for survey_id in session.info.pop(_TO_SEND, ()):

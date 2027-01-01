@@ -26,7 +26,8 @@ vi.mock('../contexts/SurveyContext', () => {
   const survey = { selectedSurvey: { survey_id: 's1', survey_name: 'S', kobo_asset_id: 'a', permission: 'owner' } };
   return { useSurvey: () => survey };
 });
-vi.mock('../contexts/ActivityContext', () => ({ useActivity: () => ({ runs: [] }) }));
+const activity = vi.hoisted(() => ({ runs: [] as unknown[] }));
+vi.mock('../contexts/ActivityContext', () => ({ useActivity: () => ({ runs: activity.runs }) }));
 vi.mock('../contexts/AuthContext', () => ({ useReviewPreferences: vi.fn() }));
 vi.mock('../contexts/SetupContext', () => ({ useSetup: vi.fn(() => null) }));
 vi.mock('../contexts/NavigationContext', () => ({
@@ -228,6 +229,39 @@ describe('Dashboard review loop', () => {
     expect(view.getByRole('button', { name: 'Turn on checks' })).toBeTruthy();
     expect(view.queryByRole('button', { name: /^Approve 3 clean/ })).toBeNull();
     vi.mocked(useSetup).mockReturnValue(null);
+  });
+
+  it('moves a new survey from All to what its checks flagged once they have run', async () => {
+    let checked = false;
+    const tabs = () => ({ needs_review: checked ? 2 : 0, on_hold: 0, reviewed: 0, all: 3 });
+    const tab = (filters: FilterState) => filters.review ?? (checked ? 'needs_review' : 'all');
+    vi.mocked(api.getSubmissionFacets).mockImplementation(async (filters: FilterState) => ({
+      ...facets(tab(filters)),
+      tabs: tabs(),
+    }));
+    vi.mocked(api.getSubmissions).mockImplementation(async (filters: FilterState) => {
+      const review = tab(filters);
+      const shown = review === 'needs_review' ? store.slice(0, 2) : store;
+      return { submissions: shown, total: shown.length, page: 1, page_size: 50, review, sort: 'issues' };
+    });
+    const view = render(<Dashboard />);
+    await waitFor(() => expect(rows(view.container)).toEqual([1, 2, 3]));
+
+    checked = true;
+    activity.runs = [{ run_id: 'r1', survey_id: 's1', status: 'finished' }];
+    view.rerender(<Dashboard />);
+    await waitFor(() => expect(rows(view.container)).toEqual([1, 2]));
+    expect(view.getByRole('tab', { name: /Needs review/ }).getAttribute('aria-selected')).toBe('true');
+    activity.runs = [];
+  });
+
+  it('says the decision was not saved, and why', async () => {
+    vi.mocked(api.updateValidationStatus).mockRejectedValueOnce(new Error('Kobo is not answering.'));
+    const view = render(<Dashboard />);
+    await waitFor(() => expect(rows(view.container)).toEqual([1, 2]));
+    await key('j');
+    fireEvent.click(view.getByRole('button', { name: /^Approved/ }));
+    expect(await view.findByText('The decision was not saved. Kobo is not answering.')).toBeTruthy();
   });
 
   it('before any submission, offers to try the survey with made-up data', async () => {
