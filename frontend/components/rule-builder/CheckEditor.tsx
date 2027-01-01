@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KoboToolData } from '../../types';
+import { useUnsavedChanges } from '../../contexts/UnsavedChangesContext';
 import { CheckPreview, CheckReport, previewCheck, refusalReport, validateCheck } from '../../services/checksApi';
 import { ConditionTree, emptyTree, formulaTree, treeFormula } from '../../utils/checkFormula';
 import { CheckDraft } from '../../utils/customChecks';
@@ -79,6 +80,16 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
   const questions = useMemo(
     () => form.questions.filter((q) => q.repeat === null || q.repeat === rosterName),
     [form, rosterName]
+  );
+
+  // Another section, or another page, would close the editor.
+  const opened = useRef({ name, message, rosterName, current });
+  useUnsavedChanges(
+    name !== opened.current.name ||
+      message !== opened.current.message ||
+      rosterName !== opened.current.rosterName ||
+      current !== opened.current.current,
+    'section'
   );
 
   // What the form says about the formula, a moment after typing stops.
@@ -304,7 +315,7 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
         </ul>
       )}
 
-      {preview && <PreviewResult preview={preview} />}
+      {preview && <PreviewResult preview={preview} hasMessage={!!message.trim()} />}
       {testError && <p className="text-sm text-red-700 dark:text-red-400">{testError}</p>}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-4 dark:border-gray-800">
@@ -339,7 +350,8 @@ const CheckEditor: React.FC<CheckEditorProps> = ({
   );
 };
 
-const PreviewResult: React.FC<{ preview: CheckPreview }> = ({ preview }) => {
+/** `hasMessage`: one is written. Without it, each row would only repeat a stand-in. */
+const PreviewResult: React.FC<{ preview: CheckPreview; hasMessage: boolean }> = ({ preview, hasMessage }) => {
   if (!preview.report.ok) return null;
   const share = preview.submissions ? Math.round((preview.flagged / preview.submissions) * 100) : 0;
   const columns = preview.examples.length ? Object.keys(preview.examples[0].values) : [];
@@ -373,7 +385,7 @@ const PreviewResult: React.FC<{ preview: CheckPreview }> = ({ preview }) => {
             <thead className="text-gray-500 dark:text-gray-400">
               <tr>
                 <th className="py-1 pr-3 font-medium">Submission</th>
-                <th className="py-1 pr-3 font-medium">Message</th>
+                {hasMessage && <th className="py-1 pr-3 font-medium">Message</th>}
                 {columns.map((column) => (
                   <th key={column} className="py-1 pr-3 font-mono font-medium">
                     {column}
@@ -385,7 +397,7 @@ const PreviewResult: React.FC<{ preview: CheckPreview }> = ({ preview }) => {
               {preview.examples.map((example) => (
                 <tr key={example.submission_id} className="border-t border-gray-100 dark:border-gray-800">
                   <td className="py-1 pr-3 tabular-nums">{example.submission_id}</td>
-                  <td className="py-1 pr-3">{example.message}</td>
+                  {hasMessage && <td className="py-1 pr-3">{example.message}</td>}
                   {columns.map((column) => (
                     <td key={column} className="py-1 pr-3">
                       {showValue(example.values[column])}

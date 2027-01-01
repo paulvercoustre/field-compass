@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigation } from '../../contexts/NavigationContext';
 import { useSurvey } from '../../contexts/SurveyContext';
+import { useLeave } from '../../contexts/UnsavedChangesContext';
 import { deleteSurvey } from '../../services/progressApi';
 import Banner from '../ui/Banner';
 import ConfirmDialog from '../ui/ConfirmDialog';
@@ -11,6 +12,7 @@ const linkClass = 'font-medium underline underline-offset-2 hover:no-underline';
 const DeleteCopy: React.FC<{ surveyId: string; name: string; of: string | null }> = ({ surveyId, name, of }) => {
   const { refreshSurveys, setSelectedSurvey } = useSurvey();
   const { navigate } = useNavigation();
+  const { forget } = useLeave();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,6 +24,7 @@ const DeleteCopy: React.FC<{ surveyId: string; name: string; of: string | null }
     try {
       await deleteSurvey(surveyId);
       const original = (await refreshSurveys()).find((s) => s.survey_id === of) ?? null;
+      forget();
       setSelectedSurvey(original);
       if (original) navigate({ view: 'dashboard', survey: original });
     } catch (err) {

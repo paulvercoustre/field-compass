@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useSurvey } from '../contexts/SurveyContext';
 import { useActivity } from '../contexts/ActivityContext';
+import { useLeave } from '../contexts/UnsavedChangesContext';
 import type { Survey } from '../services/progressApi';
 import { forgetSurveyId } from '../utils/selectedSurveyStorage';
 import { PRIVACY_NOTICE_URL } from '../constants/links';
@@ -77,6 +78,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { surveys, selectedSurvey, isLoading, setSelectedSurvey } = useSurvey();
   const { isSurveyBusy } = useActivity();
+  const { leave } = useLeave();
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
@@ -101,10 +103,13 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const handleSurveyClick = (surveyId: string) => {
     const survey = surveys.find((s) => s.survey_id === surveyId);
-    if (survey) {
+    if (!survey) return;
+    // Already on it: nothing to lose, unless onSurveySelect goes elsewhere, which asks itself.
+    if (surveyId === selectedSurvey?.survey_id) return onSurveySelect(surveyId);
+    leave(() => {
       setSelectedSurvey(survey);
       onSurveySelect(surveyId);
-    }
+    });
   };
 
   const iconButtonClass =
@@ -143,15 +148,17 @@ const Sidebar: React.FC<SidebarProps> = ({
       {/* New survey button - always visible */}
       <div className={isOpen ? 'px-2.5 pt-1' : 'flex justify-center px-2 pt-1'}>
         <button
-          onClick={() => {
-            // Clear the selection on the way in. Leaving a survey highlighted
-            // here while "Create New Survey" fills the pane suggests the form
-            // is editing that survey, and the first thing it asks for is a
-            // name.
-            setSelectedSurvey(null);
-            forgetSurveyId();
-            onAddSurvey();
-          }}
+          onClick={() =>
+            leave(() => {
+              // Clear the selection on the way in. Leaving a survey highlighted
+              // here while "Create New Survey" fills the pane suggests the form
+              // is editing that survey, and the first thing it asks for is a
+              // name.
+              setSelectedSurvey(null);
+              forgetSurveyId();
+              onAddSurvey();
+            })
+          }
           className={
             isOpen
               ? `${rowClass} h-8 px-2 font-medium text-gray-700 hover:bg-gray-200/60 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white`

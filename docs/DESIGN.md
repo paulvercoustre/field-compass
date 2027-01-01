@@ -8,6 +8,8 @@ Marks, as in PRODUCT.md: **Decided** by Paul, **Built** that way today, **Inferr
 
 A calm work tool that people use for hours. Grey and quiet, so that the few coloured things are the ones that need attention. Dense enough to scan, never cramped. No decoration, celebration or gamification. **Decided** (2026-12-26).
 
+**The new look comes after the fixes.** A new design system exists, with its own colours and typefaces. What the 2027 UI/UX review found is fixed in today's look first. Moving the app to the new look is then its own piece of work, with mock-ups before code. **Decided** (2027-01-02).
+
 ## Principles
 
 ### 1. End in the work
@@ -40,6 +42,7 @@ A calm work tool that people use for hours. Grey and quiet, so that the few colo
 **What saves by itself, and what needs Save.** **Built**; recommended to Paul on 2026-12-26.
 - *An action* takes effect at once, with Undo: a decision, turning one custom check on or off.
 - *Settings* are saved per section. Save and Cancel show once something differs, and "Saved 14:32" stays afterwards. A change re-checks the survey's submissions for the whole team, and several fields often change together, so people finish first and then save.
+- Leaving a page with unsaved settings asks first: "Keep editing" or "Leave without saving" (`UnsavedChangesContext`).
 - Never mix the two in one section: a switch beside a Save button leaves people unsure what is saved.
 
 ### 10. A page has one job

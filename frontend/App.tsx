@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { SurveyProvider, useSurvey } from './contexts/SurveyContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { NavigationProvider, useNavigation, View } from './contexts/NavigationContext';
+import { UnsavedChangesProvider, useLeave } from './contexts/UnsavedChangesContext';
 import { isFormTestPage, SIMULATE_PATH, VIEW_LABELS } from './utils/appUrl';
 import Dashboard from './components/Dashboard';
 import DataCollectionProgressPage from './pages/DataCollectionProgressPage';
@@ -129,11 +130,14 @@ const SURVEY_NAV: View[] = [
 const Shell: React.FC = () => {
   const { user, logout } = useAuth();
   const { view, requestedTab, dashboardFilters, navigate, reportPlace } = useNavigation();
+  const { leave } = useLeave();
+  const { surveys, selectedSurvey, isLoading, error: surveysError } = useSurvey();
+  const noSurveys = !isLoading && !surveysError && surveys.length === 0 && !selectedSurvey;
   const onTabChange = useCallback((tab: string) => reportPlace({ tab }), [reportPlace]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
-    // On a phone-width screen an open sidebar covers most of the page, so
-    // start collapsed there whatever was saved; it is one tap to open.
-    if (window.matchMedia('(max-width: 767px)').matches) return false;
+    // On a phone or an upright tablet an open sidebar leaves the page too little
+    // room, so start collapsed there whatever was saved; it is one tap to open.
+    if (window.matchMedia('(max-width: 1023px)').matches) return false;
     const saved = localStorage.getItem('sidebarOpen');
     return saved !== null ? saved === 'true' : true;
   });
@@ -194,11 +198,13 @@ const Shell: React.FC = () => {
           onSurveySelect={handleSurveySelect}
           user={user!}
           onUserSettings={() => navigate({ view: 'userSettings' })}
-          onLogout={() => {
-            // Signing out leaves the start address, so the next sign-in starts afresh.
-            window.history.replaceState(null, '', '/');
-            logout();
-          }}
+          onLogout={() =>
+            leave(() => {
+              // Signing out leaves the start address, so the next sign-in starts afresh.
+              window.history.replaceState(null, '', '/');
+              logout();
+            })
+          }
           isUserSettingsActive={view === 'userSettings'}
           isOpen={isSidebarOpen}
           onToggle={handleSidebarToggle}
@@ -213,11 +219,21 @@ const Shell: React.FC = () => {
                 aria-label="Survey views"
                 className="-mb-px flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden"
               >
-                {SURVEY_NAV.map((item) => (
-                  <NavButton key={item} active={view === item} onClick={() => navigate({ view: item })}>
-                    {VIEW_LABELS[item]}
+                {/* Before the first survey every one of them would open the same setup page. */}
+                {noSurveys ? (
+                  <NavButton
+                    active={SURVEY_SCOPED_VIEWS.includes(view)}
+                    onClick={() => navigate({ view: 'dashboard' })}
+                  >
+                    Get started
                   </NavButton>
-                ))}
+                ) : (
+                  SURVEY_NAV.map((item) => (
+                    <NavButton key={item} active={view === item} onClick={() => navigate({ view: item })}>
+                      {VIEW_LABELS[item]}
+                    </NavButton>
+                  ))
+                )}
               </nav>
               {/* Background work and notifications, on every page. */}
               <div className="flex flex-shrink-0 items-center gap-1">
@@ -302,13 +318,15 @@ const AppContent: React.FC = () => {
 
   return (
     <SurveyProvider>
-      <NavigationProvider>
-        <ActivityProvider>
-          <SetupProvider>
-            <Shell />
-          </SetupProvider>
-        </ActivityProvider>
-      </NavigationProvider>
+      <UnsavedChangesProvider>
+        <NavigationProvider>
+          <ActivityProvider>
+            <SetupProvider>
+              <Shell />
+            </SetupProvider>
+          </ActivityProvider>
+        </NavigationProvider>
+      </UnsavedChangesProvider>
     </SurveyProvider>
   );
 };

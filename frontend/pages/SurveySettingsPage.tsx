@@ -42,6 +42,7 @@ import { SavedNote, SectionActions } from '../components/settings/SectionControl
 import KoboProjectPicker from '../components/ui/KoboProjectPicker';
 import SuggestedChecks from '../components/settings/SuggestedChecks';
 import { RequestedTab } from '../contexts/NavigationContext';
+import { useLeave, useUnsavedChanges } from '../contexts/UnsavedChangesContext';
 import { useSetup } from '../contexts/SetupContext';
 import { getSuggestedChecks, suggestedChecksState, SuggestedChecksChange } from '../services/suggestedChecksApi';
 import { CustomChecksPanelRequest } from '../components/rule-builder/CustomChecks';
@@ -216,6 +217,15 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
   const changedSince = (keys: ReadonlyArray<keyof typeof DEFAULT_QUALITY_CHECKS>) =>
     keys.some((key) => !sameSetting(qualityChecks[key], savedChecks[key]));
   const isOutlierDirty = changedSince(OUTLIER_KEYS);
+
+  // These keep their edits while another section is open, not on another page.
+  const { leave, forget } = useLeave();
+  useUnsavedChanges(
+    !!selectedSurvey &&
+      canEditSurvey &&
+      !isLoading &&
+      (isBasicInfoDirty || isCoreIdentifiersDirty || targets.dirty || isGeneralFlagsDirty || isOutlierDirty)
+  );
 
   useEffect(() => {
     if (selectedSurvey) {
@@ -546,6 +556,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
 
   const handleSurveyDeleted = async () => {
     setSuccess('Survey deleted.');
+    forget();
     setSelectedSurvey(null);
     await refreshSurveys();
     // Don't auto-select a survey after deletion - let user choose
@@ -591,7 +602,7 @@ const SurveySettingsPage: React.FC<SurveySettingsPageProps> = ({ requestedTab, o
       title="Survey settings"
       items={navItems}
       active={activeTab}
-      onSelect={setActiveTab}
+      onSelect={(tab) => leave(() => setActiveTab(tab), 'section')}
       banner={
         <>
           {(error || success) && (

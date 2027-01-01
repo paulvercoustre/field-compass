@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useActivity } from '../../contexts/ActivityContext';
+import { useUnsavedChanges } from '../../contexts/UnsavedChangesContext';
 import { rerunAiChecks } from '../../services/progressApi';
 import {
   Backlog,
@@ -222,6 +223,7 @@ const OpenAnswersTab: React.FC<OpenAnswersTabProps> = ({ surveyId, formKey }) =>
     () => !!data && !!draft && JSON.stringify(draftOf(data)) !== JSON.stringify(draft),
     [data, draft]
   );
+  useUnsavedChanges(dirty && !!data?.can_edit, 'section');
 
   if (loadError) return <Banner tone="error">{loadError}</Banner>;
   if (!data || !draft) {
