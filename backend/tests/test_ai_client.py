@@ -157,6 +157,12 @@ class TestRequestShape:
         assert "reasoning_effort" not in endpoint.requests[0]
         assert endpoint.requests[1]["reasoning_effort"] == "low"
 
+    def test_no_temperature_beside_a_reasoning_effort(self):
+        """A reasoning model rejects one, and Sentry reports each rejected request."""
+        endpoint = FakeEndpoint(_reply('{"answer": "yes"}'))
+        _call(endpoint, reasoning_effort="low")
+        assert "temperature" not in endpoint.requests[0]
+
     def test_redirects_are_not_followed(self):
         endpoint = FakeEndpoint(_reply('{"answer": "yes"}'))
         _call(endpoint)
@@ -269,6 +275,7 @@ class TestSteppingDown:
         _, provider = _call(endpoint, reasoning_effort="low")
         assert endpoint.requests[0]["reasoning_effort"] == "low"
         assert "reasoning_effort" not in endpoint.requests[1]
+        assert endpoint.requests[1]["temperature"] == 0.2
 
         _call(endpoint, provider, reasoning_effort="low")
         assert "reasoning_effort" not in endpoint.requests[2]

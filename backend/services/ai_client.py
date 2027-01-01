@@ -388,10 +388,11 @@ class AIClient:
             }
         elif capabilities.structured_output == JSON_OBJECT:
             request["response_format"] = {"type": "json_object"}
-        if capabilities.temperature:
-            request["temperature"] = self.temperature
+        # One or the other: a reasoning model takes an effort and rejects a temperature.
         if reasoning_effort and capabilities.reasoning_effort:
             request["reasoning_effort"] = reasoning_effort
+        elif capabilities.temperature:
+            request["temperature"] = self.temperature
         return request
 
     @staticmethod
