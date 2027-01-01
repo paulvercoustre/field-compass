@@ -333,7 +333,7 @@ def pretest_form(
         ),
     ] = None,
 ) -> dict[str, Any]:
-    """Test the form and its checks before fieldwork. Without people: every problem found by reading the form (form_problems: questions that can be left blank, numbers with no limits, skip logic or codes that don't match, and more), and by simulated interviews (findings and checks: questions no one reaches, constraints that refuse everything, checks that never fire). With people you play: what the form refused, skipped or flagged. Nothing is saved or sent to Kobo, and no submission is read."""
+    """Test the form and its checks before fieldwork. Without people: every problem found by reading the form (form_problems: questions that can be left blank, numbers with no limits, skip logic or codes that don't match, and more), and by simulated interviews (findings and checks: questions no one reaches, constraints that refuse everything, checks that never fire). With people you play: what the form refused, skipped or flagged. That is not a fault by itself: your answer may be the slip, and a limit may come from the survey's design, such as which groups are interviewed in which district. Ask the user before calling it one. Nothing is saved or sent to Kobo, and no submission is read."""
     with _session() as db:
         user = _caller(db, _TESTS)
         survey = _survey(db, user, survey_id)

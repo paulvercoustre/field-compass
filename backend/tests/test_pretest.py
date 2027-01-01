@@ -4,11 +4,9 @@ find, and the people an AI plays.
 """
 
 import json
-import re
 import uuid
 from datetime import date
 from types import SimpleNamespace
-from typing import ClassVar
 
 import pytest
 
@@ -505,6 +503,30 @@ class TestPeople:
     def test_an_options_label_counts_as_the_option(self):
         assert self.played({"enumerator_id": "Amina", "consent": "No"})["problems"] == []
 
+    @pytest.mark.parametrize(
+        "slip",
+        [
+            {"land": "about 3"},
+            {"land": "1.0"},
+            {"land": "not sure"},
+            {"sources": "River, Well"},
+            {"sources": "none river"},
+        ],
+    )
+    def test_how_an_answer_is_written_is_never_the_forms_fault(self, slip):
+        source = form(
+            _q("integer", "land", constraint=". <= 5"),
+            _q(
+                "select_multiple src",
+                "sources",
+                constraint="not(selected(., 'none') and count-selected(.) > 1)",
+            ),
+            choices=[_choice("src", c, c.title()) for c in ("none", "river", "well")],
+        )
+        with TestingSessionLocal() as db:
+            pretest = Pretest(db, _survey(db, source), load_form_schema(source), today=TODAY)
+            assert play(pretest, [Person("x", slip)])["problems"] == []
+
 
 # --------------------------------------------------------------------------
 # People written by the AI
@@ -518,31 +540,17 @@ def _reply(name, **answers):
 
 
 class _AI:
-    """
-    Writes the same people in every call, or fails the first ones. Then blames
-    the form for every clash, or says what ``verdicts`` does by question name.
-    """
+    """Replies to every call the same way, or fails the first ones."""
 
-    def __init__(self, reply, failures=0, verdicts=None):
-        self.reply, self.failures, self.verdicts, self.calls = reply, failures, verdicts, []
-
-    def _verdict(self, number, name):
-        verdict, answer = (self.verdicts or {}).get(name, ("form_problem", ""))
-        why, fix = ("It is true.", "Allow it.") if verdict == "form_problem" else ("", "")
-        return {"number": number, "verdict": verdict, "answer": answer, "why": why, "fix": fix}
+    def __init__(self, reply, failures=0):
+        self.reply, self.failures, self.calls = reply, failures, []
 
     def complete_json(self, provider, *, record, **kwargs):
         self.calls.append(kwargs)
         failed = len(self.calls) <= self.failures
-        written = 0 if kwargs["name"] == "pretest_review" else 2000
-        record(CallUsage("gpt-6-luna", "rate_limited" if failed else "ok", 1000, written))
+        record(CallUsage("gpt-6-luna", "rate_limited" if failed else "ok", 1000, 2000))
         if failed:
             raise AIError(RATE_LIMITED, "slow down")
-        if kwargs["name"] == "pretest_review":
-            if self.verdicts == "fail":
-                raise AIError(RATE_LIMITED, "slow down")
-            asked = re.findall(r"^(\d+)\. `(\w+)`", kwargs["user"], re.M)
-            return {"clashes": [self._verdict(int(n), name) for n, name in asked]}
         return self.reply
 
 
@@ -569,7 +577,7 @@ class TestTheWriter:
         writer.write_people(
             _service(ai), load_form_schema(HEALTHY), None, provider=SimpleNamespace()
         )
-        told = json.dumps([call for call in ai.calls if call["name"] == "pretest_people"])
+        told = json.dumps(ai.calls)
         assert "Which foods?" in told
         assert "relevant" not in told and "120" not in told
 
@@ -583,99 +591,6 @@ class TestTheWriter:
     def test_every_call_failing_is_an_error(self):
         with pytest.raises(AIError):
             self.written(_AI(_reply("x"), failures=99))
-
-
-SOME_FORM = form(
-    _q("select_one yn", "farms", required="yes"),
-    _q("integer", "land", label="Hectares", required="yes", relevant="${farms} = 'yes'", constraint=". <= 5"),
-    _q("integer", "age", label="Age", required="yes", constraint=". >= 18"),
-    _q("select_multiple src", "sources", label="Sources", constraint="not(selected(., 'none') and count-selected(.) > 1)"),
-    _q("begin_repeat", "plots"),
-    _q("integer", "size", constraint=". > 0"),
-    _q("end_repeat", "plots"),
-    choices=[
-        _choice("yn", "yes", "Yes"),
-        _choice("yn", "no", "No"),
-        *(_choice("src", c, c.title()) for c in ("none", "river", "well")),
-    ],
-)  # fmt: skip
-
-
-@pytest.mark.usefixtures("client")
-class TestWhoseFaultItIs:
-    """What the simulated respondents run into is the form's fault only when looked into."""
-
-    def reported(self, answers, verdicts=None, repeats=(), checks=()):
-        pairs = [{"question": q, "answer": a} for q, a in answers.items()]
-        ai = _AI(
-            {"people": [{"who": "x", "answers": pairs, "repeats": list(repeats)}]},
-            verdicts=verdicts,
-        )
-        people = writer.write_people(
-            _service(ai), load_form_schema(SOME_FORM), None, provider=SimpleNamespace()
-        )
-        with TestingSessionLocal() as db:
-            survey = _survey(db, SOME_FORM, checks)
-            pretest = Pretest(db, survey, load_form_schema(SOME_FORM), today=TODAY)
-            problems = play(pretest, people)["problems"]
-        reviews = [call for call in ai.calls if call["name"] == "pretest_review"]
-        return people[0].answers, {(p["kind"], p["subject"]): p for p in problems}, reviews
-
-    SOUND: ClassVar = {"farms": "yes", "land": "2", "age": "40", "sources": "river"}
-
-    def test_nothing_to_look_into_costs_nothing(self):
-        assert self.reported(self.SOUND)[1:] == ({}, [])
-
-    def test_a_form_problem_says_why_and_what_to_change(self):
-        _, found, _ = self.reported({**self.SOUND, "land": "12"})
-        assert set(found) == {("answer_refused", "land")}
-        problem = found["answer_refused", "land"]
-        assert (problem["why"], problem["fix"]) == ("It is true.", "Allow it.")
-        assert problem["count"] == len(writer.KINDS)
-
-    def test_a_slip_is_put_right_and_not_reported(self):
-        given = {"farms": "yes", "sources": "river", "age": "12"}
-        verdicts = {"land": ("slip", "3"), "age": ("form_is_right", "")}
-        answers, found, _ = self.reported(given, verdicts)
-        assert found == {} and answers["land"] == "3" and "age" not in answers
-
-    def test_an_answer_to_a_skipped_question_is_dropped(self):
-        answers, found, _ = self.reported(
-            {**self.SOUND, "farms": "no"}, {"land": ("form_is_right", "2")}
-        )
-        assert found == {} and "land" not in answers
-
-    def test_only_the_entry_that_was_wrong_is_put_right(self):
-        entries = [
-            {"repeat": "plots", "answers": [{"question": "size", "answer": size}]}
-            for size in ("0", "4")
-        ]
-        answers, found, _ = self.reported(self.SOUND, {"size": ("slip", "1")}, entries)
-        assert found == {} and answers["plots"] == [{"size": "1"}, {"size": "4"}]
-
-    def test_nothing_is_reported_when_nobody_could_look_into_it(self):
-        assert self.reported({**self.SOUND, "land": "12"}, "fail")[1] == {}
-
-    @pytest.mark.parametrize(
-        "slip",
-        [
-            {"land": "about 3"},
-            {"land": "1.0"},
-            {"land": "not sure"},
-            {"sources": "River, Well"},
-            {"sources": "none river"},
-        ],
-    )
-    def test_how_an_answer_is_written_is_never_the_forms_fault(self, slip):
-        assert self.reported({**self.SOUND, **slip})[1].keys() <= {
-            ("required_not_answered", "land")
-        }
-
-    def test_a_check_is_doubted_only_when_it_flags_most_people(self):
-        everyone = ("Everyone", "${age} > 30")
-        nobody = ("Old", "${age} > 90")
-        _, found, _ = self.reported(self.SOUND, checks=[everyone, nobody])
-        assert set(found) == {("flagged_by_check", "Everyone")}
 
 
 # --------------------------------------------------------------------------
@@ -710,13 +625,13 @@ class TestFromTheApp:
         with TestingSessionLocal() as db:
             user = _ensure_test_user(db)
             survey_id, other = (_survey(db, HEALTHY).survey_id for _ in range(2))
-            for problems in (1, 0):
+            for people in (1, 2):
                 db.add(
                     PretestRun(
                         survey_id=survey_id,
                         created_by=user.user_id,
-                        people=2,
-                        problems=problems,
+                        people=people,
+                        problems=0,
                         respondents=[],
                         report={"people": 2, "problems": [], "interviews": []},
                     )
@@ -724,7 +639,7 @@ class TestFromTheApp:
                 db.commit()
         runs = f"/api/surveys/{survey_id}/pretest/runs"
         listed = client.get(runs).json()
-        assert [row["problems"] for row in listed] == [0, 1]
+        assert [row["people"] for row in listed] == [2, 1]
         assert "report" not in listed[0]
         assert client.get(f"{runs}/{listed[1]['run_id']}").json()["report"]["people"] == 2
         assert client.get(f"/api/surveys/{other}/pretest/runs").json() == []

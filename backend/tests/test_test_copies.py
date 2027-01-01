@@ -296,8 +296,6 @@ class _AI:
         record(CallUsage("gpt-6-luna", "rate_limited" if failed else "ok", 1000, 2000))
         if failed:
             raise AIError(RATE_LIMITED, "slow down")
-        if name == "pretest_review":
-            return {"clashes": []}
         if name == "pretest_words":
             return {
                 "questions": [
@@ -331,7 +329,7 @@ class TestWithTheAI:
         made = reply.json()["survey_id"]
         with TestingSessionLocal() as db:
             usage = db.query(AIUsage).filter(AIUsage.survey_id == source).all()
-            assert [row.output_tokens for row in usage] == [2000 * len(ai.calls)]
+            assert [row.output_tokens for row in usage] == [2000 * (len(writer.KINDS) + 1)]
             run = db.query(PretestRun).filter(PretestRun.survey_id == uuid.UUID(made)).one()
             assert run.people == len(writer.KINDS)
             assert run.respondents[0]["answers"]["hh_size"] == "4"

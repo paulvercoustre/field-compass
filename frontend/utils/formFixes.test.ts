@@ -1,21 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LintFinding, LintReport } from '../services/lintApi';
-import type { PeopleProblem, PretestFinding, PretestReport } from '../services/pretestApi';
+import type { PretestFinding, PretestReport } from '../services/pretestApi';
 import { fixesOf } from './formFixes';
-
-const problem = (over: Partial<PeopleProblem>): PeopleProblem => ({
-  kind: 'never_asked',
-  subject: 'q',
-  label: null,
-  details: '',
-  why: 'why',
-  fix: 'fix',
-  count: 1,
-  people: ['1. A farmer'],
-  examples: [],
-  ...over,
-});
-const people = (...problems: PeopleProblem[]) => ({ people: 12, problems, interviews: [] });
 
 const read = (...findings: Array<Partial<LintFinding>>) =>
   ({
@@ -49,8 +35,7 @@ describe('fixesOf', () => {
         message: '“Which other source?” is never shown',
         details: 'No interview met the condition.',
         questions: ['other_source'],
-      }),
-      people(problem({ subject: 'other_source', details: 'Skipped.' }))
+      })
     );
     expect(fixes).toHaveLength(1);
     expect(fixes[0]).toMatchObject({
@@ -58,44 +43,22 @@ describe('fixesOf', () => {
       title: '“Which other source?” is never shown',
       details: ['“other” is not in the list.', 'No interview met the condition.'],
       how: 'Add it.',
-      people: ['1. A farmer'],
     });
   });
 
   it('makes one thing to fix of the same slip on many questions, and keeps each one', () => {
-    const fixes = fixesOf(read(...['a', 'b', 'c'].map((question_path) => ({ question_path }))), null, null);
+    const fixes = fixesOf(read(...['a', 'b', 'c'].map((question_path) => ({ question_path }))), null);
     expect(fixes.map((fix) => fix.title)).toEqual(['3 questions can be left blank']);
     expect(fixes[0].findings).toHaveLength(3);
-    expect(fixesOf(read({ question_path: 'a' }, { question_path: 'b' }), null, null)).toHaveLength(2);
+    expect(fixesOf(read({ question_path: 'a' }, { question_path: 'b' }), null)).toHaveLength(2);
   });
 
-  it('makes one thing to fix of the questions one condition skips', () => {
+  it('puts what stops an interview first', () => {
     const fixes = fixesOf(
-      null,
-      null,
-      people(
-        problem({ subject: 'a', details: 'Same condition' }),
-        problem({ subject: 'b', details: 'Same condition', people: ['2. A trader'] }),
-        problem({ subject: 'c', details: 'Another' })
-      )
-    );
-    expect(fixes.map((fix) => fix.questions)).toEqual([['a', 'b'], ['c']]);
-    expect(fixes[0].summary).toBe('2 of 12 respondents');
-  });
-
-  it('puts what stops an interview first, and leaves out the slips of the AI', () => {
-    const fixes = fixesOf(
-      read({ check_id: 'orphan_choice_list', severity: 'info' }),
-      null,
-      people(
-        problem({ subject: 'a' }),
-        problem({ subject: 'never_looked_into', why: null }),
-        problem({ subject: 'made_up', kind: 'no_such_question', why: null }),
-        problem({ subject: 'A useful check', kind: 'flagged_by_check', why: null, count: 2 }),
-        problem({ subject: 'b', kind: 'answer_refused' })
-      )
+      read({ check_id: 'orphan_choice_list', severity: 'info' }, { question_path: 'a' }),
+      interviewed({ kind: 'refuses_all', severity: 'error', message: 'm', details: 'd', questions: ['b'] })
     );
     expect(fixes.map((fix) => fix.severity)).toEqual(['error', 'warning', 'info']);
-    expect(fixes[0]).toMatchObject({ questions: ['b'], why: 'why', how: 'fix' });
+    expect(fixes[0].questions).toEqual(['b']);
   });
 });

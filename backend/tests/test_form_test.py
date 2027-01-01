@@ -151,7 +151,8 @@ class TestASurveyFromTheForm:
 
         [run] = member.get(f"/api/surveys/{survey_id}/pretest/runs").json()
         kept = member.get(f"/api/surveys/{survey_id}/pretest/runs/{run['run_id']}").json()
-        assert "answer_refused" in {p["kind"] for p in kept["report"]["problems"]}
+        # Sample data: an age the form refuses is no fault of the form's.
+        assert kept["report"]["problems"] == [] and kept["report"]["interviews"]
 
     def test_it_counts_as_one_ai_request_of_the_person_asking(self, member):
         self.ask(member)

@@ -69,19 +69,6 @@ const READ = {
 
 const PEOPLE: PeopleReport = {
   people: 12,
-  problems: [
-    {
-      kind: 'answer_refused',
-      subject: 'hh_size',
-      label: '“Household size”',
-      details: 'The constraint `. < 12` refused it.',
-      why: 'A household of 14 is common here.',
-      fix: 'Raise the limit to 30.',
-      count: 2,
-      people: ['1. A grandmother', '2. A farmer'],
-      examples: ['14', '16'],
-    },
-  ],
   interviews: [
     {
       who: '1. A grandmother',
@@ -96,7 +83,6 @@ const aRun = (run_id: string, said: string): PretestRun => ({
   created_at: '2026-12-24T10:00:00Z',
   created_by: 'paul',
   people: 12,
-  problems: 1,
   report: {
     ...PEOPLE,
     interviews: [{ ...PEOPLE.interviews[0], answers: [{ question: '“Comments”', answer: said }] }],
@@ -163,14 +149,13 @@ describe('FormCheckPanel', () => {
     await waitFor(() => expect(lintSurvey).toHaveBeenLastCalledWith('s-1', 'label'));
   });
 
-  it('on a test copy, checks unasked, with what its respondents met in the same list', async () => {
+  it('on a test copy, checks unasked, with its respondents to read, and nothing listed for what they answered', async () => {
     fetchPretestRuns.mockResolvedValue([aRun('r-1', 'The well dried up in June.')]);
     fetchPretestRun.mockResolvedValue(aRun('r-1', 'The well dried up in June.'));
     const view = render(<FormCheckPanel surveyId="copy-1" canEdit canAdopt copyOf="s-1" />);
 
-    await waitFor(() => expect(view.getByText('4 things to fix in your form')).toBeTruthy());
-    fireEvent.click(view.getByRole('button', { name: /“Household size” refuses an answer/ }));
-    expect(view.getByText('Answers given: 14 · 16')).toBeTruthy();
+    await waitFor(() => expect(view.getByText('3 things to fix in your form')).toBeTruthy());
+    await waitFor(() => expect(view.getByText('What the 12 simulated respondents answered')).toBeTruthy());
     expect(view.getByRole('button', { name: 'Try again with the latest form of s-1' })).toBeTruthy();
     expect(view.queryByRole('button', { name: /Make a test copy/ })).toBeNull();
   });
@@ -182,7 +167,7 @@ describe('FormCheckPanel', () => {
     const view = render(<FormCheckPanel surveyId="s-1" canEdit canAdopt />);
     fireEvent.change(await view.findByRole('combobox', { name: 'Earlier run' }), { target: { value: 'r-1' } });
     await waitFor(() => expect(view.getAllByText('The well dried up in June.').length).toBeGreaterThan(0));
-    expect(view.getByText('Field Compass ran simulated interviews.')).toBeTruthy();
+    expect(view.queryByText(/to fix in your form/)).toBeNull();
   });
 
   it('leaves making a test copy out for viewers', () => {

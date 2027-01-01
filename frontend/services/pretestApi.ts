@@ -40,32 +40,8 @@ export interface PretestReport {
   form_logic_missing: boolean;
 }
 
-export type PeopleProblemKind =
-  | 'answer_refused'
-  | 'no_options'
-  | 'flagged_by_check'
-  | 'never_asked'
-  | 'required_not_answered'
-  | 'not_an_option'
-  | 'no_such_question';
-
-export interface PeopleProblem {
-  kind: PeopleProblemKind;
-  /** The question's name, or the check's. */
-  subject: string;
-  label: string | null;
-  details: string;
-  /** Why the form is at fault and what to change, for respondents written by AI. */
-  why?: string | null;
-  fix?: string | null;
-  count: number;
-  people: string[];
-  examples: string[];
-}
-
 export interface PeopleReport {
   people: number;
-  problems: PeopleProblem[];
   interviews: Array<{
     who: string;
     questions_asked: number;
@@ -79,7 +55,6 @@ export interface PretestRunSummary {
   created_at: string;
   created_by: string | null;
   people: number;
-  problems: number;
 }
 
 export interface PretestRun extends PretestRunSummary {

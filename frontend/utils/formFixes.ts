@@ -1,5 +1,5 @@
 import type { LintFinding, LintReport } from '../services/lintApi';
-import type { PeopleProblem, PeopleReport, PretestFinding, PretestReport } from '../services/pretestApi';
+import type { PretestFinding, PretestReport } from '../services/pretestApi';
 import { issueName } from './issueNames';
 
 export type Severity = 'error' | 'warning' | 'info';
@@ -11,32 +11,26 @@ export interface Fix {
   where: 'Form' | 'Check';
   severity: Severity;
   title: string;
-  /** Who met it, or how many questions it is about. */
-  summary: string | null;
   /** What is wrong, a paragraph each. */
   details: string[];
   why: string | null;
   how: string | null;
   questions: string[];
-  /** What the people who met it answered. */
+  /** Answers that show it. */
   answers: string[];
-  people: string[];
   /** The findings behind it, for the ones that can become a quality check. */
   findings: LintFinding[];
 }
 
-const times = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 const unique = (items: string[]) => [...new Set(items)];
 
 const fix = (about: Pick<Fix, 'id' | 'severity' | 'title'> & Partial<Fix>): Fix => ({
   where: 'Form',
-  summary: null,
   details: [],
   why: null,
   how: null,
   questions: [],
   answers: [],
-  people: [],
   findings: [],
   ...about,
 });
@@ -111,109 +105,36 @@ const fromChecks = (report: PretestReport): Fix[] =>
     });
   });
 
-const TITLES: Record<PeopleProblem['kind'], (name: string) => string> = {
-  answer_refused: (name) => `${name} refuses an answer`,
-  no_options: (name) => `${name} has nothing to pick`,
-  never_asked: (name) => `${name} is skipped for people who should be asked`,
-  required_not_answered: (name) => `${name} is required of people with nothing to answer`,
-  not_an_option: (name) => `${name} is missing an option`,
-  flagged_by_check: (name) => `“${name}” flags people who may be fine`,
-  no_such_question: (name) => name,
+// Different ways of meeting one problem with a question's skip logic.
+const SAME: Record<string, string[]> = {
+  never_shown: ['unreachable_question', 'condition_missing_choice'],
+  always_shown: ['condition_missing_choice'],
 };
-/**
- * Whether what a respondent met is worth fixing. Respondents written by AI slip
- * too, so it takes a reason. A question left with no options, or a check that
- * flags most of them, speaks for itself.
- */
-const holds = (problem: PeopleProblem, total: number) =>
-  problem.kind === 'no_options' ||
-  (problem.kind === 'flagged_by_check' ? problem.count * 2 > total : Boolean(problem.why));
-
-const STOPS: PeopleProblem['kind'][] = ['answer_refused', 'no_options'];
-
-const fromPeople = (problem: PeopleProblem, total: number): Fix => {
-  const isCheck = problem.kind === 'flagged_by_check';
-  const name = isCheck ? issueName(problem.subject) : (problem.label ?? problem.subject);
-  return fix({
-    id: `${problem.kind}-${problem.subject}`,
-    where: isCheck ? 'Check' : 'Form',
-    severity: STOPS.includes(problem.kind) ? 'error' : 'warning',
-    title: TITLES[problem.kind](name),
-    summary: `${problem.count} of ${times(total, 'respondent')}`,
-    details: [problem.details],
-    why: problem.why ?? null,
-    how: problem.fix ?? null,
-    questions: isCheck ? [] : [problem.subject],
-    answers: problem.examples,
-    people: problem.people,
-  });
-};
-
-// Different ways of meeting one problem with a question's skip logic, its
-// constraint or its choices.
-const SAME: Array<{ interviews: string[]; reading: string[]; people: PeopleProblem['kind'][] }> = [
-  {
-    interviews: ['never_shown'],
-    reading: ['unreachable_question', 'condition_missing_choice'],
-    people: ['never_asked'],
-  },
-  { interviews: ['always_shown'], reading: ['condition_missing_choice'], people: [] },
-  { interviews: ['refuses_all', 'sometimes_refuses_all'], reading: [], people: ['answer_refused'] },
-  { interviews: ['no_options'], reading: [], people: ['no_options'] },
-];
 
 /**
  * Everything worth fixing, as one list with each problem in it once: what
- * reading the form found, what the simulated interviews ran into, and what
- * respondents written by AI met. What stops an interview comes first.
+ * reading the form found and what the simulated interviews showed. What stops
+ * an interview comes first. What respondents written by AI ran into is not in
+ * it: they are sample data, and don't know the survey's design.
  */
-export const fixesOf = (
-  reading: LintReport | null,
-  interviews: PretestReport | null,
-  people: PeopleReport | null
-): Fix[] => {
+export const fixesOf = (reading: LintReport | null, interviews: PretestReport | null): Fix[] => {
   let read = reading?.findings ?? [];
-  let met = (people?.problems ?? []).filter((problem) => holds(problem, people?.people ?? 0));
 
   const tried = (interviews?.findings ?? []).map((finding) => {
     const made = fromInterviews(finding);
-    const same = SAME.find((group) => group.interviews.includes(finding.kind));
-    if (!same) return made;
-    const isRead = (f: LintFinding) => same.reading.includes(f.check_id) && finding.questions.includes(nameOf(f));
-    const isMet = (p: PeopleProblem) => same.people.includes(p.kind) && finding.questions.includes(p.subject);
+    const isRead = (f: LintFinding) =>
+      (SAME[finding.kind] ?? []).includes(f.check_id) && finding.questions.includes(nameOf(f));
     const alsoRead = read.filter(isRead);
-    const alsoMet = met.filter(isMet);
     read = read.filter((f) => !isRead(f));
-    met = met.filter((p) => !isMet(p));
-    const who = unique(alsoMet.flatMap((p) => p.people));
     return {
       ...made,
       // Reading the form names the cause; the interviews show that it bites.
       details: unique([...alsoRead.flatMap((f) => (f.details ? [f.details] : [])), ...made.details]),
-      why: alsoRead[0]?.why_it_matters ?? alsoMet[0]?.why ?? null,
-      how: alsoRead[0]?.suggested_fix ?? alsoMet[0]?.fix ?? null,
-      answers: unique(alsoMet.flatMap((p) => p.examples)),
-      people: who,
-      summary: who.length > 0 ? `${who.length} of ${times(people?.people ?? 0, 'respondent')}` : null,
+      why: alsoRead[0]?.why_it_matters ?? null,
+      how: alsoRead[0]?.suggested_fix ?? null,
     };
   });
 
-  // One condition can skip half the form: that is one thing to fix, not ten.
-  const skipped = new Map<string, Fix>();
-  const fromThem = met.flatMap((problem) => {
-    const made = fromPeople(problem, people?.people ?? 0);
-    const same = problem.kind === 'never_asked' ? skipped.get(problem.details) : undefined;
-    if (!same) {
-      if (problem.kind === 'never_asked') skipped.set(problem.details, made);
-      return made;
-    }
-    same.questions.push(problem.subject);
-    same.people = unique([...same.people, ...problem.people]);
-    same.title = `${same.questions.length} questions are skipped for people who should be asked`;
-    same.summary = `${same.people.length} of ${times(people?.people ?? 0, 'respondent')}`;
-    return [];
-  });
-
-  const all = [...tried, ...fromReading(read), ...(interviews ? fromChecks(interviews) : []), ...fromThem];
+  const all = [...tried, ...fromReading(read), ...(interviews ? fromChecks(interviews) : [])];
   return (['error', 'warning', 'info'] as const).flatMap((severity) => all.filter((f) => f.severity === severity));
 };

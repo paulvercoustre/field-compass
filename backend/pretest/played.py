@@ -2,11 +2,11 @@
 Interviews with people an AI plays: the answers it wrote for each go through
 the form, and what the form refused, never asked or flagged comes back.
 
-What the form did with an answer is not yet a problem with the form: whoever
-plays someone also skips questions, adds "none" to a list, or answers for a
-person the survey isn't about. Field Compass's own AI is asked about each clash
-(``pretest/writer.py``), and only what it stands by is reported. An assistant
-that plays people itself gets every clash, and judges for itself.
+What the form did with an answer is not a problem with the form by itself:
+whoever plays someone also slips, and a limit often comes from the survey's
+design, such as which groups are interviewed in which district. So the app never
+lists these clashes as things to fix (Paul, 2027-01-01). Only an assistant that
+plays people gets them, to judge with the user.
 """
 
 from __future__ import annotations
@@ -49,28 +49,12 @@ _ABOUT_FIELDWORK = frozenset(
 )
 
 
-_ABOUT_RESPONDENTS = frozenset({"dk_percentage_high", "empty_percentage_high"})
-
-
-@dataclass(frozen=True)
-class Reason:
-    """Why a clash with the form is the form's fault, and what to change."""
-
-    why: str
-    fix: str = ""
-
-
 @dataclass
 class Person:
-    """
-    Someone to interview: who they are, and their answers by question name.
-    ``stands``: the clashes with the form that were looked into and are its
-    fault, by (kind, question). None when nobody looked into them.
-    """
+    """Someone to interview: who they are, and their answers by question name."""
 
     who: str
     answers: Mapping[str, Any]
-    stands: Mapping[tuple[str, str], Reason] | None = None
 
 
 @dataclass(frozen=True)
@@ -89,8 +73,6 @@ class _Problem:
     subject: str  # the question's name, or the check's
     details: str
     label: str | None = None
-    why: str | None = None
-    fix: str | None = None
     people: list[str] = field(default_factory=list)
     examples: list[str] = field(default_factory=list)
 
@@ -102,14 +84,8 @@ def play(pretest: Pretest, people: Sequence[Person]) -> dict[str, Any]:
         played = Played(person.answers)
         walk = pretest.interviewer.run(played)
         found = [(c.kind, c.name, c.details, c.answer) for c in clashes(pretest.form, walk, played)]
-        if person.stands is not None:
-            # No choice left is a fact about the form, whoever ran into it.
-            found = [f for f in found if f[0] == NO_OPTIONS or (f[0], f[1]) in person.stands]
-        for kind, subject, details, example in [*found, *_flags(pretest, walk, person)]:
+        for kind, subject, details, example in [*found, *_flags(pretest, walk)]:
             problem = problems.setdefault((kind, subject), _Problem(kind, subject, details))
-            reason = (person.stands or {}).get((kind, subject))
-            if reason and problem.why is None:
-                problem.why, problem.fix = reason.why, reason.fix or None
             if kind != FLAGGED and subject in pretest.form.items:
                 problem.label = pretest.label(subject)
             if person.who not in problem.people:
@@ -127,11 +103,6 @@ def play(pretest: Pretest, people: Sequence[Person]) -> dict[str, Any]:
                 "answers": list(_transcript(pretest, walk.data)),
             }
         )
-    if any(person.stands is not None for person in people):
-        # Flagging someone is what a check is for. Flagging most people is not.
-        for key, problem in list(problems.items()):
-            if problem.kind == FLAGGED and len(problem.people) * 2 <= len(people):
-                del problems[key]
     ordered = sorted(problems.values(), key=lambda p: (_ORDER.index(p.kind), -len(p.people)))
     return {
         "people": len(interviews),
@@ -141,8 +112,6 @@ def play(pretest: Pretest, people: Sequence[Person]) -> dict[str, Any]:
                 "subject": problem.subject,
                 "label": problem.label,
                 "details": problem.details,
-                "why": problem.why,
-                "fix": problem.fix,
                 "count": len(problem.people),
                 "people": problem.people,
                 "examples": problem.examples,
@@ -223,16 +192,11 @@ def _mixes(item: Item, answer: str) -> bool:
     return len(ticked) > 1 and any(classify_choice(choice) for choice in ticked)
 
 
-def _flags(
-    pretest: Pretest, walk: Walk, person: Person
-) -> Iterator[tuple[str, str, str, str | None]]:
+def _flags(pretest: Pretest, walk: Walk) -> Iterator[tuple[str, str, str, str | None]]:
     names = {str(rule.rule_id): rule.rule_name for rule in pretest.rules}
     for issue in pretest.engine.run_checks(walk.data, "pretest"):
         built_in = built_in_check_of(issue.check)
         if built_in in _ABOUT_FIELDWORK or issue.check == "missing_enumerator":
-            continue
-        # Some of the AI's people are asked to be unsure of a lot, or to say little.
-        if person.stands is not None and built_in in _ABOUT_RESPONDENTS:
             continue
         rule_id = str((issue.metadata or {}).get("rule_id"))
         yield FLAGGED, names.get(rule_id, issue.check), issue.message, None
