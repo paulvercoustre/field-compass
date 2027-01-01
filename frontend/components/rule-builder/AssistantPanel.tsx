@@ -1,17 +1,18 @@
 import React from 'react';
 import { useNavigation } from '../../contexts/NavigationContext';
-import { suggestChecksPrompt } from '../../utils/assistantPrompts';
+import { claudePrompt, openInClaude, suggestChecksPrompt } from '../../utils/assistantPrompts';
 import Button from '../ui/Button';
 import CopyBlock from '../ui/CopyBlock';
-import { AssistantLogos } from '../ui/AssistantLogo';
+import { AssistantLogo, AssistantLogos } from '../ui/AssistantLogo';
 
 interface AssistantPanelProps {
+  surveyId: string;
   surveyName: string;
   onClose: () => void;
 }
 
 /** How to have your own Claude or ChatGPT write this survey's checks. */
-const AssistantPanel: React.FC<AssistantPanelProps> = ({ surveyName, onClose }) => {
+const AssistantPanel: React.FC<AssistantPanelProps> = ({ surveyId, surveyName, onClose }) => {
   const { navigate } = useNavigation();
   return (
     <>
@@ -38,6 +39,13 @@ const AssistantPanel: React.FC<AssistantPanelProps> = ({ surveyName, onClose }) 
           <div className="min-w-0 flex-1 space-y-2">
             <p>Ask, for example:</p>
             <CopyBlock text={suggestChecksPrompt(surveyName)} label="Copy the question" />
+            <Button
+              size="sm"
+              icon={<AssistantLogo assistant="claude" className="h-3.5 w-3.5" />}
+              onClick={() => openInClaude(claudePrompt('checks', { survey_id: surveyId, survey_name: surveyName }))}
+            >
+              Open in Claude
+            </Button>
             <p className="text-xs text-gray-500 dark:text-gray-400">New checks appear below, marked Assistant.</p>
           </div>
         </li>

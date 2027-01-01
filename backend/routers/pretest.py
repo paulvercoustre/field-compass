@@ -103,9 +103,17 @@ def make_test_copy(
     A test copy of the survey, filled with made-up interviews and owned by the
     caller (services/test_copies.py). Editor access.
     """
+    made = copy_for_testing(db, survey, current_user, with_ai=payload.with_ai)
+    return TestCopy(survey_id=made.survey_id, survey_name=made.survey_name)
+
+
+def copy_for_testing(
+    db: DbSession, survey: SurveyConfig, current_user: User, *, with_ai: bool
+) -> SurveyConfig:
+    """The copy, for the app and for an assistant (mcp_server/copy_tools.py)."""
     try:
         test_copies.check_can_copy(db, survey, current_user)
-        provider = provider_for(db, survey, current_user, CHECKS) if payload.with_ai else None
+        provider = provider_for(db, survey, current_user, CHECKS) if with_ai else None
         config = test_copies.latest_form(survey, suggested_checks.live_form(survey, current_user))
         schema = schema_from_payload(config.get("kobo_tool"))
         if schema.is_empty:
@@ -113,12 +121,11 @@ def make_test_copy(
                 "This survey has no form yet. Read the form from the Kobo project first."
             )
         cast = None
-        if payload.with_ai:
+        if with_ai:
             cast = cast_for(db, current_user, schema, config, survey=survey, provider=provider)
-        made = test_copies.make(db, survey, current_user, config, cast)
+        return test_copies.make(db, survey, current_user, config, cast)
     except test_copies.CantCopy as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
-    return TestCopy(survey_id=made.survey_id, survey_name=made.survey_name)
 
 
 def cast_for(

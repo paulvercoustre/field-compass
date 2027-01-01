@@ -31,7 +31,10 @@
   <meta property="og:image:alt" content="Field Compass. Data quality checks, with an AI layer you control. For KoboToolbox surveys. Free and open source.">
   <meta name="twitter:card" content="summary_large_image">
 
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23818cf8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z'/%3E%3C/svg%3E">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" href="/logo.png" sizes="512x512">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
   <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
@@ -42,12 +45,7 @@
   <header class="nav" id="nav">
     <div class="container nav__inner">
       <a class="brand" href="/" aria-label="Field Compass, home">
-        <span class="brand__mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="9"/>
-            <path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/>
-          </svg>
-        </span>
+        <img class="brand__mark" src="/logo.svg" alt="" width="34" height="34">
         Field Compass
       </a>
 
@@ -98,9 +96,12 @@
         <h2 id="what-it-can-do">What it can do</h2>
         <ul>
           <li><strong>Set you up.</strong> It says what is done and what is still to do, lists the projects in your Kobo account, and adds the one you pick as a survey. No Kobo project at hand? It adds a sample survey of simulated submissions to try everything on.</li>
-          <li><strong>Change a survey's settings.</strong> Which questions are the enumerator ID and the interview date, the codes that mean “don't know”, the collection period, the interview length that is flagged, and the built-in checks with their limits. Only a survey's owner can.</li>
+          <li><strong>Change a survey's settings.</strong> Which questions are the enumerator ID and the interview date, the codes that mean “don't know”, the collection period, the targets, the interview length that is flagged, and the built-in checks with their limits. Only a survey's owner can.</li>
           <li><strong>Write checks that fit your data.</strong> It reads the form and summaries of the answers, writes consistency checks in the XLSForm expression language, tests each one on your submissions to show what it would flag, and saves the ones you agree to. They run on your submissions within seconds.</li>
           <li><strong>Turn on suggested checks.</strong> Interview length, weekends, outliers and more, with limits read from the survey's own data.</li>
+          <li><strong>Review submissions with you.</strong> It goes through what the checks flagged, compares each enumerator's results with the team's, and records the decisions you make.</li>
+          <li><strong>Say where collection stands.</strong> Progress towards your targets and the groups furthest behind, and the questions with the most “don't know” answers, flags, corrections or rushed answers.</li>
+          <li><strong>Test a form before fieldwork.</strong> It lists what to fix in the form and its checks, and can make a test copy of the survey filled with simulated interviews.</li>
           <li><strong>Improve what you have.</strong> Which checks flag the most submissions, and how to make them more accurate.</li>
         </ul>
 
@@ -167,6 +168,7 @@
           <li class="prompt"><span class="prompt__text">Pre-test my Field Compass form before the pilot: play ten realistic respondents and tell me what goes wrong.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Pre-test my Field Compass form before the pilot: play ten realistic respondents and tell me what goes wrong." hidden>Copy</button></li>
           <li class="prompt"><span class="prompt__text">Which of my Field Compass checks flag the most submissions? Suggest how to make them more accurate.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Which of my Field Compass checks flag the most submissions? Suggest how to make them more accurate." hidden>Copy</button></li>
           <li class="prompt"><span class="prompt__text">Which submissions need review in Field Compass today? Go through them with me one by one, and record what I decide.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Which submissions need review in Field Compass today? Go through them with me one by one, and record what I decide." hidden>Copy</button></li>
+          <li class="prompt"><span class="prompt__text">Which groups are furthest behind their target in my Field Compass survey, and which questions have the most problems?</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="Which groups are furthest behind their target in my Field Compass survey, and which questions have the most problems?" hidden>Copy</button></li>
           <li class="prompt"><span class="prompt__text">In my survey, “don't know” is -98 in number answers, not -99. Change it.</span><button class="btn btn--quiet prompt__copy" type="button" data-copy="In my survey, “don't know” is -98 in number answers, not -99. Change it." hidden>Copy</button></li>
         </ul>
         <p>The checks it adds appear in the survey's custom checks, marked Assistant.</p>
@@ -183,16 +185,19 @@
               <tr><td><code>list_kobo_projects</code></td><td>The projects in your Kobo account</td><td>Anyone with Kobo connected</td><td>Reads</td></tr>
               <tr><td><code>add_survey</code></td><td>Adds a Kobo project as a survey</td><td>Anyone with Kobo connected</td><td>Adds</td></tr>
               <tr><td><code>add_sample_survey</code></td><td>Adds a sample survey of simulated submissions, to try everything without Kobo</td><td>Anyone</td><td>Adds</td></tr>
-              <tr><td><code>get_survey_settings</code></td><td>A survey's identifiers, “don't know” codes, collection period, interview length and built-in checks</td><td>Anyone with access</td><td>Reads</td></tr>
+              <tr><td><code>get_survey_settings</code></td><td>A survey's identifiers, “don't know” codes, collection period, targets, interview length and built-in checks</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>update_survey_settings</code></td><td>Changes those settings</td><td>Owner</td><td>Changes</td></tr>
               <tr><td><code>turn_on_suggested_checks</code></td><td>Turns on the built-in checks the data supports</td><td>Editor, owner</td><td>Changes</td></tr>
               <tr><td><code>list_surveys</code></td><td>The surveys you can open</td><td>Anyone</td><td>Reads</td></tr>
               <tr><td><code>get_form</code></td><td>A survey's questions, types and answer options</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>get_data_summary</code></td><td>Summaries of the answers: counts and ranges, never text answers</td><td>Anyone with access</td><td>Reads</td></tr>
-              <tr><td><code>pretest_form</code></td><td>Tests a form and its checks before fieldwork, with simulated interviews or people your assistant plays</td><td>Anyone with access</td><td>Reads</td></tr>
+              <tr><td><code>pretest_form</code></td><td>Tests a form and its checks before fieldwork: what to fix in the form, and what simulated interviews or people your assistant plays run into</td><td>Anyone with access</td><td>Reads</td></tr>
+              <tr><td><code>make_test_copy</code></td><td>Makes a copy of a survey filled with simulated interviews, as a survey of your own. With AI respondents, it counts as one of your AI requests</td><td>Editor, owner</td><td>Adds</td></tr>
               <tr><td><code>get_check_syntax</code></td><td>The formula language checks are written in</td><td>Anyone</td><td>Reads</td></tr>
               <tr><td><code>list_flagged_submissions</code></td><td>The submissions waiting for a reviewer, with what the checks found</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>get_enumerator_results</code></td><td>Each enumerator's results, beside the team's</td><td>Anyone with access</td><td>Reads</td></tr>
+              <tr><td><code>get_question_quality</code></td><td>Each question's “don't know” answers, flags, corrections and time, the ones to look at first on top</td><td>Anyone with access</td><td>Reads</td></tr>
+              <tr><td><code>get_progress</code></td><td>Progress towards the targets, overall and for each group</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>review_submission</code></td><td>Approves a submission, or marks it not approved or on hold, here and in Kobo</td><td>Editor, owner</td><td>Changes</td></tr>
               <tr><td><code>list_checks</code></td><td>A survey's checks</td><td>Anyone with access</td><td>Reads</td></tr>
               <tr><td><code>test_check</code></td><td>What a check would flag, with a few examples</td><td>Editor, owner</td><td>Reads</td></tr>
@@ -210,8 +215,9 @@
           <li>The forms of those surveys, and summaries of their answers: counts and ranges, never text answers.</li>
           <li>When it tests a check, the values of the questions that check reads for a few submissions, with text shown only as its length.</li>
           <li>When it reviews submissions with you, each flagged submission's number, when it was sent, its enumerator as the form records them, and what the checks found, with the answers those checks read and text shown only as its length. And each enumerator's results: counts, interview length and “don't know” rate.</li>
+          <li>When it looks at progress or data quality, counts only: submissions and targets for each group of your sampling plan, with the group's name unless it is a typed answer your targets don't list; and for each question, how often it was asked, answered, answered “don't know” or “Other”, flagged or corrected, how long it took, and what is wrong with it in the form.</li>
           <li>When it sets a survey up, which Kobo server your account is on and, for each project in your Kobo account, its name and ID, status, submission count and when it last changed.</li>
-          <li>When it reads or changes a survey's settings, those settings: which questions identify the enumerator, consent and the interview's date and times, the codes that mean “don't know”, the collection period, the interview length that is flagged, and the built-in checks with their limits.</li>
+          <li>When it reads or changes a survey's settings, those settings: which questions identify the enumerator, consent and the interview's date and times, the codes that mean “don't know”, the collection period, the targets, the interview length that is flagged, and the built-in checks with their limits.</li>
           <li><strong>Never whole submissions, and never your Kobo API key.</strong> You connect Kobo in Field Compass, not in the chat.</li>
         </ul>
         <p>A survey's owner can turn AI assistant access off in the survey's settings. You can disconnect an assistant any time in <a href="https://app.fieldcompass.org/account/ai">Account settings › AI integration</a>. More in the <a href="/privacy/">privacy notice</a>.</p>
@@ -230,12 +236,7 @@
   <footer class="footer">
     <div class="container footer__inner">
       <a class="brand" href="/">
-        <span class="brand__mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="9"/>
-            <path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/>
-          </svg>
-        </span>
+        <img class="brand__mark" src="/logo.svg" alt="" width="34" height="34">
         Field Compass
       </a>
 

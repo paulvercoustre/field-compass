@@ -9,6 +9,7 @@ import { GLOSSARY, Term, percentOf } from '../utils/glossary';
 import { Period, periodDates } from '../utils/period';
 import { Spinner } from '../components/Spinner';
 import Button from '../components/ui/Button';
+import AskClaude from '../components/ai/AskClaude';
 import PageHeader from '../components/ui/PageHeader';
 import PeriodSelect from '../components/ui/PeriodSelect';
 import Banner from '../components/ui/Banner';
@@ -304,6 +305,7 @@ const QualityOverviewPage: React.FC<QualityOverviewPageProps> = ({
             <Button variant="secondary" size="sm" onClick={() => void openReport()} disabled={reportBusy}>
               {reportBusy ? 'Building report…' : 'Report'}
             </Button>
+            <AskClaude topic="quality" config={config} period={period} />
             <UpdateStatus updates={updates} />
           </>
         }

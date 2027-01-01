@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="1 -1 64 64" role="img" aria-label="Field Compass">
+  <g fill="#a5b4fc">
+    <circle cx="10" cy="10" r="5.4"/>
+    <circle cx="32" cy="10" r="5.4"/>
+    <circle cx="10" cy="32" r="5.4"/>
+    <circle cx="54" cy="32" r="5.4"/>
+    <circle cx="32" cy="54" r="5.4"/>
+    <circle cx="54" cy="54" r="5.4"/>
+  </g>
+  <path d="M45.8 18.2 35.2 40.8 10.4 53.6 23.2 28.8Z" fill="#6366f1" stroke="#6366f1" stroke-width="2.6" stroke-linejoin="round"/>
+  <circle cx="54" cy="10" r="7.6" fill="#f59e0b"/>
+</svg>

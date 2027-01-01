@@ -267,6 +267,14 @@ def _calculate_targets_from_frame(
     )
 
 
+def targets_by_combination(config: dict[str, Any] | None) -> list[tuple[dict[str, str], int]]:
+    """An uploaded file's groups and their targets, as progress counts them."""
+    _, _, targets, groups = _calculate_targets_from_frame(
+        get_frame_data(config), get_sampling_cols(config)
+    )
+    return [(groups[key], target) for key, target in targets.items()]
+
+
 def compute_progress(
     all_submissions: list[SubmissionCurrent],
     config: dict[str, Any] | None,

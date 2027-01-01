@@ -28,6 +28,18 @@ def _change(client, survey_id, **changes):  # noqa: F811
     return call(client, _token(), "update_survey_settings", survey_id=survey_id, changes=changes)
 
 
+def _by_answer(question, *answers):
+    groups = [{"answer": answer, "target": 5} for answer in answers]
+    return {"kind": "by_answer", "question": question, "answers": groups}
+
+
+def _by_group(*groups):
+    return {
+        "kind": "by_combination",
+        "combinations": [{"answers": group, "target": 5} for group in groups],
+    }
+
+
 def test_read_as_the_checks_read_them(client):  # noqa: F811
     settings = call(client, _token(), "get_survey_settings", survey_id=_survey())
     assert settings["you_can_change_them"] is True
@@ -222,7 +234,7 @@ def test_settings_sent_are_what_the_privacy_notice_says(client):  # noqa: F811
     What reaches the assistant goes to its AI provider, and the privacy notice
     (site/privacy/, sub-processors) and the assistant page (site/assistant/)
     say what that is: a survey's identifiers, don't-know codes, collection
-    period, interview length and checks with their limits. A section added
+    period, targets, interview length and checks with their limits. A section added
     here is one to add there too.
     """
     settings = call(client, _token(), "get_survey_settings", survey_id=_survey())
@@ -233,11 +245,81 @@ def test_settings_sent_are_what_the_privacy_notice_says(client):  # noqa: F811
         "identifiers",
         "dont_know",
         "collection_period",
+        "targets",
         "interview_length",
         "checks",
         "also_on",
         "settings_page",
     }
+
+
+class TestTargets:
+    def test_a_total(self, client):  # noqa: F811
+        survey_id = _survey()
+        result = _change(client, survey_id, targets={"kind": "total", "total": 400})
+        assert result["targets"] == {"kind": "total", "total": 400}
+        progress = call(client, _token(), "get_progress", survey_id=survey_id)
+        assert progress["overall"]["target"] == 400
+
+    def test_by_answer_replaces_a_total(self, client):  # noqa: F811
+        survey_id = _survey()
+        _change(client, survey_id, targets={"kind": "total", "total": 400})
+        answers = [{"answer": "processor", "target": 5}]
+        targets = {"kind": "by_answer", "question": "sampling_category", "answers": answers}
+        result = _change(client, survey_id, targets=targets)
+        assert result["targets"] == {**targets, "total": 5}
+        # As useCollectionTargets.ts stores it.
+        frame = _config(survey_id)["sampling_frame"]
+        assert frame["mode"] == "by_variable" and frame["total_target"] is None
+        assert frame["variable"] == "sampling_category"
+        assert frame["sampling_cols"] == ["sampling_category"]
+        assert frame["targets_by_value"] == {"processor": 5}
+        assert _change(client, survey_id, targets={"kind": "none"})["targets"] == {"kind": "none"}
+
+    def test_by_combination_is_stored_as_an_uploaded_file(self, client):  # noqa: F811
+        survey_id = _survey()
+        groups = [
+            {"answers": {"sampling_category": "processor", "years_active": "3"}, "target": 7},
+            {"answers": {"sampling_category": "processor", "years_active": "4"}, "target": 2},
+        ]
+        result = _change(
+            client, survey_id, targets={"kind": "by_combination", "combinations": groups}
+        )
+        assert result["targets"] == {"kind": "by_combination", "total": 9, "combinations": groups}
+        frame = _config(survey_id)["sampling_frame"]
+        assert frame["mode"] == "uploaded"
+        assert frame["sampling_cols"] == ["sampling_category", "years_active"]
+        progress = call(client, _token(), "get_progress", survey_id=survey_id)
+        assert progress["overall"]["target"] == 9
+        assert len(progress["by_combination"]["groups"]) == 2
+
+    @pytest.mark.parametrize(
+        ("targets", "says"),
+        [
+            ({"kind": "total"}, "how many interviews"),
+            ({"kind": "by_answer", "question": "sampling_category"}, "each answer's target"),
+            (_by_answer("sampling_category", "Processor"), "no answer option named Processor"),
+            (_by_answer("nope", "a"), "no question named 'nope'"),
+            (_by_answer("activities", "grow"), "takes several answers"),
+            (_by_answer("years_active", "3"), "by_combination instead"),
+            (_by_answer("sampling_category", "processor", "processor"), "twice"),
+            (
+                _by_group({"sampling_category": "processor"}, {"years_active": "3"}),
+                "same questions",
+            ),
+            (_by_group({"buyer_share_pct": "3"}), "in a repeat"),
+            (_by_group({"years_active": "3"}, {"years_active": "3"}), "twice"),
+        ],
+    )
+    def test_what_cannot_be_counted_is_refused(self, client, targets, says):  # noqa: F811
+        survey_id = _survey()
+        before = _config(survey_id)
+        assert says in _change(client, survey_id, targets=targets)["error"]
+        assert _config(survey_id) == before
+
+    def test_only_the_owner_sets_them(self, client):  # noqa: F811
+        said = _change(client, _survey("editor"), targets={"kind": "total", "total": 5})
+        assert "Only the survey's owner" in said["error"]
 
 
 @pytest.mark.parametrize(
@@ -282,5 +364,6 @@ def test_tools_that_change_what_is_there_are_destructive(client):  # noqa: F811
     assert set(tools) - destructive - read_only == {
         "add_survey",
         "add_sample_survey",
+        "make_test_copy",
         "create_checks",
     }

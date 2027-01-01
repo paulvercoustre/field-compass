@@ -68,7 +68,7 @@ When their needs conflict, the reviewer's daily loop comes first. **Decided** (2
 **Decided** for pre-test runs (2026-12-24): running it again adds a result and doesn't replace the last one. This is about results that took time or AI credit to make. It is not a general rule (2026-12-25): when someone edits something and saves, the new version replaces the old one, and it needs no history unless a feature calls for it.
 
 ### 10. The app and the assistant are one product
-**Built.** Whatever a user can set or read in the app should work through the connector too, with the same code, names, limits and permissions. New capability? Decide both sides in the same change, and say so if one is left out on purpose. [SECURITY.md](SECURITY.md#the-assistant) says what must not go through the assistant.
+**Built.** Whatever a user can set or read in the app should work through the connector too, with the same code, names, limits and permissions. New capability? Decide both sides in the same change, and say so if one is left out on purpose. Left out for now (Paul, 2027-01-01): reviewer notes, and the settings for AI review, transcription and translation. [SECURITY.md](SECURITY.md#the-assistant) says what must not go through the assistant.
 
 ### 11. Do what a chatbot can't
 **Decided** as the test for new features (2026-12-22): could a user get this by uploading the form to Claude or ChatGPT? If so, it isn't enough. A chatbot reads the form's logic; Field Compass runs it, on real submissions as they come in, for the whole team, with a decision at the end.

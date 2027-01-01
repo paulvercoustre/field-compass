@@ -76,7 +76,7 @@ The ones you're most likely to set:
 pip install -r requirements.txt
 ruff check . && ruff format --check .
 pyright
-DATABASE_URL=sqlite:///:memory: pytest
+DATABASE_URL=sqlite:///:memory: pytest -n auto
 
 # Frontend (from the repository root)
 npx tsc --noEmit

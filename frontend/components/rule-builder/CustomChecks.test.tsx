@@ -40,6 +40,10 @@ describe('CustomChecks, with your own assistant', () => {
     expect(screen.getByText(/never whole submissions/)).toBeTruthy();
     expect(screen.getByText(/“Household 2026”/)).toBeTruthy();
 
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Claude' }));
+    expect(new URL(String(open.mock.calls[0][0])).searchParams.get('q')).toContain('(survey ID: s1)');
+
     fireEvent.click(screen.getByRole('button', { name: 'Show me how' }));
     expect(navigate).toHaveBeenCalledWith({ view: 'userSettings', tab: 'ai' });
 
