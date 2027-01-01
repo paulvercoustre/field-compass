@@ -101,7 +101,7 @@ const FindingRow: React.FC<{
   onJump?: (question: string) => void;
   onFilterIssue?: (check: string) => void;
 }> = ({ finding, onJump, onFilterIssue }) => (
-  <li className="grid grid-cols-[16px_minmax(0,1fr)] gap-x-3 border-t border-gray-100 px-4 py-3 first:border-t-0 sm:grid-cols-[16px_minmax(0,1fr)_auto] dark:border-gray-800">
+  <li className="grid grid-cols-[16px_minmax(0,1fr)] gap-x-3 border-t border-gray-100 px-4 py-3 first:border-t-0 [@container(min-width:30rem)]:grid-cols-[16px_minmax(0,1fr)_auto] dark:border-gray-800">
     <SourceIcon source={finding.source} />
     <div className="min-w-0">
       <p className="text-sm font-medium text-gray-900 dark:text-white">{finding.title}</p>
@@ -117,7 +117,7 @@ const FindingRow: React.FC<{
       {finding.stats && <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-500">{finding.stats}</p>}
       {finding.warning && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{finding.warning}</p>}
     </div>
-    <div className="col-start-2 mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 sm:col-start-3 sm:mt-0 sm:flex-col sm:items-end">
+    <div className="col-start-2 mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 [@container(min-width:30rem)]:col-start-3 [@container(min-width:30rem)]:mt-0 [@container(min-width:30rem)]:flex-col [@container(min-width:30rem)]:items-end">
       <span className="rounded-md border border-gray-200 px-1.5 py-px text-[11px] text-gray-500 dark:border-gray-700 dark:text-gray-400">
         {finding.source}
       </span>
@@ -217,7 +217,9 @@ const ReviewCard: React.FC<ReviewCardProps> = ({
   return (
     <section
       aria-label="Review"
-      className="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-gray-900"
+      // Laid out by the width of the card, not the window: beside the list and the
+      // sidebar on a tablet, the card is as narrow as on a phone.
+      className="rounded-xl border border-gray-200 bg-white shadow-xs [container-type:inline-size] dark:border-gray-800 dark:bg-gray-900"
     >
       <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-3.5">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
@@ -268,8 +270,15 @@ const ReviewCard: React.FC<ReviewCardProps> = ({
       )}
 
       {/* Stays in view at the bottom while a long list of findings scrolls. Not on a
-          phone, upright or sideways: there it would cover the findings, so it follows them. */}
-      <div className="bottom-0 z-10 flex flex-col gap-2.5 rounded-b-xl border-t border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-900 [@media(min-width:768px)_and_(min-height:500px)]:sticky">
+          phone, upright or sideways, nor in a narrow card while the meanings are spelled
+          out: there it would cover the findings, so it follows them. */}
+      <div
+        className={`bottom-0 z-10 flex flex-col gap-2.5 rounded-b-xl border-t border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-900 ${
+          explain
+            ? '[@container(min-width:30rem)]:[@media(min-width:768px)_and_(min-height:500px)]:sticky'
+            : '[@media(min-width:768px)_and_(min-height:500px)]:sticky'
+        }`}
+      >
         {decided && (
           <p className="text-sm text-gray-700 dark:text-gray-300">
             Marked <span className="font-medium text-gray-900 dark:text-white">{decided}</span> in Kobo.
@@ -308,7 +317,9 @@ const ReviewCard: React.FC<ReviewCardProps> = ({
             )}
             <div
               className={
-                explain ? 'grid grid-cols-1 gap-x-2 gap-y-2.5 sm:grid-cols-3' : 'flex flex-wrap items-center gap-2'
+                explain
+                  ? 'grid grid-cols-1 gap-x-2 gap-y-2.5 [@container(min-width:30rem)]:grid-cols-3'
+                  : 'flex flex-wrap items-center gap-2'
               }
             >
               {DECISIONS.map((d) => {

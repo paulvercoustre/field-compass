@@ -95,6 +95,8 @@ describe('The decision box', () => {
     localStorage.setItem('fc.decisionsMade', made);
     const box = render(card(1, null)).getByRole('textbox').parentElement!.classList;
     expect(box.contains('sticky')).toBe(false);
-    expect(box.contains('[@media(min-width:768px)_and_(min-height:500px)]:sticky')).toBe(true);
+    const roomy = '[@media(min-width:768px)_and_(min-height:500px)]:sticky';
+    // With the meanings spelled out the box is tall: the card itself must be wide too.
+    expect(box.contains(made === '0' ? `[@container(min-width:30rem)]:${roomy}` : roomy)).toBe(true);
   });
 });
