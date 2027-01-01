@@ -1,12 +1,14 @@
 /**
  * Testing a form that is not a survey (backend routers/form_test.py): the
- * "Test your form" page. The form is read for the reply and not stored.
+ * "Test your form" page. The test reads the form for the reply and does not
+ * store it; a survey made from the form is stored like any other.
  */
 
 import type { XlsForm } from '../utils/xlsForm';
 import { ApiError, orMessage, request } from './apiBase';
 import type { LintReport } from './lintApi';
-import type { PeopleReport, PretestReport } from './pretestApi';
+import type { PretestReport, TestCopy } from './pretestApi';
+import type { OpenForm } from '../utils/testForm';
 
 export interface FormTestReport {
   lint: LintReport;
@@ -14,9 +16,9 @@ export interface FormTestReport {
   pretest: PretestReport | null;
 }
 
-const send = async <T>(path: string, form: XlsForm, failed: string): Promise<T> => {
+const send = async <T>(path: string, body: object, failed: string): Promise<T> => {
   try {
-    return await orMessage(request<T>(path, { method: 'POST', body: JSON.stringify({ form }) }), failed);
+    return await orMessage(request<T>(path, { method: 'POST', body: JSON.stringify(body) }), failed);
   } catch (error) {
     // The rate limiter answers without a `detail`.
     if (error instanceof ApiError && error.status === 429 && !error.body?.detail) {
@@ -28,8 +30,12 @@ const send = async <T>(path: string, form: XlsForm, failed: string): Promise<T> 
 
 /** The form check and the rule-made interviews. No account needed. */
 export const testForm = (form: XlsForm) =>
-  send<FormTestReport>('/api/form-test', form, 'Could not test this form. Try again in a minute.');
+  send<FormTestReport>('/api/form-test', { form }, 'Could not test this form. Try again in a minute.');
 
-/** Interviews with people the AI writes. Needs an account, and counts as one AI request. */
-export const testFormWithPeople = (form: XlsForm) =>
-  send<PeopleReport>('/api/form-test/people', form, 'Could not interview simulated respondents.');
+/** A survey of the user's, made from the form and filled with responses the AI writes. Counts as one AI request. */
+export const surveyFromForm = ({ name, form }: OpenForm) =>
+  send<TestCopy>(
+    '/api/form-test/survey',
+    { form, name: name.replace(/\.xlsx$/i, '').slice(0, 255) },
+    'Could not generate simulated responses. Try again in a minute.'
+  );

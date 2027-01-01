@@ -192,7 +192,7 @@ class TestCopies:
         assert listed[made["survey_id"]]["your_access"] == "owner"
         assert listed[survey_id]["submissions"] == 1
         again = call(client, token, "make_test_copy", survey_id=made["survey_id"], with_ai=False)
-        assert "test copy already" in again["error"]
+        assert "test data already" in again["error"]
 
     def test_a_viewer_cannot(self, client):  # noqa: F811
         said = call(client, _token(), "make_test_copy", survey_id=_survey("viewer"), with_ai=False)

@@ -80,7 +80,7 @@ node $S/flows.cjs review checks     # only these
 | `backend/etl`, `rules`, `linter`, `services/rechecks.py`, `suggested_checks.py` | `flows.cjs checks pull signup` |
 | Submissions, permissions, sharing, anything sent to Kobo | `flows.cjs review pull` |
 | Sign-up, email, onboarding, the sample survey | `flows.cjs signup` |
-| `backend/pretest`, `linter`, `forms`, the public form test | `flows.cjs formtest ai` |
+| `backend/pretest`, `linter`, `forms`, the public form test | `flows.cjs formtest simulate ai` |
 | `ai_client.py`, `ai_service.py` | `flows.cjs ai` |
 | A migration | `up` on the database you already have, then `reset` for a new one, then all the flows |
 | `site/` | `tour.cjs site` (served with its real security headers) |

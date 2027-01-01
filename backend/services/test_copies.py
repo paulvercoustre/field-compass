@@ -12,34 +12,47 @@ an earlier copy stays until someone deletes it.
 When Field Compass's AI writes the respondents, their interviews are kept with
 the copy as a pre-test run (``PretestRun``): what the form refused, never asked
 or flagged.
+
+A form uploaded on the "Test your form" page gets the same without a survey to
+copy: ``make_from_form``. Its mark names no survey.
 """
 
 from __future__ import annotations
 
 import copy
+import json
+import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database.models import PretestRun, SubmissionCurrent, SurveyConfig, User, ValidationRule
+from forms.schema import FormSchema
 from linter.form_source import load_survey_form, schema_from_payload
 from linter.models import survey_label_language
 from pretest.expressions import names_read
 from pretest.fieldwork import ENUMERATORS, Fieldwork, Made
+from pretest.interview import TooLong
 from pretest.played import Person, play
 from pretest.report import Pretest
-from services import kobo_updates, open_answers, sample_survey, suggested_checks
-from services.kobo_form import refresh_stored_form
+from schemas import SurveyFormResponse
+from services import kobo_updates, new_surveys, open_answers, sample_survey, suggested_checks
+from services.kobo_form import refresh_stored_form, stored_form
 from services.survey_config import get_core_identifier
 
-# Of one survey, for one person.
+# Of one survey, for one person; and as many from uploaded forms.
 MAX_COPIES = 10
+# An uploaded form as it is stored, in characters.
+MAX_FORM = 5_000_000
 _NAME_LENGTH = 255
 _PERIOD_AFTER_TODAY = timedelta(days=10)
+# For the AI's respondents to go through the form again, for what it got wrong.
+_PLAY_SECONDS = 10.0
 
 
 class CantCopy(Exception):
@@ -55,29 +68,59 @@ class Cast:
 
 
 def mark_of(survey: SurveyConfig) -> dict[str, Any] | None:
-    """``{"of": the survey it copies, "number": 2}``, or None for any other survey."""
+    """
+    ``{"of": the survey it copies, "number": 2}``, or None for any other survey.
+    ``of`` is None when it was made from an uploaded form.
+    """
     mark = (survey.config_data or {}).get(sample_survey.CONFIG_KEY)
     if not sample_survey.is_sample(survey) or not isinstance(mark, dict):
         return None
-    return {"of": str(mark.get("of")), "number": mark.get("number")}
+    of = mark.get("of")
+    return {"of": str(of) if of else None, "number": mark.get("number")}
 
 
-def _copies(db: Session, source: SurveyConfig, user: User) -> list[int]:
-    """The numbers of this person's copies of the survey."""
+def _copies(db: Session, source: SurveyConfig | None, user: User) -> list[int]:
+    """The numbers of this person's copies of the survey, or of those from uploaded forms."""
+    of = str(source.survey_id) if source else None
     surveys = db.query(SurveyConfig).filter(
         SurveyConfig.user_id == user.user_id, SurveyConfig.kobo_asset_id.is_(None)
     )
     marks = [mark for survey in surveys if (mark := mark_of(survey))]
-    return [int(mark["number"] or 0) for mark in marks if mark["of"] == str(source.survey_id)]
+    return [int(mark["number"] or 0) for mark in marks if mark["of"] == of]
 
 
 def check_can_copy(db: Session, source: SurveyConfig, user: User) -> None:
     if mark_of(source):
-        raise CantCopy("This is a test copy already. Make a new one from the survey it copies.")
+        raise CantCopy("This survey holds test data already. Copy the real survey instead.")
     if len(_copies(db, source, user)) >= MAX_COPIES:
         raise CantCopy(
             f"You have {MAX_COPIES} test copies of this survey. Delete one, then try again."
         )
+
+
+def check_can_make(db: Session, user: User) -> None:
+    if len(_copies(db, None, user)) >= MAX_COPIES:
+        raise CantCopy(
+            f"You have {MAX_COPIES} surveys made from test forms. Delete one, then try again."
+        )
+
+
+def config_for(schema: FormSchema) -> dict[str, Any]:
+    """The settings of a survey made from an uploaded form, with no enumerator's name in it."""
+    tool = stored_form(schema)
+    if len(json.dumps(tool)) > MAX_FORM:
+        raise CantCopy("This form is too large to make a survey from here.")
+    config = new_surveys.default_config(
+        SurveyFormResponse(
+            asset_uid="",
+            languages=schema.languages,
+            has_audit=schema.has_audit,
+            survey=tool["survey"],
+            choices=tool["choices"],
+        )
+    )
+    _without_real_names(config)
+    return config
 
 
 def latest_form(source: SurveyConfig, fetch_asset: Callable[[str], Any] | None) -> dict[str, Any]:
@@ -157,20 +200,46 @@ def _settings(config: dict[str, Any], source: SurveyConfig, number: int) -> dict
     return config
 
 
-def _name(db: Session, source: SurveyConfig, user: User, number: int) -> str:
+def _name(db: Session, user: User, name: str, number: int | None) -> str:
+    """The copy's name; of an uploaded form (no number), the form's own. Never one already taken."""
     taken = {
         name
         for (name,) in db.query(SurveyConfig.survey_name).filter(
             SurveyConfig.user_id == user.user_id
         )
     }
-    base, extra = f" (test {number})", 1
+    extra = 1
     while True:
-        ending = base if extra == 1 else f" (test {number}, {extra})"
-        name = source.survey_name[: _NAME_LENGTH - len(ending)] + ending
-        if name not in taken:
-            return name
+        parts = [f"test {number}"] if number else []
+        parts += [str(extra)] if extra > 1 else []
+        ending = f" ({', '.join(parts)})" if parts else ""
+        candidate = name[: _NAME_LENGTH - len(ending)] + ending
+        if candidate not in taken:
+            return candidate
         extra += 1
+
+
+def _add(
+    db: Session, user: User, name: tuple[str, int | None], config: dict[str, Any]
+) -> SurveyConfig:
+    """The survey, under the next free name: another tab can take one meanwhile."""
+    for tries_left in range(4, -1, -1):
+        survey = SurveyConfig(
+            survey_name=_name(db, user, *name),
+            kobo_asset_id=None,
+            kobo_api_url=None,
+            config_data=config,
+            user_id=user.user_id,
+        )
+        try:
+            with db.begin_nested():
+                db.add(survey)
+        except IntegrityError:
+            if not tries_left:
+                raise
+        else:
+            return survey
+    raise AssertionError("unreachable")
 
 
 def _store(db: Session, survey: SurveyConfig, made: Sequence[Made]) -> None:
@@ -211,9 +280,36 @@ def make(
     Committed.
     """
     check_can_copy(db, source, user)
-    today = today or datetime.now(UTC).date()
     number = max(_copies(db, source, user), default=0) + 1
     config = _settings(copy.deepcopy(config), source, number)
+    rules = db.query(ValidationRule).filter(ValidationRule.survey_id == source.survey_id)
+    return _fill(db, user, (source.survey_name, number), config, cast, rules.all(), today)
+
+
+def make_from_form(
+    db: Session, user: User, name: str, config: dict[str, Any], cast: Cast
+) -> SurveyConfig:
+    """
+    The same from an uploaded form, with no survey behind it: suggested checks
+    on, as in any new survey. ``config``: from ``config_for``. Committed.
+    """
+    check_can_make(db, user)
+    number = max(_copies(db, None, user), default=0) + 1
+    config = suggested_checks.mark_new(copy.deepcopy(config))
+    config[sample_survey.CONFIG_KEY] = {"of": None, "number": number}
+    return _fill(db, user, (name, None), config, cast)
+
+
+def _fill(
+    db: Session,
+    user: User,
+    name: tuple[str, int | None],
+    config: dict[str, Any],
+    cast: Cast | None,
+    rules: Sequence[ValidationRule] = (),
+    today: date | None = None,
+) -> SurveyConfig:
+    today = today or datetime.now(UTC).date()
     form = schema_from_payload(config.get("kobo_tool"))
     fieldwork = Fieldwork(
         form,
@@ -225,7 +321,7 @@ def make(
     made = fieldwork.run()
     if not made:
         raise CantCopy(
-            "This form took too long to fill in, so there is no test copy. Check its repeats and "
+            "This form took too long to fill in, so no survey was made. Check its repeats and "
             "calculations."
         )
     config["global_parameters"] = {
@@ -233,16 +329,8 @@ def make(
         "data_collection_start_date": fieldwork.days[0].isoformat(),
         "data_collection_end_date": (today + _PERIOD_AFTER_TODAY).isoformat(),
     }
-    survey = SurveyConfig(
-        survey_name=_name(db, source, user, number),
-        kobo_asset_id=None,
-        kobo_api_url=None,
-        config_data=config,
-        user_id=user.user_id,
-    )
-    db.add(survey)
-    db.flush()
-    for rule in db.query(ValidationRule).filter(ValidationRule.survey_id == source.survey_id):
+    survey = _add(db, user, name, config)
+    for rule in rules:
         db.add(
             ValidationRule(
                 survey_id=survey.survey_id,
@@ -275,7 +363,12 @@ def _keep_run(db: Session, survey: SurveyConfig, user: User, people: Sequence[Pe
     pretest = Pretest(
         db, survey, stored.schema, logic_missing=stored.logic_missing, language=language
     )
-    report = play(pretest, people)
+    pretest.interviewer.deadline = time.monotonic() + _PLAY_SECONDS
+    try:
+        report = play(pretest, people)
+    except TooLong:
+        # The interviews stand on their own.
+        return
     db.add(
         PretestRun(
             survey_id=survey.survey_id,
