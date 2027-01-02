@@ -6,6 +6,8 @@ replies or errors, standing in for endpoints that differ in what they accept.
 """
 
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -155,6 +157,12 @@ class TestRequestShape:
         assert "reasoning_effort" not in endpoint.requests[0]
         assert endpoint.requests[1]["reasoning_effort"] == "low"
 
+    def test_no_temperature_beside_a_reasoning_effort(self):
+        """A reasoning model rejects one, and Sentry reports each rejected request."""
+        endpoint = FakeEndpoint(_reply('{"answer": "yes"}'))
+        _call(endpoint, reasoning_effort="low")
+        assert "temperature" not in endpoint.requests[0]
+
     def test_redirects_are_not_followed(self):
         endpoint = FakeEndpoint(_reply('{"answer": "yes"}'))
         _call(endpoint)
@@ -267,6 +275,7 @@ class TestSteppingDown:
         _, provider = _call(endpoint, reasoning_effort="low")
         assert endpoint.requests[0]["reasoning_effort"] == "low"
         assert "reasoning_effort" not in endpoint.requests[1]
+        assert endpoint.requests[1]["temperature"] == 0.2
 
         _call(endpoint, provider, reasoning_effort="low")
         assert "reasoning_effort" not in endpoint.requests[2]
@@ -313,6 +322,29 @@ class TestSteppingDown:
             _call(endpoint)
         assert raised.value.category == BAD_REQUEST
         assert len(endpoint.requests) == 1
+
+    @pytest.mark.parametrize(
+        ("refuses", "rejection"),
+        [
+            ("temperature", "'temperature' does not support 0.2 with this model."),
+            ("max_completion_tokens", "Unsupported parameter: 'max_completion_tokens'."),
+        ],
+    )
+    def test_calls_side_by_side_all_learn_from_the_first(self, refuses, rejection):
+        """Simulated respondents are written by several calls at once, on one profile."""
+        together = threading.Barrier(4, timeout=5)
+
+        class Endpoint(FakeEndpoint):
+            def _create(self, **request):
+                if refuses in request:
+                    together.wait()  # each was sent before any was rejected
+                    raise _rejected(rejection)
+                return _reply('{"answer": "yes"}')
+
+        provider = ResolvedProvider(api_key="sk-test", model="some-model")
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            calls = [pool.submit(_call, Endpoint(), provider) for _ in range(4)]
+        assert [call.result()[0] for call in calls] == [{"answer": "yes"}] * 4
 
 
 class TestReplies:

@@ -29,9 +29,10 @@ import hashlib
 import json
 import logging
 import re
+import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 from uuid import UUID
 
@@ -120,6 +121,9 @@ class ResolvedProvider:
     capabilities: Capabilities = field(default_factory=Capabilities)
     connection_id: UUID | None = None  # None: the operator's key
 
+
+# Calls that run side by side share a profile: one changes it at a time.
+_STEPPING_DOWN = threading.Lock()
 
 # The operator key's profiles, per (base_url, model), shared by every call in
 # this process so a rejected parameter is learned once.
@@ -240,7 +244,7 @@ class AIClient:
         format_retried = False
         try:
             while True:
-                response = self._send(
+                response, sent = self._send(
                     client,
                     provider,
                     capabilities,
@@ -274,7 +278,7 @@ class AIClient:
                     if (
                         error.category != BAD_RESPONSE
                         or format_retried
-                        or capabilities.structured_output == PROMPT_ONLY
+                        or sent.structured_output == PROMPT_ONLY
                         or getattr(response.choices[0], "finish_reason", None) == "length"
                     ):
                         raise
@@ -325,18 +329,25 @@ class AIClient:
         capabilities: Capabilities,
         end_user: str | None,
         request_args: tuple,
-    ) -> Any:
-        """One completion, stepping the profile down when the endpoint rejects a detail."""
+    ) -> tuple[Any, Capabilities]:
+        """
+        One completion, and the profile it was sent with. Steps the profile down
+        when the endpoint rejects a detail, unless another call already has.
+        """
         for attempt in range(self._MAX_STEP_DOWNS + 1):
-            request = self._request(provider, capabilities, *request_args)
+            with _STEPPING_DOWN:
+                sent = replace(capabilities)
+            request = self._request(provider, sent, *request_args)
             if end_user and (provider.base_url or DEFAULT_BASE_URL).startswith(DEFAULT_BASE_URL):
                 # OpenAI's field; other endpoints may reject an unknown one.
                 request["extra_body"] = {"safety_identifier": safety_identifier(end_user)}
             try:
-                return client.chat.completions.create(**request)
+                return client.chat.completions.create(**request), sent
             # Endpoints reject an unknown parameter with 400 or 422.
             except (openai.BadRequestError, openai.UnprocessableEntityError) as exc:
-                if attempt < self._MAX_STEP_DOWNS and capabilities.step_down(str(exc)):
+                with _STEPPING_DOWN:
+                    adjusted = capabilities != sent or capabilities.step_down(str(exc))
+                if attempt < self._MAX_STEP_DOWNS and adjusted:
                     logger.info(
                         "AI endpoint %s rejected a request detail for %s; now %s",
                         provider.base_url or "openai",
@@ -377,10 +388,11 @@ class AIClient:
             }
         elif capabilities.structured_output == JSON_OBJECT:
             request["response_format"] = {"type": "json_object"}
-        if capabilities.temperature:
-            request["temperature"] = self.temperature
+        # One or the other: a reasoning model takes an effort and rejects a temperature.
         if reasoning_effort and capabilities.reasoning_effort:
             request["reasoning_effort"] = reasoning_effort
+        elif capabilities.temperature:
+            request["temperature"] = self.temperature
         return request
 
     @staticmethod
