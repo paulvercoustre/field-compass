@@ -219,8 +219,11 @@ def test_the_app_is_told_one_is_about_to_start(client, db, survey):
     rechecks.request(db, survey)
     db.commit()
     assert client.get("/api/activity").json()["active"] is True
-    later = _due(db, survey) + rechecks.OVERDUE * 2
-    assert not rechecks.starting(db, [survey.survey_id], later)
+    due = _due(db, survey)
+    # Its task was lost: beat, every minute, sends it again once overdue.
+    resent = due + rechecks.OVERDUE + timedelta(seconds=60)
+    assert rechecks.starting(db, [survey.survey_id], resent)
+    assert not rechecks.starting(db, [survey.survey_id], due + timedelta(minutes=5))
 
 
 def test_only_what_is_out_of_date_is_checked(db, survey):
