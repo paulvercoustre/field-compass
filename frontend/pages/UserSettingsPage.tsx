@@ -9,6 +9,7 @@ import UsageTab from '../components/admin/UsageTab';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import SignInMethodsSection from '../components/settings/SignInMethodsSection';
 import { RequestedTab } from '../contexts/NavigationContext';
+import { useUnsavedChanges } from '../contexts/UnsavedChangesContext';
 
 type AccountTab = 'profile' | 'kobo' | 'ai' | 'reviewing' | 'notifications' | 'usage';
 
@@ -52,6 +53,7 @@ const UserSettingsPage: React.FC<UserSettingsPageProps> = ({ requestedTab, onTab
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
 
   const isProfileDirty = username !== (user?.username || '') || fullName !== (user?.full_name || '');
+  useUnsavedChanges(isProfileDirty);
 
   // Password change state
   const [currentPassword, setCurrentPassword] = useState('');

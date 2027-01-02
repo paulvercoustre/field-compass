@@ -33,6 +33,23 @@ export const setReauthHandler = (handler: ReauthHandler | null) => {
   reauthHandler = handler;
 };
 
+/** fetch(), with a failed connection said in words, not as the browser's "Failed to fetch". */
+export const send = async (input: string, init?: RequestInit): Promise<Response> => {
+  try {
+    return await fetch(input, init);
+  } catch (error) {
+    // Called off on purpose: not a failure.
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    console.error(error);
+    throw new Error('Field Compass can’t be reached. Check your connection, then try again.');
+  }
+};
+
+/** What to say when the server failed without a reason of its own. */
+const SERVER_FAILED = 'Something went wrong in Field Compass. Try again in a minute.';
+// backend/main.py answers an unhandled error with this, which explains nothing.
+const NO_REASON = 'Internal server error';
+
 /**
  * fetch() for every API client. When a session expires, a request that was
  * sent signed in gets a 401: rather than losing the page (and whatever was
@@ -42,7 +59,7 @@ export const setReauthHandler = (handler: ReauthHandler | null) => {
  * returned as it is, so a wrong password stays an ordinary error.
  */
 export const apiFetch = async (input: string, init: RequestInit = {}): Promise<Response> => {
-  const response = await fetch(input, init);
+  const response = await send(input, init);
   const headers = new Headers(init.headers);
   if (response.status !== 401 || !headers.has('Authorization') || !reauthHandler) return response;
 
@@ -54,7 +71,7 @@ export const apiFetch = async (input: string, init: RequestInit = {}): Promise<R
   const token = localStorage.getItem(TOKEN_KEY);
   if (!token) return response;
   headers.set('Authorization', `Bearer ${token}`);
-  return fetch(input, { ...init, headers });
+  return send(input, { ...init, headers });
 };
 
 /** An API error that keeps the status and body: a 409 from a pull carries the run under way. */
@@ -95,8 +112,14 @@ export const request = async <T>(path: string, init: RequestInit = {}): Promise<
     body = undefined;
   }
   if (!response.ok) {
-    const detail = typeof body?.detail === 'string' ? body.detail : response.statusText;
-    throw new ApiError(detail || 'Request failed', response.status, body ?? { detail: response.statusText });
+    const reason = typeof body?.detail === 'string' && body.detail !== NO_REASON ? body.detail : undefined;
+    const message = reason ?? (response.status >= 500 ? SERVER_FAILED : response.statusText || 'Request failed');
+    // Without a reason the body has no `detail` text, so orMessage uses its own words.
+    throw new ApiError(
+      message,
+      response.status,
+      body?.detail === NO_REASON ? { ...body, detail: undefined } : (body ?? {})
+    );
   }
   return body as T;
 };

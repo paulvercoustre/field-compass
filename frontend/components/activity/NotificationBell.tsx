@@ -1,17 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useActivity } from '../../contexts/ActivityContext';
 import { AppNotification, getNotifications, markNotificationsRead } from '../../services/activityApi';
+import NoticeLine from '../notices/NoticeLine';
+import { useNotices } from '../notices/useNotices';
 import { timeAgo } from '../../utils/timeAgo';
 
 /**
- * Header bell: notifications for runs that finished or failed, and work that
- * paused for a reason someone must fix. Opening it marks them read.
+ * Header bell, the one place for what the app has to say, so nothing stands
+ * above the page: first what to do about the open survey and the account, which
+ * counts until done or dismissed; then notifications for runs that finished or
+ * failed, and work that paused for a reason someone must fix, which opening the
+ * bell marks read.
  */
 const NotificationBell: React.FC = () => {
   const { unread, refresh, navigate } = useActivity();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<AppNotification[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const notices = useNotices();
+  const count = unread + notices.length;
   const ref = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -49,7 +56,9 @@ const NotificationBell: React.FC = () => {
         type="button"
         onClick={() => setOpen((value) => !value)}
         className="relative rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
-        aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+        aria-label={['Notifications', notices.length && `${notices.length} to do`, unread && `${unread} unread`]
+          .filter(Boolean)
+          .join(', ')}
         aria-expanded={open}
         title="Notifications"
       >
@@ -66,22 +75,34 @@ const NotificationBell: React.FC = () => {
           <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
           <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
         </svg>
-        {unread > 0 && (
+        {count > 0 && (
           <span className="tabular absolute -right-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-none text-white">
-            {unread > 9 ? '9+' : unread}
+            {count > 9 ? '9+' : count}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-popover animate-fade-in dark:border-gray-800 dark:bg-gray-900">
+        <div className="absolute right-0 top-full z-50 mt-2 w-[24rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-popover animate-fade-in dark:border-gray-800 dark:bg-gray-900">
           <div className="border-b border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-900 dark:border-gray-800 dark:text-white">
-            Notifications
+            To do and news
           </div>
-          <div className="max-h-96 overflow-y-auto">
+          <div className="max-h-[min(32rem,calc(100dvh-10rem))] overflow-y-auto">
+            {notices.length > 0 && (
+              <ul
+                aria-label="To do"
+                className="divide-y divide-gray-200 border-b border-gray-200 bg-gray-50 dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-950/40"
+              >
+                {notices.map((notice) => (
+                  <li key={notice.id}>
+                    <NoticeLine notice={notice} onLeave={() => setOpen(false)} />
+                  </li>
+                ))}
+              </ul>
+            )}
             {error && <p className="px-4 py-3 text-sm text-red-600 dark:text-red-400">{error}</p>}
             {!error && items === null && <p className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">Loading…</p>}
-            {items && items.length === 0 && (
+            {items && items.length === 0 && notices.length === 0 && (
               <p className="px-4 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
                 No notifications yet. Finished updates and problems to fix show here.
               </p>

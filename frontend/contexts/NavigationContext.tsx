@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { FilterState } from '../types';
 import { Survey } from '../services/progressApi';
 import { useSurvey } from './SurveyContext';
+import { useLeave } from './UnsavedChangesContext';
 import { DEFAULT_TABS, isFormTestPage, Place, placeFrom, titleFor, urlFor, View } from '../utils/appUrl';
 import { buildFilterParams } from '../utils/filterUtils';
 
@@ -62,10 +63,12 @@ const samePlace = (a: PagePlace, b: PagePlace) =>
  * The address follows (utils/appUrl.ts). Another page, another survey, a
  * submission or a call sheet opened is a step Back undoes; moving between submissions,
  * filtering or switching tabs only updates the address. A link, a reload, and
- * Back and Forward put the app where the address says.
+ * Back and Forward put the app where the address says. A move that would lose
+ * unsaved edits asks first (UnsavedChangesContext).
  */
 export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { surveys, selectedSurvey, setSelectedSurvey, isLoading } = useSurvey();
+  const { leave } = useLeave();
   const [start] = useState(() => placeFrom(window.location));
   const [view, setView] = useState<View>(start.view);
   const [requestedTab, setRequestedTab] = useState<RequestedTab | undefined>(() =>
@@ -81,7 +84,11 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     submissionId: start.submissionId,
   });
 
-  const navigate = useCallback(
+  const latest = useRef({ surveys, selectedSurvey, page, view });
+  latest.current = { surveys, selectedSurvey, page, view };
+  const shownUrl = useRef('');
+
+  const go = useCallback(
     (target: NavigationTarget) => {
       const survey = target.survey ?? surveys.find((s) => s.survey_id === target.survey_id);
       if (survey) setSelectedSurvey(survey);
@@ -95,6 +102,15 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     },
     [surveys, setSelectedSurvey]
   );
+  const navigate = useCallback(
+    (target: NavigationTarget) => {
+      const { view: from, selectedSurvey: open } = latest.current;
+      const surveyId = target.survey?.survey_id ?? target.survey_id ?? open?.survey_id;
+      const stays = target.view === from && surveyId === open?.survey_id;
+      leave(() => go(target), stays ? 'section' : 'page');
+    },
+    [go, leave]
+  );
 
   const reportPlace = useCallback(
     (place: PagePlace) => setPage((current) => (samePlace(current, place) ? current : place)),
@@ -102,13 +118,40 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   // Back and Forward: the address is already right, and the app follows it.
-  const latest = useRef({ surveys, selectedSurvey, page });
-  latest.current = { surveys, selectedSurvey, page };
+  const confirmed = useRef(false);
   useEffect(() => {
     const onPop = () => {
       // Not a page of the signed-in app: App.tsx opens it.
       if (isFormTestPage(window.location)) return;
       const place = placeFrom(window.location);
+      // The step back below, once the person agreed to lose their edits.
+      if (confirmed.current) {
+        confirmed.current = false;
+        follow(place);
+        return;
+      }
+      const { selectedSurvey: open, view: from } = latest.current;
+      const stays = place.view === from && (!place.surveyId || place.surveyId === open?.survey_id);
+      let asked = false;
+      let left = false;
+      leave(
+        () => {
+          if (asked) {
+            confirmed.current = true;
+            window.history.back();
+            return;
+          }
+          left = true;
+          follow(place);
+        },
+        stays ? 'section' : 'page'
+      );
+      if (left) return;
+      // Still on the page while the person is asked: the address says so too.
+      asked = true;
+      window.history.pushState(null, '', shownUrl.current);
+    };
+    const follow = (place: Place) => {
       const { surveys: list, selectedSurvey: selected, page: current } = latest.current;
       if (place.surveyId && place.surveyId !== selected?.survey_id) {
         const survey = list.find((s) => s.survey_id === place.surveyId);
@@ -128,7 +171,7 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [setSelectedSurvey]);
+  }, [setSelectedSurvey, leave]);
 
   const place: Place = {
     view,
@@ -138,6 +181,7 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     filters: view === 'dashboard' ? page.filters : undefined,
   };
   const url = urlFor(place);
+  shownUrl.current = url;
 
   // The address follows where the user is; not before the surveys are known,
   // since until then a link's survey isn't selected and its address would be lost.

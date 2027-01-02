@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 
-import { API_BASE_URL, apiFetch, setReauthHandler, TOKEN_KEY } from '../services/apiBase';
+import { API_BASE_URL, apiFetch, send, setReauthHandler, TOKEN_KEY } from '../services/apiBase';
 import { getAuthOptions } from '../services/accountApi';
 import SessionExpiredDialog from '../components/SessionExpiredDialog';
 import { forgetSurveyId } from '../utils/selectedSurveyStorage';
@@ -159,7 +159,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     formData.append('username', email); // OAuth2 expects 'username' field
     formData.append('password', password);
 
-    const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+    const response = await send(`${API_BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -242,7 +242,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       try {
         // On load, an expired token simply signs out: there is no work on
         // the page to keep, so no dialog.
-        const response = await fetch(`${API_BASE_URL}/api/users/me`, {
+        const response = await send(`${API_BASE_URL}/api/users/me`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (response.ok) {
@@ -276,7 +276,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     forgetSurveyId();
 
     // Fetch user profile
-    const userResponse = await fetch(`${API_BASE_URL}/api/users/me`, {
+    const userResponse = await send(`${API_BASE_URL}/api/users/me`, {
       headers: {
         Authorization: `Bearer ${newToken}`,
       },
@@ -290,7 +290,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const register = async (email: string, password: string, acceptTerms: boolean, inviteToken?: string) => {
-    const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+    const response = await send(`${API_BASE_URL}/api/auth/register`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

@@ -95,6 +95,12 @@ export const ChevronDownIcon: React.FC<IconProps> = (p) => (
   </Icon>
 );
 
+export const ChevronRightIcon: React.FC<IconProps> = (p) => (
+  <Icon {...p}>
+    <path d="M9 6l6 6-6 6" />
+  </Icon>
+);
+
 export const ChevronUpDownIcon: React.FC<IconProps> = (p) => (
   <Icon {...p}>
     <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />
@@ -160,6 +166,12 @@ export const SparkleIcon: React.FC<IconProps> = (p) => (
 export const ChatIcon: React.FC<IconProps> = (p) => (
   <Icon {...p}>
     <path d="M21 12a8 8 0 0 1-8 8H4l1.8-3.2A8 8 0 1 1 21 12Z" />
+  </Icon>
+);
+
+export const MoreIcon: React.FC<IconProps> = (p) => (
+  <Icon {...p}>
+    <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />
   </Icon>
 );
 

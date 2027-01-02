@@ -48,6 +48,8 @@ DEBOUNCE = timedelta(seconds=3)
 _EARLY = timedelta(seconds=1)
 # Due this long ago and not started: its task was lost, or found the survey busy.
 OVERDUE = timedelta(seconds=30)
+# By then a lost task has been sent again, by a beat that runs every minute, and has started.
+_RECOVERED = OVERDUE + timedelta(seconds=90)
 # How often a re-check says how far it got and looks for a stop: in
 # submissions, and in time, so the sweep knows it is alive
 # (services/runs.py, STALLED_PULL_SILENT).
@@ -91,6 +93,20 @@ def request(db: Session, survey: SurveyConfig, now: datetime | None = None) -> N
     schedule.recheck_at = now + DEBOUNCE
     schedule.recheck_failures = 0
     db.info.setdefault(_TO_SEND, set()).add(str(survey.survey_id))
+
+
+def starting(db: Session, survey_ids: list[Any], now: datetime | None = None) -> bool:
+    """Whether a re-check of one of these surveys is asked for and about to start."""
+    now = now or datetime.utcnow()
+    return bool(survey_ids) and bool(
+        db.query(
+            exists().where(
+                UpdateSchedule.survey_id.in_(survey_ids),
+                # Neither a retry hours away nor one that never started.
+                UpdateSchedule.recheck_at.between(now - _RECOVERED, now + DEBOUNCE),
+            )
+        ).scalar()
+    )
 
 
 @event.listens_for(Session, "after_commit")

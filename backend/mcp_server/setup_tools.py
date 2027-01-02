@@ -5,7 +5,7 @@ Kobo projects, adding one as a survey, and turning its suggested checks on.
 The Kobo API key is never asked for here. What an assistant reads and sends
 goes to its AI provider, so the key is entered in the app, on the page
 ``get_setup`` links to, as the app's own first-run steps have it
-(frontend/components/onboarding/SetupSteps.tsx).
+(frontend/components/notices/useSetupNotice.ts).
 """
 
 from __future__ import annotations

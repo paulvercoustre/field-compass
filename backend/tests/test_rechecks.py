@@ -213,6 +213,19 @@ def test_a_burst_of_saves_is_one_recheck(db, survey):
     assert db.query(Run).filter(Run.kind == RECHECK).count() == 1
 
 
+def test_the_app_is_told_one_is_about_to_start(client, db, survey):
+    """Nothing runs yet, but the app should keep reading: its findings are seconds away."""
+    assert client.get("/api/activity").json()["active"] is False
+    rechecks.request(db, survey)
+    db.commit()
+    assert client.get("/api/activity").json()["active"] is True
+    due = _due(db, survey)
+    # Its task was lost: beat, every minute, sends it again once overdue.
+    resent = due + rechecks.OVERDUE + timedelta(seconds=60)
+    assert rechecks.starting(db, [survey.survey_id], resent)
+    assert not rechecks.starting(db, [survey.survey_id], due + timedelta(minutes=5))
+
+
 def test_only_what_is_out_of_date_is_checked(db, survey):
     _add_child_check(db, survey)
     rechecks.request(db, survey)

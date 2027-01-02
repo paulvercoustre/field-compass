@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import WhatToFix from '../components/form/WhatToFix';
-import VerifyEmailBanner from '../components/onboarding/VerifyEmailBanner';
+import NoticeLine from '../components/notices/NoticeLine';
+import { useVerifyEmailNotice } from '../components/notices/useVerifyEmailNotice';
 import Banner from '../components/ui/Banner';
 import Button from '../components/ui/Button';
 import { Card, CardHeader } from '../components/ui/Card';
@@ -74,6 +75,11 @@ const DropZone: React.FC<{ onFile: (file: File) => void; onSample: () => void }>
  * form and filled with simulated responses (SimulatePage), which `onGenerate`
  * opens. The marketing site's "Test your form" buttons lead here.
  */
+const VerifyEmail: React.FC = () => {
+  const notice = useVerifyEmailNotice();
+  return notice && <NoticeLine notice={notice} />;
+};
+
 const FormTestPage: React.FC<{ onGenerate: () => void }> = ({ onGenerate }) => {
   const { user } = useAuth();
   const [open, setOpen] = useState<OpenForm | null>(keptForm);
@@ -198,7 +204,7 @@ const FormTestPage: React.FC<{ onGenerate: () => void }> = ({ onGenerate }) => {
       </header>
       {user && (
         <div className="mx-auto max-w-3xl">
-          <VerifyEmailBanner />
+          <VerifyEmail />
         </div>
       )}
 

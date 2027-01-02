@@ -12,6 +12,7 @@ import {
 } from '../../services/progressApi';
 import { ApiError } from '../../services/apiBase';
 import { useAuth } from '../../contexts/AuthContext';
+import { useUnsavedChanges } from '../../contexts/UnsavedChangesContext';
 import { Spinner } from '../Spinner';
 
 type SharedLevel = 'editor' | 'viewer';
@@ -36,6 +37,8 @@ const SurveyAccessTab: React.FC<SurveyAccessTabProps> = ({ surveyId, onError, on
   const [isLoadingAccess, setIsLoadingAccess] = useState(false);
   const [shareEmail, setShareEmail] = useState('');
   const [sharePermission, setSharePermission] = useState<SharedLevel>('viewer');
+  // An address typed and not sent yet.
+  useUnsavedChanges(!!shareEmail.trim(), 'section');
   const [isSharing, setIsSharing] = useState(false);
   const [canManageAccess, setCanManageAccess] = useState(false);
 

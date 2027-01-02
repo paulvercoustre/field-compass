@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { SurveyProvider, useSurvey } from './contexts/SurveyContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { NavigationProvider, useNavigation, View } from './contexts/NavigationContext';
+import { UnsavedChangesProvider, useLeave } from './contexts/UnsavedChangesContext';
 import { isFormTestPage, SIMULATE_PATH, VIEW_LABELS } from './utils/appUrl';
 import Dashboard from './components/Dashboard';
 import DataCollectionProgressPage from './pages/DataCollectionProgressPage';
@@ -19,16 +20,14 @@ import FormTestPage from './pages/FormTestPage';
 import Sidebar from './components/Sidebar';
 import { Spinner } from './components/Spinner';
 import SetupChecklist from './components/onboarding/SetupChecklist';
-import SampleSurveyBanner from './components/onboarding/SampleSurveyBanner';
-import SetupSteps from './components/onboarding/SetupSteps';
-import AutomaticChecksNotice from './components/onboarding/AutomaticChecksNotice';
-import FormChangeBanner from './components/form/FormChangeBanner';
+import SampleLabel from './components/onboarding/SampleLabel';
+import BottomBar, { PhoneTitle } from './components/PhoneNav';
 import HelpPanel from './components/help/HelpPanel';
 import { SetupProvider } from './contexts/SetupContext';
-import VerifyEmailBanner from './components/onboarding/VerifyEmailBanner';
 import { ActivityProvider } from './contexts/ActivityContext';
 import ActivityIndicator, { ActivityPanel } from './components/activity/ActivityIndicator';
 import NotificationBell from './components/activity/NotificationBell';
+import { usePhone } from './hooks/useMediaQuery';
 import { FilterState } from './types';
 
 // Views that are about one survey. Rendering them with nothing selected is
@@ -47,6 +46,20 @@ const SURVEY_SCOPED_VIEWS: View[] = [
   'settings',
 ];
 
+/** The shape of a page, and what is under way: on a slow connection the list of surveys takes a while. */
+const LoadingSurveys: React.FC = () => (
+  <div className="p-4 md:p-6">
+    <p role="status" className="text-sm text-gray-500 dark:text-gray-400">
+      Loading your surveys…
+    </p>
+    <div className="mt-4 space-y-3 motion-safe:animate-pulse" aria-hidden="true">
+      {['w-1/3', 'w-full', 'w-full', 'w-full', 'w-2/3'].map((width, index) => (
+        <div key={index} className={`h-10 rounded-md bg-gray-100 dark:bg-gray-800/70 ${width}`} />
+      ))}
+    </div>
+  </div>
+);
+
 const RequiresSurvey: React.FC<{ view: View; onAddSurvey: () => void; children: React.ReactNode }> = ({
   view,
   onAddSurvey,
@@ -58,10 +71,10 @@ const RequiresSurvey: React.FC<{ view: View; onAddSurvey: () => void; children: 
     return <>{children}</>;
   }
 
-  // Say nothing while the list is still arriving. "No survey selected" during
-  // the first load would be a claim about a question not yet answered.
+  // While the list is still arriving, say only that. "No survey selected" would
+  // be a claim about a question not yet answered.
   if (isLoading) {
-    return null;
+    return <LoadingSurveys />;
   }
 
   // If there was an error loading surveys, show the error instead of onboarding
@@ -86,7 +99,7 @@ const RequiresSurvey: React.FC<{ view: View; onAddSurvey: () => void; children: 
     <div className="flex items-center justify-center h-full">
       <div className="text-center">
         <p className="text-sm font-medium text-gray-900 dark:text-white mb-1">No survey selected</p>
-        <p className="text-gray-500 dark:text-gray-400 text-sm">Choose a survey from the list on the left.</p>
+        <p className="text-gray-500 dark:text-gray-400 text-sm">Choose one from the list of surveys.</p>
       </div>
     </div>
   );
@@ -107,7 +120,9 @@ const NavButton: React.FC<{ active: boolean; onClick: () => void; children: Reac
         : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
     }`}
   >
-    <span className="rounded-md px-2.5 py-1.5 group-hover:bg-gray-100 dark:group-hover:bg-gray-800/70">{children}</span>
+    <span className="rounded-md px-2 py-1.5 lg:px-2.5 group-hover:bg-gray-100 dark:group-hover:bg-gray-800/70">
+      {children}
+    </span>
     {active && (
       <span className="absolute inset-x-1 -bottom-px h-0.5 rounded-full bg-gray-900 dark:bg-white" aria-hidden="true" />
     )}
@@ -129,11 +144,15 @@ const SURVEY_NAV: View[] = [
 const Shell: React.FC = () => {
   const { user, logout } = useAuth();
   const { view, requestedTab, dashboardFilters, navigate, reportPlace } = useNavigation();
+  const { leave } = useLeave();
+  const phone = usePhone();
+  const { surveys, selectedSurvey, isLoading, error: surveysError } = useSurvey();
+  const noSurveys = !isLoading && !surveysError && surveys.length === 0 && !selectedSurvey;
   const onTabChange = useCallback((tab: string) => reportPlace({ tab }), [reportPlace]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
-    // On a phone-width screen an open sidebar covers most of the page, so
-    // start collapsed there whatever was saved; it is one tap to open.
-    if (window.matchMedia('(max-width: 767px)').matches) return false;
+    // On a phone or an upright tablet an open sidebar leaves the page too little
+    // room, so start collapsed there whatever was saved; it is one tap to open.
+    if (window.matchMedia('(max-width: 1023px)').matches) return false;
     const saved = localStorage.getItem('sidebarOpen');
     return saved !== null ? saved === 'true' : true;
   });
@@ -153,11 +172,20 @@ const Shell: React.FC = () => {
   const toSubmissions = (filters?: Partial<FilterState>) => navigate({ view: 'dashboard', filters });
   const handleAddSurvey = () => navigate({ view: 'createSurvey' });
 
+  const handleLogout = () =>
+    leave(() => {
+      // Signing out leaves the start address, so the next sign-in starts afresh.
+      window.history.replaceState(null, '', '/');
+      logout();
+    });
+  const toggleHelp = () => setHelpOpen((open) => !open);
+  const aboutSurvey = SURVEY_SCOPED_VIEWS.includes(view);
+
   const handleSurveySelect = () => {
     // Picking a survey stays on the current survey page. Pages that are not
     // about a survey -- creating one, Account settings -- have nothing to
     // show for it, so they make way for its dashboard.
-    if (!SURVEY_SCOPED_VIEWS.includes(view)) {
+    if (!aboutSurvey) {
       navigate({ view: 'dashboard' });
     }
   };
@@ -188,51 +216,58 @@ const Shell: React.FC = () => {
 
   return (
     <>
-      <div className="flex h-full font-sans text-sm text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-950">
-        <Sidebar
-          onAddSurvey={handleAddSurvey}
-          onSurveySelect={handleSurveySelect}
-          user={user!}
-          onUserSettings={() => navigate({ view: 'userSettings' })}
-          onLogout={() => {
-            // Signing out leaves the start address, so the next sign-in starts afresh.
-            window.history.replaceState(null, '', '/');
-            logout();
-          }}
-          isUserSettingsActive={view === 'userSettings'}
-          isOpen={isSidebarOpen}
-          onToggle={handleSidebarToggle}
-          isHelpOpen={helpOpen}
-          onHelp={() => setHelpOpen((open) => !open)}
-        />
+      {/* Clipped, so nothing hidden for screen readers makes the whole window scroll. */}
+      <div className="relative flex h-full overflow-clip font-sans text-sm text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-950">
+        {!phone && (
+          <Sidebar
+            onAddSurvey={handleAddSurvey}
+            onSurveySelect={handleSurveySelect}
+            user={user!}
+            onUserSettings={() => navigate({ view: 'userSettings' })}
+            onLogout={handleLogout}
+            isUserSettingsActive={view === 'userSettings'}
+            isOpen={isSidebarOpen}
+            onToggle={handleSidebarToggle}
+            isHelpOpen={helpOpen}
+            onHelp={toggleHelp}
+          />
+        )}
 
         <div className="flex flex-col flex-1 min-w-0">
           <header className="flex-shrink-0 border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950">
-            <div className="flex h-12 items-stretch gap-4 px-4">
-              <nav
-                aria-label="Survey views"
-                className="-mb-px flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden"
-              >
-                {SURVEY_NAV.map((item) => (
-                  <NavButton key={item} active={view === item} onClick={() => navigate({ view: item })}>
-                    {VIEW_LABELS[item]}
-                  </NavButton>
-                ))}
-              </nav>
+            <div className="flex h-14 items-stretch gap-3 px-4 md:h-12 md:gap-4">
+              {phone ? (
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <PhoneTitle view={view} onAddSurvey={handleAddSurvey} onSurveySelect={handleSurveySelect} />
+                  {aboutSurvey && <SampleLabel />}
+                </div>
+              ) : (
+                <nav
+                  aria-label="Survey views"
+                  className="-mb-px flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden"
+                >
+                  {/* Before the first survey every one of them would open the same setup page. */}
+                  {noSurveys ? (
+                    <NavButton active={aboutSurvey} onClick={() => navigate({ view: 'dashboard' })}>
+                      Get started
+                    </NavButton>
+                  ) : (
+                    SURVEY_NAV.map((item) => (
+                      <NavButton key={item} active={view === item} onClick={() => navigate({ view: item })}>
+                        {VIEW_LABELS[item]}
+                      </NavButton>
+                    ))
+                  )}
+                </nav>
+              )}
               {/* Background work and notifications, on every page. */}
               <div className="flex flex-shrink-0 items-center gap-1">
+                {!phone && aboutSurvey && <SampleLabel />}
                 <ActivityIndicator />
                 <NotificationBell />
               </div>
             </div>
           </header>
-
-          <VerifyEmailBanner />
-          {SURVEY_SCOPED_VIEWS.includes(view) && <SampleSurveyBanner />}
-          {SURVEY_SCOPED_VIEWS.includes(view) && <SetupSteps />}
-          {SURVEY_SCOPED_VIEWS.includes(view) && view !== 'form' && <FormChangeBanner />}
-          {/* Where people look first: the checks a new survey turned on by itself. */}
-          {view === 'dashboard' && <AutomaticChecksNotice />}
 
           <div className="flex flex-1 min-h-0">
             <main className="flex-1 min-w-0 min-h-0 overflow-hidden">
@@ -242,6 +277,16 @@ const Shell: React.FC = () => {
             </main>
             {helpOpen && <HelpPanel view={view} onClose={closeHelp} />}
           </div>
+          {phone && (
+            <BottomBar
+              view={view}
+              noSurveys={noSurveys}
+              email={user!.email}
+              onNavigate={(next) => navigate({ view: next })}
+              onHelp={toggleHelp}
+              onLogout={handleLogout}
+            />
+          )}
         </div>
       </div>
       <ActivityPanel />
@@ -302,13 +347,15 @@ const AppContent: React.FC = () => {
 
   return (
     <SurveyProvider>
-      <NavigationProvider>
-        <ActivityProvider>
-          <SetupProvider>
-            <Shell />
-          </SetupProvider>
-        </ActivityProvider>
-      </NavigationProvider>
+      <UnsavedChangesProvider>
+        <NavigationProvider>
+          <ActivityProvider>
+            <SetupProvider>
+              <Shell />
+            </SetupProvider>
+          </ActivityProvider>
+        </NavigationProvider>
+      </UnsavedChangesProvider>
     </SurveyProvider>
   );
 };

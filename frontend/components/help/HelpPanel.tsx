@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { GETTING_STARTED, PAGE_HELP } from '../../constants/help';
 import { useSetup } from '../../contexts/SetupContext';
 import { useSurvey } from '../../contexts/SurveyContext';
@@ -25,6 +25,7 @@ const HelpPanel: React.FC<{ view: View; onClose: () => void }> = ({ view, onClos
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const [shown, setShown] = useState(false);
   const canSetUp = selectedSurvey && selectedSurvey.permission !== 'viewer' && setup?.hidden;
 
   return (
@@ -57,11 +58,19 @@ const HelpPanel: React.FC<{ view: View; onClose: () => void }> = ({ view, onClos
       {canSetUp && (
         <button
           type="button"
-          onClick={() => setup.show()}
+          onClick={() => {
+            setup.show();
+            setShown(true);
+          }}
           className="self-start text-sm font-medium text-indigo-700 hover:underline dark:text-indigo-300"
         >
           See the setup steps
         </button>
+      )}
+      {shown && !canSetUp && (
+        <p role="status" className="text-sm text-gray-600 dark:text-gray-400">
+          The next step is in the bell, at the top of the page.
+        </p>
       )}
     </aside>
   );

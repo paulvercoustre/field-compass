@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSurvey } from '../../contexts/SurveyContext';
 import { useNavigation } from '../../contexts/NavigationContext';
 import {
@@ -7,9 +7,7 @@ import {
   FormChangeEntry,
   FormChangesResponse,
 } from '../../services/formChangesApi';
-import { AlertTriangleIcon, CloseIcon } from '../ui/icons';
-
-const linkClass = 'font-medium text-indigo-700 hover:underline disabled:opacity-50 dark:text-indigo-300';
+import type { Notice } from './NoticeLine';
 
 function summarizeChange(entry: FormChangeEntry): string {
   const s = entry.summary;
@@ -22,17 +20,12 @@ function summarizeChange(entry: FormChangeEntry): string {
   return parts.join(', ') || 'form structure updated';
 }
 
-/**
- * Quiet strip shown under the top bar when a Kobo pull detects a mid-collection
- * form change that has not been reviewed yet. Styled to match
- * AutomaticChecksNotice.
- */
-const FormChangeBanner: React.FC = () => {
+/** A form change found by a pull while collection was under way, until someone has looked at it. */
+export const useFormChangeNotice = (): Notice | null => {
   const { selectedSurvey } = useSurvey();
   const { navigate } = useNavigation();
   const [data, setData] = useState<FormChangesResponse | null>(null);
   const [dismissedIds, setDismissedIds] = useState<Record<string, boolean>>({});
-  const [acknowledging, setAcknowledging] = useState(false);
 
   const surveyId = selectedSurvey?.survey_id;
   const canEdit = selectedSurvey?.permission !== 'viewer';
@@ -64,52 +57,21 @@ const FormChangeBanner: React.FC = () => {
   const handleDismiss = async () => {
     setDismissedIds((prev) => ({ ...prev, [surveyId]: true }));
     if (canEdit) {
-      setAcknowledging(true);
       try {
         await acknowledgeFormChanges(surveyId);
       } catch {
         // Keep dismissed locally for this visit.
-      } finally {
-        setAcknowledging(false);
       }
     }
   };
 
-  return (
-    <div
-      role="status"
-      className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-gray-200 bg-white px-6 py-2.5 text-[13px] dark:border-gray-800 dark:bg-gray-950"
-    >
-      <p className="flex min-w-0 items-center gap-2 text-gray-900 dark:text-white">
-        <AlertTriangleIcon className="h-4 w-4 flex-shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-        <span>
-          Kobo form changed during collection: {summarizeChange(latestUnack)}
-          {affected > 0 && (
-            <span className="font-medium text-red-700 dark:text-red-300">
-              {' '}
-              ({affected} {affected === 1 ? 'check' : 'checks'} affected)
-            </span>
-          )}
-          .
-        </span>
-      </p>
-      <div className="ml-auto flex items-center gap-4">
-        <button type="button" className={linkClass} onClick={() => navigate({ view: 'form', tab: 'changes' })}>
-          View changes
-        </button>
-        <button
-          type="button"
-          onClick={handleDismiss}
-          disabled={acknowledging}
-          aria-label="Dismiss"
-          title="Dismiss"
-          className="rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-        >
-          <CloseIcon className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
-  );
+  return {
+    id: 'form-change',
+    tone: 'warning',
+    text: `Form changed in Kobo during collection: ${summarizeChange(latestUnack)}${
+      affected > 0 ? ` (${affected} ${affected === 1 ? 'check' : 'checks'} affected)` : ''
+    }.`,
+    actions: [{ label: 'View changes', onClick: () => navigate({ view: 'form', tab: 'changes' }), leads: true }],
+    onDismiss: () => void handleDismiss(),
+  };
 };
-
-export default FormChangeBanner;

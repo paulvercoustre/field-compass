@@ -15,6 +15,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from database.models import RUN_OPEN, Notification, Run, User
+from services import rechecks
 from services.auth import CurrentUser
 from services.database import DbSession
 from services.notifications import notification_payload
@@ -70,7 +71,9 @@ def get_activity(
     )
     return {
         "runs": [run_summary(db, run, surveys.get(run.survey_id)) for run in runs],
-        "active": any(run.status in RUN_OPEN for run in runs),
+        # A re-check asked for starts seconds later: the app keeps reading until it shows.
+        "active": any(run.status in RUN_OPEN for run in runs)
+        or rechecks.starting(db, list(surveys)),
         "unread_notifications": unread,
     }
 

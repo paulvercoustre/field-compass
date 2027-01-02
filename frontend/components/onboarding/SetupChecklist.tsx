@@ -85,7 +85,7 @@ const HowItWorks: React.FC = () => (
  * reviewed submission, the first one open, and how the whole thing works.
  * Connecting Kobo comes first because adding a survey reads the form from
  * Kobo. Once there is a survey, the steps carry on along the top of its pages
- * (SetupSteps).
+ * (useSetupNotice).
  */
 const SetupChecklist: React.FC<{ onAddSurvey: () => void }> = ({ onAddSurvey }) => {
   const { user } = useAuth();

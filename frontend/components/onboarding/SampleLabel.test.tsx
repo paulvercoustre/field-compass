@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Survey } from '../../services/progressApi';
-import SampleSurveyBanner from './SampleSurveyBanner';
+import SampleLabel from './SampleLabel';
 
 const context = vi.hoisted(() => ({ selectedSurvey: null as Partial<Survey> | null }));
 const { navigate, refreshSurveys, setSelectedSurvey, deleteSurvey } = vi.hoisted(() => ({
@@ -25,15 +25,16 @@ const COPY: Partial<Survey> = {
   test_copy: { of: 's-1', number: 1 },
 };
 
-describe('SampleSurveyBanner', () => {
+describe('SampleLabel', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
   });
 
-  it('says a sample survey is made up and stays here', () => {
+  it('says what a sample survey is, and how to start on real data', () => {
     context.selectedSurvey = { is_sample: true };
-    render(<SampleSurveyBanner />);
+    render(<SampleLabel />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sample' }));
     expect(screen.getByText(/Nothing you do here goes to Kobo/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add a survey from Kobo' })).toBeTruthy();
   });
@@ -43,7 +44,8 @@ describe('SampleSurveyBanner', () => {
     refreshSurveys.mockResolvedValue([original]);
     deleteSurvey.mockResolvedValue(undefined);
     context.selectedSurvey = COPY;
-    render(<SampleSurveyBanner />);
+    render(<SampleLabel />);
+    fireEvent.click(screen.getByRole('button', { name: 'Test data' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete this copy' }));
     expect(deleteSurvey).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Delete copy' }));
@@ -55,7 +57,8 @@ describe('SampleSurveyBanner', () => {
     refreshSurveys.mockResolvedValue([{ survey_id: 's-1' }]);
     deleteSurvey.mockResolvedValue(undefined);
     context.selectedSurvey = { ...COPY, test_copy: { of: null, number: 1 } };
-    render(<SampleSurveyBanner />);
+    render(<SampleLabel />);
+    fireEvent.click(screen.getByRole('button', { name: 'Test data' }));
     expect(screen.getByRole('button', { name: 'Add a survey from Kobo' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Delete this test survey' }));
     expect(screen.queryByText(/The survey it copies/)).toBeNull();
@@ -66,14 +69,15 @@ describe('SampleSurveyBanner', () => {
 
   it('leaves deleting a copy to its owner', () => {
     context.selectedSurvey = { ...COPY, is_owner: false };
-    render(<SampleSurveyBanner />);
-    expect(screen.getByText('Test copy.')).toBeTruthy();
+    render(<SampleLabel />);
+    fireEvent.click(screen.getByRole('button', { name: 'Test data' }));
+    expect(screen.getByRole('dialog', { name: 'Test copy' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Delete this copy' })).toBeNull();
   });
 
   it('shows nothing on a real survey', () => {
     context.selectedSurvey = { is_sample: false };
-    const { container } = render(<SampleSurveyBanner />);
+    const { container } = render(<SampleLabel />);
     expect(container.textContent).toBe('');
   });
 });

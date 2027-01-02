@@ -55,6 +55,9 @@ const DONE: Record<string, string> = {
   'On Hold': 'Put on hold',
 };
 
+/** What was not saved, then why. */
+const notDone = (what: string, err: unknown): string => (err instanceof Error ? `${what} ${err.message}` : what);
+
 interface DashboardProps {
   initialFilters?: FilterState;
 }
@@ -135,10 +138,15 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
   const request = useRef(0);
   const loaded = useRef<Submission[]>([]);
   loaded.current = submissions;
+  const openRef = useRef(selected);
+  openRef.current = selected;
   const totalRef = useRef(total);
   totalRef.current = total;
   // The tab the server opened on, now in the filters: the list is already read for it.
   const adopted = useRef<FilterState | null>(null);
+  // Opened on All by the server before anything was flagged or decided: a new
+  // survey, whose checks may still be running.
+  const beforeChecks = useRef<FilterState | null>(null);
   const load = useCallback(
     async (quiet: boolean) => {
       if (!surveyId) return;
@@ -157,11 +165,19 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
           api.getSubmissionFacets(filters, surveyId),
         ]);
         if (id !== request.current) return;
+        const { needs_review, on_hold, reviewed } = counts.tabs;
+        if (beforeChecks.current === filters && needs_review > 0 && !openRef.current) {
+          // The checks have run: what they flagged opens, as it would on a later visit.
+          beforeChecks.current = null;
+          setFilters((current) => (current === filters ? { ...filters, review: 'needs_review' } : current));
+          return;
+        }
         if (!filters.review && queue.review) {
           // No tab asked for: the server opened on one, and the queue stays on
           // it, even once a last decision empties it.
           const withTab = { ...filters, review: queue.review as ReviewTab };
           adopted.current = withTab;
+          beforeChecks.current = withTab.review === 'all' && needs_review + on_hold + reviewed === 0 ? withTab : null;
           setFilters((current) => (current === filters ? withTab : current));
         }
         setSubmissions(queue.submissions);
@@ -421,7 +437,7 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
       });
       refreshCounts();
     } catch (err) {
-      setDecisionError(err instanceof Error ? err.message : 'Couldn’t save the decision.');
+      setDecisionError(notDone('The decision was not saved.', err));
     } finally {
       setSaving(null);
     }
@@ -450,7 +466,7 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
       select(restored);
       refreshCounts();
     } catch (err) {
-      setDecisionError(err instanceof Error ? err.message : 'Couldn’t undo the decision.');
+      setDecisionError(notDone('The decision was not undone.', err));
     } finally {
       setSaving(null);
     }
@@ -468,7 +484,7 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
       replaceInList(after);
       setSelected(after);
     } catch (err) {
-      setDecisionError(err instanceof Error ? err.message : 'Couldn’t save the note.');
+      setDecisionError(notDone('The note was not saved.', err));
     } finally {
       setSaving(null);
     }
@@ -678,17 +694,20 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader
-        title="Submissions"
-        actions={
-          <>
-            <AskClaude topic="submissions" config={surveyConfig} />
-            <UpdateStatus updates={updates} />
-          </>
-        }
-      >
-        <UpdateNotices updates={updates} />
-      </PageHeader>
+      {/* On a phone an open submission has the screen to itself, with its own way back to the list. */}
+      <div className={selected ? 'max-md:hidden' : ''}>
+        <PageHeader
+          title="Submissions"
+          actions={
+            <>
+              <AskClaude topic="submissions" config={surveyConfig} />
+              <UpdateStatus updates={updates} />
+            </>
+          }
+        >
+          <UpdateNotices updates={updates} />
+        </PageHeader>
+      </div>
 
       <div className="flex min-h-0 flex-1">
         <section
