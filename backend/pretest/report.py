@@ -39,6 +39,7 @@ from pretest.interview import Form, Interviewer, Item, Refusal, Walk
 from pretest.proof import MAX_INTERVIEWS, Everything, around, why_not
 from pretest.respondents import MadeUp
 from rules.formula import is_formula_rule
+from services.check_names import CheckNames
 from services.survey_config import built_in_checks
 
 SEED = 2026
@@ -639,7 +640,7 @@ class Pretest:
 
     def _custom_check(self, rule: ValidationRule, walks: list[Walk]) -> CheckResult:
         def result(status: str, details: str, example: dict[str, Any] | None = None) -> CheckResult:
-            return CheckResult(rule.rule_name, False, status, details, example)
+            return CheckResult(CheckNames(self.config).rule(rule), False, status, details, example)
 
         check = self._runnable(rule)
         if check is None:

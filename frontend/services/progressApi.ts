@@ -263,6 +263,8 @@ export interface ValidationRule {
   rule_id: string;
   survey_id: string;
   rule_name: string;
+  /** The name people read: a check adopted from the form has a technical `rule_name`. */
+  name?: string;
   rule_data: {
     check_id?: string;
     issue: string;

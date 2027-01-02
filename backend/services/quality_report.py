@@ -26,6 +26,7 @@ from database.models import (
     SurveyConfig,
     ValidationRule,
 )
+from services.check_names import BUILT_IN_NAMES, OUTLIER_NAME, CheckNames, rule_key
 from services.metrics import durations, is_approved, is_not_approved
 from services.progress import compute_performance
 from services.quality import quality_overview
@@ -42,39 +43,39 @@ from services.survey_config import (
 # Plain-language names and definitions for built-in checks (methodology appendix).
 _CHECK_DEFINITIONS: dict[str, tuple[str, str]] = {
     "duration_too_short": (
-        "Interview too short",
+        BUILT_IN_NAMES["duration_too_short"],
         "Flags interviews whose elapsed duration is below the configured minimum minutes.",
     ),
     "duration_too_long": (
-        "Interview too long",
+        BUILT_IN_NAMES["duration_too_long"],
         "Flags interviews whose elapsed duration exceeds the configured maximum minutes.",
     ),
     "dk_percentage_high": (
-        "High don't-know rate",
+        BUILT_IN_NAMES["dk_percentage_high"],
         "Flags submissions where the share of 'don't know' answers across eligible questions exceeds the configured percentage threshold.",
     ),
     "interview_on_weekend": (
-        "Weekend interview",
+        BUILT_IN_NAMES["interview_on_weekend"],
         "Flags interviews recorded on days configured as weekend days.",
     ),
     "interview_out_of_office_hours": (
-        "Outside office hours",
+        BUILT_IN_NAMES["interview_out_of_office_hours"],
         "Flags interviews whose start time falls outside the configured office-hours window.",
     ),
     "interview_outside_office_hours": (
-        "Outside office hours",
+        BUILT_IN_NAMES["interview_out_of_office_hours"],
         "Flags interviews whose start time falls outside the configured office-hours window.",
     ),
     "empty_percentage_high": (
-        "High blank/missing rate",
+        BUILT_IN_NAMES["empty_percentage_high"],
         "Flags submissions where the share of unanswered eligible questions exceeds the configured percentage threshold.",
     ),
     "sampling": (
-        "Outside collection targets",
+        BUILT_IN_NAMES["sampling"],
         "Flags submissions whose geographic or demographic group does not match the configured collection targets.",
     ),
     "date_out_of_range": (
-        "Date outside collection window",
+        BUILT_IN_NAMES["date_out_of_range"],
         "Flags interviews dated before the configured collection start date or after the end date.",
     ),
     "duplicate_uuid": (
@@ -90,15 +91,15 @@ _CHECK_DEFINITIONS: dict[str, tuple[str, str]] = {
         "Flags submissions missing required core or monitored fields.",
     ),
     "outliers": (
-        "Numeric outliers",
+        OUTLIER_NAME,
         "Flags numeric answers far from the other answers, outside limits set from them automatically or by the configured method (IQR, MAD or z-score), on monitored numeric questions.",
     ),
     "ai_review": (
-        "AI open-answer review",
+        BUILT_IN_NAMES["ai_review"],
         "Flags typed or transcribed open answers that an AI review found off-topic, incomplete, or inconsistent with the question.",
     ),
     "llm_qualitative": (
-        "AI open-answer review",
+        BUILT_IN_NAMES["ai_review"],
         "Flags typed or transcribed open answers that an AI review found off-topic, incomplete, or inconsistent with the question.",
     ),
 }
@@ -328,12 +329,24 @@ def _fmt_num(value: float | None, suffix: str = "") -> str:
     return f"{text}{suffix}"
 
 
-def _check_label(check: str) -> str:
-    if check in _CHECK_DEFINITIONS:
-        return _CHECK_DEFINITIONS[check][0]
-    if check.startswith("outlier_"):
-        return f"Outlier ({check.removeprefix('outlier_')})"
-    return check.replace("_", " ").capitalize()
+class _CheckLabels:
+    """Every check by the name the app shows."""
+
+    def __init__(self, config: dict[str, Any], rules: list[ValidationRule]) -> None:
+        self._names = CheckNames(config)
+        self._rules = {rule_key(rule): rule for rule in rules}
+
+    def __call__(self, check: str) -> str:
+        if check in _CHECK_DEFINITIONS:
+            return _CHECK_DEFINITIONS[check][0]
+        if check.startswith("outlier_"):
+            return self._names.outlier(check.removeprefix("outlier_"))
+        if check in self._rules:
+            return self.rule(self._rules[check])
+        return BUILT_IN_NAMES.get(check) or check.replace("_", " ").capitalize()
+
+    def rule(self, rule: ValidationRule) -> str:
+        return self._names.rule(rule)
 
 
 def _duration_buckets(values: list[float]) -> list[tuple[str, int]]:
@@ -453,6 +466,7 @@ def _render_cleaning_log(
     submissions: list[SubmissionCurrent],
     history: list[SubmissionHistory],
     config: dict[str, Any],
+    label: _CheckLabels,
 ) -> str:
     """Render field-level Kobo edits (SubmissionHistory) and review decisions/notes."""
     enumerator_field = get_enumerator_field(config)
@@ -557,7 +571,7 @@ def _render_cleaning_log(
             else '<span class="badge badge-off">Needs review</span>'
         )
         checks = sorted({str(i.get("check", "")) for i in (sub.data_quality_issues or []) if i})
-        checks_text = ", ".join(_check_label(c) for c in checks) if checks else "—"
+        checks_text = ", ".join(label(c) for c in checks) if checks else "—"
         note_cell = _e(note) if note else '<span style="color:var(--subtle)">—</span>'
         decision_rows.append(
             f"<tr>"
@@ -681,13 +695,14 @@ def build_quality_report_html(
 ) -> str:
     """Render a self-contained, reproducible HTML data quality report."""
     config = survey.config_data or {}
+    label = _CheckLabels(config, rules)
     stamp = (generated_at or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     overview = quality_overview(submissions, config)
     summary = overview.summary
     perf = compute_performance(submissions, config)
     minute_values, from_start_end = durations(submissions, config)
-    cleaning_log_html = _render_cleaning_log(submissions, history or [], config)
+    cleaning_log_html = _render_cleaning_log(submissions, history or [], config, label)
     form_changes_html = _render_form_changes_log(form_changes or [])
 
     total = summary.submissions
@@ -728,7 +743,7 @@ def build_quality_report_html(
     if total == 0:
         checks_section_html = '<p class="note">No submissions in this period.</p>'
     elif not flagged_checks:
-        quiet_names = ", ".join(_check_label(r.check) for r in quiet_on)
+        quiet_names = ", ".join(label(r.check) for r in quiet_on)
         extra = (
             f" Active checks that ran with zero flags: {_e(quiet_names)}." if quiet_names else ""
         )
@@ -752,7 +767,7 @@ def build_quality_report_html(
             )
             rows_html.append(
                 f"<tr>"
-                f"<td><strong>{_e(_check_label(row.check))}</strong><br>"
+                f"<td><strong>{_e(label(row.check))}</strong><br>"
                 f"<span class='mono' style='color:var(--subtle)'>{_e(row.check)}</span></td>"
                 f"<td>{status_badge}</td>"
                 f"<td class='num'>{row.flagged:,} ({_pct(row.flagged, total)})</td>"
@@ -763,7 +778,7 @@ def build_quality_report_html(
             )
         quiet_note = ""
         if quiet_on:
-            quiet_names = ", ".join(_e(_check_label(r.check)) for r in quiet_on)
+            quiet_names = ", ".join(_e(label(r.check)) for r in quiet_on)
             quiet_note = (
                 f'<p class="note">Active checks with 0 flagged submissions: {quiet_names}.</p>'
             )
@@ -939,7 +954,7 @@ def build_quality_report_html(
     )
     if active_rules:
         rule_rows = "".join(
-            f"<tr><td><strong>{_e(r.rule_name)}</strong></td>"
+            f"<tr><td><strong>{_e(label.rule(r))}</strong></td>"
             f"<td>{_e(_format_rule_expression(r))}</td>"
             f"<td class='mono'>{_e(str(r.rule_id)[:8])}</td></tr>"
             for r in active_rules
@@ -959,7 +974,7 @@ def build_quality_report_html(
     appendix_items = []
     for key, is_on in checks_status:
         title, definition = _CHECK_DEFINITIONS.get(
-            key, (_check_label(key), "Built-in survey quality check.")
+            key, (label(key), "Built-in survey quality check.")
         )
         state = (
             '<span class="badge badge-on">On</span>'

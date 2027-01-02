@@ -37,6 +37,7 @@ from rules.service import stored_schema
 from rules.validate import repeat_names
 from schemas import SubmissionSummary, ValidationStatusUpdate
 from services import sample_survey
+from services.check_names import CheckNames, rule_key
 from services.permissions import require_submission_access
 from services.review_queue import QueueFilters, ReviewQueue
 from services.submission_filters import answer_text, within_dates
@@ -93,19 +94,17 @@ class _Findings:
         self.schema: FormSchema = stored_schema(survey)
         self.repeats = repeat_names(self.schema)
         self._rules = {str(rule.rule_id): rule for rule in rules}
-        self._by_check = {
-            str((rule.rule_data or {}).get("check_id") or rule.rule_name): rule for rule in rules
-        }
+        self._by_check = {rule_key(rule): rule for rule in rules}
+        self._names = CheckNames(survey.config_data).by_key(rules)
 
     def name(self, check: str) -> str:
         """A custom check by its name; a built-in one by its key."""
-        rule = self._by_check.get(check)
-        return rule.rule_name if rule else check
+        return self._names.get(check, check)
 
     def key(self, check: str) -> str:
         """The key findings carry, from a check's name or its key."""
         for key, rule in self._by_check.items():
-            if rule.rule_name == check:
+            if check in (self._names[key], rule.rule_name):
                 return key
         return check
 

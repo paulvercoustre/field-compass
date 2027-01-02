@@ -143,7 +143,7 @@ describe('ByQuestionView', () => {
     expect(names(view)).toEqual(['income', 'consent', 'water', 'school_fees']);
     const income = view.getByRole('button', { name: /Label of income/ }).closest('tr')!;
     expect(income.textContent).toContain('Don’t-know31% don’t know, 7 of 8 enumerators');
-    expect(income.textContent).toContain('Checks22% flagged, Outlier');
+    expect(income.textContent).toContain('Checks22% flagged, Number far from the rest');
     expect(income.textContent).toContain('TimeSlow: 41 s, 2.3× the form’s pace');
     expect(view.getByText('Rushed: 18% in under 4 s').closest('span')!.className).toContain('bg-amber-100');
     expect(view.container.textContent).toContain('90 with an audit log');
@@ -214,7 +214,7 @@ describe('ByQuestionView', () => {
     expect(text).toContain('41 smedian2.3×the form’s pace6%under 13.7 s');
     expect(text).toContain('Takes 2.3× longer per word than the rest of the form.');
     expect(view.getByRole('img', { name: /^3 flagged in the 14 days to / })).toBeTruthy();
-    fireEvent.click(within(panel()).getByRole('button', { name: 'Outlier' }));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Number far from the rest' }));
     expect(onOpenCheck).toHaveBeenCalledWith('outlier_income');
     fireEvent.click(within(panel()).getByRole('button', { name: '#300246' }));
     expect(onOpenSubmission).toHaveBeenCalledWith(300246);

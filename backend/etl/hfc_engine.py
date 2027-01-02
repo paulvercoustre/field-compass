@@ -33,6 +33,7 @@ from etl.duration import AUDIT, interview_minutes, interview_time_fields
 from etl.relevance import is_shown
 from forms.answers import find_answer
 from forms.schema import Question, load_form_schema
+from linter.auto_rules import LINTER_SOURCE
 from linter.form_source import SurveyForm, load_survey_form, schema_from_payload
 from linter.models import choice_label_language
 from linter.questions import iter_answerable
@@ -652,7 +653,18 @@ class HFCEngine:
         issues.extend(self._run_basic_checks(submission_data, submission_uuid))
 
         # Run custom validation rules from database
-        issues.extend(self._run_custom_rules(submission_data, submission_uuid))
+        found = self._run_custom_rules(submission_data, submission_uuid)
+        for rule, rule_issues in found:
+            same = self._same_finding(rule, issues, found, submission_data)
+            if same is None:
+                issues.extend(rule_issues)
+            else:
+                # Said once, with a note of the check that found it too.
+                metadata = same.metadata or {}
+                same.metadata = {
+                    **metadata,
+                    "also": [*metadata.get("also", []), rule_issues[0].check],
+                }
 
         return issues
 
@@ -1621,24 +1633,80 @@ class HFCEngine:
 
     def _run_custom_rules(
         self, submission_data: dict[str, Any], submission_uuid: str
-    ) -> list[QualityIssue]:
-        """Run the survey's custom checks: formula checks, and older expression rules."""
-        issues: list[QualityIssue] = []
+    ) -> list[tuple[ValidationRule, list[QualityIssue]]]:
+        """
+        Run the survey's custom checks: formula checks, and older expression
+        rules. Each check that found something, with what it found.
+        """
+        found: list[tuple[ValidationRule, list[QualityIssue]]] = []
         for rule in self._active_rules():
             rule_data = rule.rule_data or {}
             try:
                 if is_formula_rule(rule_data):
-                    issues.extend(self._run_formula_rule(rule, submission_data))
-                    continue
-                rule_issues = self._evaluate_rule(rule_data, submission_data, submission_uuid)
+                    rule_issues = self._run_formula_rule(rule, submission_data)
+                else:
+                    rule_issues = self._evaluate_rule(rule_data, submission_data, submission_uuid)
                 if rule_issues:
-                    logger.info(f"Rule '{rule.rule_name}' generated {len(rule_issues)} issue(s)")
-                issues.extend(rule_issues)
+                    found.append((rule, rule_issues))
             except Exception as e:
                 logger.error(f"Error evaluating rule '{rule.rule_name}': {e}", exc_info=True)
                 continue
 
-        return issues
+        return found
+
+    def _same_finding(
+        self,
+        rule: ValidationRule,
+        built_in: list[QualityIssue],
+        custom: list[tuple[ValidationRule, list[QualityIssue]]],
+        submission_data: dict[str, Any],
+    ) -> QualityIssue | None:
+        """
+        The finding that already says what a check adopted from the form found:
+        one problem gives one finding. None when this one says something more.
+        """
+        data = rule.rule_data or {}
+        if data.get("source") != LINTER_SOURCE or data.get("roster_name"):
+            return None
+        question = str(data.get("linter_question_path") or "").rsplit("/", 1)[-1]
+        if data.get("linter_check_id") == "missing_required":
+            enumerator = (self.enumerator_field or "").rsplit("/", 1)[-1]
+            if question != enumerator:
+                return None
+            return next((i for i in built_in if i.check == "missing_enumerator"), None)
+        if data.get("linter_check_id") == "dk_not_exclusive":
+            codes = set(re.findall(r'!= "([^"]*)"', str(data.get("check_expression"))))
+            for other, issues in custom:
+                if is_formula_rule(other.rule_data or {}) and self._is_about_the_mix(
+                    other, question, codes, submission_data
+                ):
+                    return issues[0]
+        return None
+
+    def _is_about_the_mix(
+        self, rule: ValidationRule, question: str, codes: set[str], submission_data: dict[str, Any]
+    ) -> bool:
+        """
+        Whether a formula check that fired did so because "none" or "don't
+        know" is ticked along with other answers: it reads that question only,
+        names one of those options, and finds nothing wrong with either part of
+        the answer by itself.
+        """
+        check = self.compiled_check(rule)
+        answer, path = find_answer(submission_data, question)
+        if check is None or set(check.names) != {question} or path not in submission_data:
+            return False
+        ticked = str(answer).split()
+        exclusive = [name for name in ticked if name in codes]
+        rest = [name for name in ticked if name not in codes]
+        expression = str((rule.rule_data or {}).get("check_expression"))
+        if not any(f"'{name}'" in expression or f'"{name}"' in expression for name in exclusive):
+            return False
+        for part in [*exclusive, " ".join(rest)]:
+            run = self.run_formula_check(check, {**submission_data, path: part})
+            if run.hits or run.unknown or run.error or run.timed_out:
+                return False
+        return True
 
     # ------------------------------------------------------------------
     # Formula checks (rules/)

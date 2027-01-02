@@ -9,8 +9,8 @@ const days = [
 describe('quality by day', () => {
   it('is a share of the day’s submissions, not a count', () => {
     expect(byDay(days, 'flagged')).toEqual([
-      { day: '2026-09-14', value: 38, detail: '3 of 8 flagged' },
-      { day: '2026-09-15', value: 0, detail: '0 of 2 flagged' },
+      { day: '2026-09-14', value: 38, detail: '3 of 8 flagged', few: false },
+      { day: '2026-09-15', value: 0, detail: '0 of 2 flagged', few: true },
     ]);
   });
 

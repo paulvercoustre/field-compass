@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Finding, FindingSource } from '../../utils/findings';
+import { OUTLIER_NAME } from '../../utils/issueNames';
 import { SparkleIcon } from '../ui/icons';
 import { decisionsMade, EXPLAIN_FIRST } from '../../utils/decisionHints';
 
@@ -38,7 +39,7 @@ const SourceIcon: React.FC<{ source: FindingSource }> = ({ source }) => {
     'aria-hidden': true,
   };
   switch (source) {
-    case 'Outlier':
+    case OUTLIER_NAME:
       return (
         <svg {...common}>
           <path d="M4 19h16M7 15v-4M12 15V7M17 15v-2" />

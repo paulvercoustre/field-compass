@@ -1,13 +1,26 @@
 import React, { useMemo } from 'react';
-import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { DayPoint } from '../../types';
-import { DailyMeasure, byDay, shortDay } from '../../utils/daily';
+import { DailyMeasure, MIN_A_DAY, byDay, shortDay } from '../../utils/daily';
 import { axisProps, gridProps, tooltipProps, CHART_ACCENT } from './chartTheme';
 
 const FORMAT: Record<DailyMeasure, (value: number) => string> = {
   flagged: (value) => `${value}%`,
   issues: (value) => String(value),
 };
+
+const ENOUGH = '#d97706';
+const FEW = '#9ca3af';
 
 interface DailyChartProps {
   daily: DayPoint[];
@@ -37,7 +50,11 @@ const DailyChart: React.FC<DailyChartProps> = ({ daily, measure, average, barLab
               {...tooltipProps}
               formatter={(value, _name, item) => [`${format(Number(value))} (${item.payload.detail})`, barLabel]}
             />
-            <Bar dataKey="value" fill="#d97706" radius={[3, 3, 0, 0]} maxBarSize={28} />
+            <Bar dataKey="value" fill={ENOUGH} radius={[3, 3, 0, 0]} maxBarSize={28}>
+              {days.map((d) => (
+                <Cell key={d.day} fill={d.few ? FEW : ENOUGH} />
+              ))}
+            </Bar>
             {average !== null && (
               <ReferenceLine y={average} stroke={CHART_ACCENT} strokeWidth={1.5} strokeDasharray="4 4" />
             )}
@@ -49,6 +66,12 @@ const DailyChart: React.FC<DailyChartProps> = ({ daily, measure, average, barLab
           <span className="h-2.5 w-2.5 rounded-sm bg-amber-600" aria-hidden="true" />
           {barLabel}
         </span>
+        {days.some((d) => d.few && d.value > 0) && (
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-gray-400" aria-hidden="true" />
+            Under {MIN_A_DAY} submissions that day
+          </span>
+        )}
         {average !== null && (
           <span className="flex items-center gap-1.5">
             <svg width="18" height="4" aria-hidden="true">

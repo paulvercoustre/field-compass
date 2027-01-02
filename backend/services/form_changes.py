@@ -21,6 +21,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from database.models import FormChange, SubmissionCurrent, SurveyConfig, ValidationRule
+from services.check_names import OUTLIER_NAME, CheckNames
 
 logger = logging.getLogger(__name__)
 
@@ -323,7 +324,7 @@ def find_affected_checks(
         affected.extend(
             {
                 "kind": "outlier_variable",
-                "name": f"Outlier check on {var}",
+                "name": f"{OUTLIER_NAME}: {var}",
                 "variable": var,
                 "reason": broken_reasons[var],
             }
@@ -345,6 +346,7 @@ def find_affected_checks(
     )
 
     # 4. Active custom validation rules
+    names = CheckNames(config_data)
     for rule in custom_rules:
         if not rule.is_active:
             continue
@@ -356,7 +358,7 @@ def find_affected_checks(
                 affected.append(
                     {
                         "kind": "custom_check",
-                        "name": rule.rule_name,
+                        "name": names.rule(rule),
                         "variable": var,
                         "reason": reason,
                     }

@@ -5,7 +5,8 @@
  * An enumerator is highlighted by the flags, against the team: a share at
  * least twice the team's, for their Flagged, their Not approved, or one check.
  * Duration and the don't-know rate are shown plain; their checks carry the
- * verdict. Too few submissions to compare are never highlighted.
+ * verdict. Too few submissions to compare, or too few of them concerned, are
+ * never highlighted: one flag can be chance.
  */
 import { EnumeratorSummary, SubmissionSummary, TopEnumerator } from '../types';
 import { SurveyConfig } from '../services/progressApi';
@@ -14,12 +15,15 @@ import { questionText } from './koboLabelUtils';
 import { GLOSSARY, percentOf } from './glossary';
 
 export const MIN_SUBMISSIONS = 5;
+/** Below this many flagged (or not approved) submissions, a high share can be chance. */
+export const MIN_HIGHLIGHTED = 3;
 
 /** Enough submissions to compare with the team. */
 export const comparable = (row: SubmissionSummary): boolean => row.submissions >= MIN_SUBMISSIONS;
 
-/** At least twice the team's share, when the team has any. */
+/** At least twice the team's share, when the team has any, and more than a submission or two. */
 const twiceTheTeams = (mine: number, mineOf: number, team: number, teamOf: number): boolean => {
+  if (mine < MIN_HIGHLIGHTED) return false;
   const own = percentOf(mine, mineOf);
   const theirs = percentOf(team, teamOf);
   return own !== null && theirs !== null && theirs > 0 && own >= 2 * theirs;
@@ -55,17 +59,8 @@ export const mainIssue = (
   return ranked[0] ?? null;
 };
 
-// Built-in checks that write several issues have a key of their own.
-const BUILT_IN_NAMES: Record<string, string> = {
-  outliers: 'Outliers',
-  sampling: 'Sampling frame',
-  ai_review: 'AI review',
-};
-
 /** A check as a coordinator reads it; an outlier is named by its question. */
 export const checkName = (check: string, config: SurveyConfig | null): string =>
-  BUILT_IN_NAMES[check] ??
-  config?.check_names?.[check] ??
   issueName(check, (name) => questionText(name, config), config?.check_names);
 
 const shortDate = (iso: string): string =>

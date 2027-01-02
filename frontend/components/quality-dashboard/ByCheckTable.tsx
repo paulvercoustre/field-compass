@@ -2,23 +2,21 @@ import React from 'react';
 import { CheckRow } from '../../types';
 import { SurveyConfig } from '../../services/progressApi';
 import { GLOSSARY, Term, formatPercent, percentOf } from '../../utils/glossary';
-import { MIN_SUBMISSIONS, checkName, highlightTopEnumerator } from '../../utils/fieldTeam';
+import { MIN_HIGHLIGHTED, MIN_SUBMISSIONS, checkName, highlightTopEnumerator } from '../../utils/fieldTeam';
 import Sparkline, { SparkBar } from '../charts/Sparkline';
-import { shortDay } from '../../utils/daily';
+import { MIN_A_DAY, shortDay } from '../../utils/daily';
 import TermInfo from '../ui/TermInfo';
 import TableFrame, { STICKY_HEAD } from '../ui/TableFrame';
 import { usePhone } from '../../hooks/useMediaQuery';
 
 const MOST_FROM: Term = {
   name: 'Most from',
-  definition:
-    'The enumerator this check flagged most often, and how many submissions were flagged. Highlighted at twice the team’s share or more.',
+  definition: `The enumerator this check flagged most often, and how many submissions were flagged. Highlighted at twice the team’s share or more, with at least ${MIN_HIGHLIGHTED} flagged.`,
 };
 
 const LAST_14_DAYS: Term = {
   name: 'Last 14 days',
-  definition:
-    'The share of each day’s submissions the check flagged, on the 14 days up to the latest submission in the period. A grey stub is a day with none flagged; a gap is a day with no submissions.',
+  definition: `The share of each day’s submissions the check flagged, on the 14 days up to the latest submission in the period. A grey bar is a day with under ${MIN_A_DAY} submissions, too few to read much into. A grey stub is a day with none flagged; a gap is a day with no submissions.`,
 };
 
 const Header: React.FC<{ label: string; term?: Term }> = ({ label, term }) => (
@@ -29,6 +27,9 @@ const Header: React.FC<{ label: string; term?: Term }> = ({ label, term }) => (
     </span>
   </th>
 );
+
+const HIGHLIGHT =
+  'rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300';
 
 const link = 'rounded text-indigo-700 hover:underline dark:text-indigo-300';
 
@@ -80,6 +81,7 @@ const ByCheckTable: React.FC<ByCheckTableProps> = ({
       const share = percentOf(count, total);
       return {
         share,
+        few: total < MIN_A_DAY,
         title: total ? `${dayNames[i]}: ${count} of ${total} (${share}%)` : `${dayNames[i]}: no submissions`,
       };
     });
@@ -229,16 +231,12 @@ const ByCheckTable: React.FC<ByCheckTableProps> = ({
                   type="button"
                   onClick={() => onOpenEnumerator(top.id)}
                   aria-label={`Open ${top.id}’s call sheet`}
-                  className={
-                    hiTop
-                      ? 'rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'
-                      : small
-                  }
+                  className={hiTop ? HIGHLIGHT : small}
                 >
                   {top.id}
                 </button>
               ) : (
-                <span className={hiTop ? 'font-semibold' : ''}>{top.id}</span>
+                <span className={hiTop ? HIGHLIGHT : ''}>{top.id}</span>
               )}
               {top.flagged} of {top.submissions}
             </span>
@@ -321,8 +319,8 @@ const ByCheckTable: React.FC<ByCheckTableProps> = ({
         <span className="rounded bg-amber-100 px-1.5 font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
           Highlighted
         </span>{' '}
-        the check flags this enumerator at least twice as often as the team, and they have {MIN_SUBMISSIONS} or more
-        submissions.
+        the check flags this enumerator at least twice as often as the team, on {MIN_HIGHLIGHTED} or more of at least{' '}
+        {MIN_SUBMISSIONS} submissions.
       </p>
     </section>
   );

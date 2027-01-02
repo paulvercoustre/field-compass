@@ -71,6 +71,7 @@ from linter.models import LintContext, LintFinding, survey_label_language
 from linter.questions import has_vocabulary, question_search_text
 from rules.validate import repeat_of
 from services import app_events, kobo_updates
+from services.check_names import BUILT_IN_NAMES, FORM_CHECK_NAMES, OUTLIER_NAME
 from services.survey_config import (
     built_in_check_of,
     built_in_checks,
@@ -158,25 +159,21 @@ OFFICE_MAX_HOURS = 18
 
 # --- The form's own rules ---------------------------------------------------------
 FORM_KEY_PREFIX = "form:"
-_FORM_RULES: dict[str, tuple[str, str, str]] = {
-    # The lint check: its title, and its why for one question and for several.
+_FORM_RULES: dict[str, tuple[str, str]] = {
+    # The lint check: its why for one question and for several. Its title is its name.
     "missing_required": (
-        "Identifier or consent left blank",
         "A question in your form that identifies the interview can be left blank.",
         "{n} questions in your form that identify the interview can be left blank.",
     ),
     "unbounded_numeric": (
-        "Number above a sensible maximum",
         "A number question in your form accepts any number.",
         "{n} number questions in your form accept any number.",
     ),
     "unbounded_date": (
-        "Date far in the future",
         "A date question in your form accepts any date.",
         "{n} date questions in your form accept any date.",
     ),
     "dk_not_exclusive": (
-        "“Don't know” ticked with other answers",
         "A question in your form lets “don't know” be ticked with a real answer.",
         "{n} questions in your form let “don't know” be ticked with a real answer.",
     ),
@@ -320,7 +317,7 @@ def _too_short(rows: list[_Row], config_data: dict[str, Any]) -> Suggestion | No
     )
     return Suggestion(
         key="duration_too_short",
-        title="Interview too short",
+        title=BUILT_IN_NAMES["duration_too_short"],
         why=f"{usual}. One under {limit} minutes was probably rushed.",
         setting=f"Under {limit} minutes",
         settings={"global_parameters": {"min_survey_duration_minutes": limit}},
@@ -338,7 +335,7 @@ def _has_dk_codes(config_data: dict[str, Any]) -> bool:
 def _dk() -> Suggestion:
     return Suggestion(
         key="dk_percentage_high",
-        title="Too many “don't know”",
+        title=BUILT_IN_NAMES["dk_percentage_high"],
         why=f"An interview where over {DK_THRESHOLD}% of the answers are “don't know” "
         "may not have been asked properly.",
         setting=f"Over {DK_THRESHOLD}% of answers",
@@ -393,7 +390,7 @@ def _outliers(names: list[str], schema: FormSchema, language: str | None) -> Sug
     count = f"{len(names)} question" + ("" if len(names) == 1 else "s")
     return Suggestion(
         key="outliers",
-        title="Number far from the rest",
+        title=OUTLIER_NAME,
         why=f"A number far outside what others answered is often a typo. On {count}: {shown}.",
         setting=f"{count}, limits set from the answers",
         settings={
@@ -426,7 +423,7 @@ def _out_of_period(config_data: dict[str, Any]) -> Suggestion | None:
         return None
     return Suggestion(
         key="date_out_of_range",
-        title="Outside the collection dates",
+        title=BUILT_IN_NAMES["date_out_of_range"],
         why=f"Your survey runs {period}: an interview dated outside it is worth a look.",
         setting=period[0].upper() + period[1:],
         settings={"quality_checks": {"flag_out_of_period": True}},
@@ -470,7 +467,7 @@ def _weekend(rows: list[_Row], config_data: dict[str, Any]) -> Suggestion | None
     quiet = sum(1 for day in dates if day.weekday() in days)
     return Suggestion(
         key="interview_on_weekend",
-        title="Interview on a weekend",
+        title=BUILT_IN_NAMES["interview_on_weekend"],
         why=f"Few interviews on {_plural_days(days)}: {quiet} of {len(dates)}.",
         setting=" and ".join(DAY_NAMES[d] for d in days),
         settings={"quality_checks": {"flag_weekend": True, "weekend_days": days}},
@@ -520,7 +517,7 @@ def _office_hours(rows: list[_Row], config_data: dict[str, Any]) -> Suggestion |
     start, end = hours
     return Suggestion(
         key="interview_out_of_office_hours",
-        title="Outside office hours",
+        title=BUILT_IN_NAMES["interview_out_of_office_hours"],
         why=f"Almost every interview starts between {start} and {end}.",
         setting=f"Starts before {start} or after {end}",
         settings={
@@ -550,21 +547,27 @@ def _form_rules(
             ValidationRule.survey_id == survey.survey_id
         )
     }
+    enumerator = (get_core_identifier(survey.config_data, "enumerator") or "").rsplit("/", 1)[-1]
     by_kind: dict[str, list[LintFinding]] = {}
     for finding in report.findings:
         if not finding.auto_rule or finding.check_id not in _FORM_RULES:
             continue
         if rule_name_for(finding.check_id, finding.question_path) in existing:
             continue
+        if (
+            finding.check_id == "missing_required"
+            and (finding.question_path or "").rsplit("/", 1)[-1] == enumerator
+        ):
+            continue  # "Missing enumerator" always runs
         by_kind.setdefault(finding.check_id, []).append(finding)
     suggestions = []
     for kind, findings in by_kind.items():
-        title, one, several = _FORM_RULES[kind]
+        one, several = _FORM_RULES[kind]
         n = len(findings)
         suggestions.append(
             Suggestion(
                 key=FORM_KEY_PREFIX + kind,
-                title=title,
+                title=FORM_CHECK_NAMES[kind],
                 why=one if n == 1 else several.format(n=n),
                 setting=f"{n} question" + ("" if n == 1 else "s"),
                 findings=findings,

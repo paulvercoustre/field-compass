@@ -3,7 +3,8 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recha
 import { QuestionAttention, QuestionRow } from '../../types';
 import { SurveyConfig } from '../../services/progressApi';
 import { Term, formatPercent, percentOf } from '../../utils/glossary';
-import { daysBefore, shortDay } from '../../utils/daily';
+import { MIN_A_DAY, daysBefore, shortDay } from '../../utils/daily';
+import { OUTLIER_NAME } from '../../utils/issueNames';
 import { answerText, flagName, plainNumber as plain, secondsText, shareText } from '../../utils/questions';
 import { axisProps, tooltipProps, CHART_ACCENT } from '../charts/chartTheme';
 import Sparkline, { SparkBar } from '../charts/Sparkline';
@@ -98,7 +99,7 @@ const NumberHistogram: React.FC<{ histogram: NonNullable<QuestionRow['histogram'
             <Tooltip
               {...tooltipProps}
               labelFormatter={(_, payload) => payload?.[0]?.payload.range ?? ''}
-              formatter={(value, name) => [value, name === 'outlying' ? 'flagged as outliers' : 'answers']}
+              formatter={(value, name) => [value, name === 'outlying' ? 'far from the rest' : 'answers']}
             />
             <Bar dataKey="inside" stackId="answers" fill={CHART_ACCENT} isAnimationActive={false} />
             <Bar dataKey="outlying" stackId="answers" fill={OUTLIER} isAnimationActive={false} />
@@ -176,6 +177,7 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
   const dayName = (i: number) => shortDay(daysBefore(lastDay, days - 1 - i));
   const flagDays: SparkBar[] = q.asked_days.map((asked, i) => ({
     share: asked ? Math.min(100, percentOf(q.flagged_days[i], asked) ?? 0) : null,
+    few: asked < MIN_A_DAY,
     title: asked ? `${dayName(i)}: ${q.flagged_days[i]} of ${asked} flagged` : `${dayName(i)}: not asked`,
   }));
   const time = q.time;
@@ -262,7 +264,7 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
         )}
         {(q.type === 'integer' || q.type === 'decimal') && !q.outlier_check && (
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            The outlier check is off for this question.
+            “{OUTLIER_NAME}” is off for this question.
             {onOpenSettings && (
               <>
                 {' '}
@@ -276,7 +278,8 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
         {days > 0 && q.flagged > 0 && (
           <div>
             <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">
-              Share flagged, out of the submissions where the question was asked, last 14 days
+              Share flagged, out of the submissions where the question was asked, last 14 days. Grey: under {MIN_A_DAY}{' '}
+              that day.
             </p>
             <Sparkline
               bars={flagDays}

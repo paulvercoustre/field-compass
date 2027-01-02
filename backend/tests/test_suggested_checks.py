@@ -371,7 +371,7 @@ def test_counts_agree_with_a_real_pull(test_db):
         "interview_on_weekend",
         "interview_out_of_office_hours",
         "form:dk_not_exclusive",
-        "form:missing_required",
+        # Not "left blank" for the enumerator: "Missing enumerator" always runs.
         "form:unbounded_numeric",
     ]
     suggested_checks.turn_on(test_db, survey, found, keys, user=None)
@@ -385,7 +385,6 @@ def test_counts_agree_with_a_real_pull(test_db):
     assert expected["duration_too_short"] == 3
     assert expected["dk_percentage_high"] == 10
     assert expected["date_out_of_range"] == 1
-    assert expected["form:missing_required"] == 2
     assert expected["form:dk_not_exclusive"] == 1
 
 
@@ -535,20 +534,20 @@ def test_approve_clean_waits_for_the_check_again(client, monkeypatch):  # noqa: 
 def test_form_rules_are_adopted_once(client):  # noqa: F811
     survey_id = _client_survey(client)
     apply = lambda: client.post(  # noqa: E731
-        f"/api/surveys/{survey_id}/suggested-checks/apply", json={"keys": ["form:missing_required"]}
+        f"/api/surveys/{survey_id}/suggested-checks/apply", json={"keys": ["form:dk_not_exclusive"]}
     )
     assert apply().status_code == 200
     # Adopted: no longer suggested, and not adopted twice.
     assert apply().status_code == 409
     with TestingSessionLocal() as db:
         rules = db.query(ValidationRule).filter(ValidationRule.survey_id == UUID(survey_id)).all()
-        assert [rule.rule_name for rule in rules] == ["linter:missing_required:enumerator_id"]
+        assert [rule.rule_name for rule in rules] == ["linter:dk_not_exclusive:crops"]
         assert rules[0].is_active
     keys = {
         s["key"]
         for s in client.get(f"/api/surveys/{survey_id}/suggested-checks").json()["suggestions"]
     }
-    assert "form:missing_required" not in keys
+    assert "form:dk_not_exclusive" not in keys
     assert "form:unbounded_numeric" in keys
 
 
@@ -556,7 +555,7 @@ def test_undo_puts_back_what_was_there(client):  # noqa: F811
     survey_id = _client_survey(client)
     client.post(
         f"/api/surveys/{survey_id}/suggested-checks/apply",
-        json={"keys": ["interview_on_weekend", "form:missing_required"]},
+        json={"keys": ["interview_on_weekend", "form:unbounded_numeric"]},
     )
     response = client.post(f"/api/surveys/{survey_id}/suggested-checks/undo")
     assert response.status_code == 200, response.text
@@ -575,7 +574,7 @@ def test_undo_keeps_rules_edited_since_turn_on(client):  # noqa: F811
     survey_id = _client_survey(client)
     client.post(
         f"/api/surveys/{survey_id}/suggested-checks/apply",
-        json={"keys": ["form:missing_required", "form:dk_not_exclusive"]},
+        json={"keys": ["form:unbounded_numeric", "form:dk_not_exclusive"]},
     )
     with TestingSessionLocal() as db:
         rules = (
@@ -584,8 +583,8 @@ def test_undo_keeps_rules_edited_since_turn_on(client):  # noqa: F811
             .order_by(ValidationRule.rule_name)
             .all()
         )
-        assert len(rules) == 2
-        edited_name, untouched_name = rules[0].rule_name, rules[1].rule_name
+        assert len(rules) == 3
+        edited_name = rules[0].rule_name
         rules[0].updated_at = datetime.utcnow() + timedelta(seconds=5)
         db.commit()
 
@@ -597,7 +596,6 @@ def test_undo_keeps_rules_edited_since_turn_on(client):  # noqa: F811
             for rule in db.query(ValidationRule).filter(ValidationRule.survey_id == UUID(survey_id))
         ]
     assert remaining == [edited_name]
-    assert untouched_name not in remaining
 
 
 def test_settings_saves_keep_what_happened(client):  # noqa: F811

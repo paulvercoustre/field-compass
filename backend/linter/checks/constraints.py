@@ -202,7 +202,7 @@ def check_dk_not_exclusive(schema: FormSchema, ctx: LintContext) -> Iterable[Lin
                     "rate wrong."
                 ),
                 suggested_fix=rule,
-                auto_rule=dk_not_exclusive_rule(question, codes, ctx.language),
+                auto_rule=dk_not_exclusive_rule(question, unconstrained, ctx.language),
             )
         )
     return findings
