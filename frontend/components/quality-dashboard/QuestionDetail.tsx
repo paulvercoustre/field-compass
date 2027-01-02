@@ -4,7 +4,6 @@ import { QuestionAttention, QuestionRow } from '../../types';
 import { SurveyConfig } from '../../services/progressApi';
 import { Term, formatPercent, percentOf } from '../../utils/glossary';
 import { MIN_A_DAY, daysBefore, shortDay } from '../../utils/daily';
-import { OUTLIER_NAME } from '../../utils/issueNames';
 import { answerText, flagName, plainNumber as plain, secondsText, shareText } from '../../utils/questions';
 import { axisProps, tooltipProps, CHART_ACCENT } from '../charts/chartTheme';
 import Sparkline, { SparkBar } from '../charts/Sparkline';
@@ -99,7 +98,7 @@ const NumberHistogram: React.FC<{ histogram: NonNullable<QuestionRow['histogram'
             <Tooltip
               {...tooltipProps}
               labelFormatter={(_, payload) => payload?.[0]?.payload.range ?? ''}
-              formatter={(value, name) => [value, name === 'outlying' ? 'far from the rest' : 'answers']}
+              formatter={(value, name) => [value, name === 'outlying' ? 'flagged as outliers' : 'answers']}
             />
             <Bar dataKey="inside" stackId="answers" fill={CHART_ACCENT} isAnimationActive={false} />
             <Bar dataKey="outlying" stackId="answers" fill={OUTLIER} isAnimationActive={false} />
@@ -264,7 +263,7 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
         )}
         {(q.type === 'integer' || q.type === 'decimal') && !q.outlier_check && (
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            “{OUTLIER_NAME}” is off for this question.
+            The outlier check is off for this question.
             {onOpenSettings && (
               <>
                 {' '}

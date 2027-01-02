@@ -16,7 +16,7 @@ const AI_FINDING_NAMES: Record<string, string> = {
 };
 
 /** The check that compares a number with the other interviews' answers. */
-export const OUTLIER_NAME = 'Number far from the rest';
+export const OUTLIER_NAME = 'Outlier';
 
 // The server writes the same names (backend/services/check_names.py); a test there keeps the two alike.
 const GENERAL_CHECK_NAMES: Record<string, string> = {

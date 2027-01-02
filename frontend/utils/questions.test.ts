@@ -54,7 +54,7 @@ describe('what stands out', () => {
     });
     expect(signals(income, 100, null)).toEqual([
       { kind: 'Don’t-know', text: '31% don’t know, 7 of 8 enumerators', strong: true },
-      { kind: 'Checks', text: '6% flagged, Number far from the rest', strong: false },
+      { kind: 'Checks', text: '6% flagged, Outlier', strong: false },
       { kind: 'Time', text: 'Slow: 41 s, 2.3× the form’s pace', strong: true },
     ]);
   });

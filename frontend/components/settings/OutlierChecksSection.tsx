@@ -4,7 +4,6 @@ import { OutlierLimits, QuestionLimits } from '../../services/outlierLimitsApi';
 import { number } from '../../utils/findings';
 import { QualityChecksForm } from '../../utils/qualityCheckSettings';
 import AnswerDistribution from './AnswerDistribution';
-import { OUTLIER_NAME } from '../../utils/issueNames';
 import OutlierAdvanced, { METHODS } from './OutlierAdvanced';
 import { SavedNote, SectionActions, SectionControls } from './SectionControls';
 
@@ -102,7 +101,7 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
   return (
     <section className="bg-white dark:bg-gray-900 p-5 rounded-xl border border-gray-200 dark:border-gray-800 shadow-card">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-base font-semibold tracking-tight text-gray-900 dark:text-white">{OUTLIER_NAME}</h2>
+        <h2 className="text-base font-semibold tracking-tight text-gray-900 dark:text-white">Outlier checks</h2>
         {!controls.dirty && <SavedNote at={savedAt} className="ml-auto" />}
       </div>
       <div className="space-y-6">
@@ -115,7 +114,7 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
               onChange={(e) => setChecks({ ...checks, flag_outliers: e.target.checked })}
               className={CHECKBOX}
             />
-            Flag numbers far from the rest
+            Flag outliers
           </label>
 
           {checks.flag_outliers && (

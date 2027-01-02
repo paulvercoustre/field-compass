@@ -92,7 +92,7 @@ describe('the main issue', () => {
 describe('words', () => {
   it('names checks for a coordinator', () => {
     expect(checkName('duration_too_short', null)).toBe('Interview too short');
-    expect(checkName('outlier_income', null)).toBe('Number far from the rest · income');
+    expect(checkName('outlier_income', null)).toBe('Outlier · income');
     expect(checkName('ai_review', null)).toBe('AI review');
   });
 

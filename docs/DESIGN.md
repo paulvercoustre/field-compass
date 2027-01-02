@@ -25,7 +25,7 @@ A calm work tool that people use for hours. Grey and quiet, so that the few colo
 **Built.** Every save, refresh and decision shows its outcome where the person is looking, and an error stays until it's dismissed. Work in the background survives a reload and has a clear end. Data pages say when they were last updated from Kobo.
 
 ### 5. An empty screen explains itself
-**Built.** An empty chart reads as "no data" or "no problems". Say which it is, and what to do: no submissions yet, too few to judge, a setting missing, checks off, nothing found. Use `CapabilityNotice` for a missing setting, and never show the name of the configuration key.
+**Built.** An empty chart reads as "no data" or "no problems". Say which it is, and what to do: no submissions yet, too few to judge, a setting missing, checks off, nothing found. With no survey open, the page greets the person by name and offers their surveys, with how many submissions each has to review (**Decided** 2027-01-02). Use `CapabilityNotice` for a missing setting, and never show the name of the configuration key.
 
 ### 6. Say less
 **Built.** One idea per sentence, one line per hint. Cut a label that repeats its heading. If a control needs a paragraph, redesign the control.
@@ -125,7 +125,7 @@ Write for someone who knows surveys, reads English as a second or third language
 | "Not checked yet: needs at least 30 answers." | An empty box, or 0 |
 | "Worth a look", "flagged" | "Bad", "fraud", "failed enumerator" |
 
-- Count names come from [`glossary.ts`](../frontend/utils/glossary.ts), word for word. Check names come from [`issueNames.ts`](../frontend/utils/issueNames.ts), and for checks adopted from the form from [`check_names.py`](../backend/services/check_names.py): one plain name for a check everywhere, never a code. (Decided 2027-01-02)
+- Count names come from [`glossary.ts`](../frontend/utils/glossary.ts), word for word. Check names come from [`issueNames.ts`](../frontend/utils/issueNames.ts), and for checks adopted from the form from [`check_names.py`](../backend/services/check_names.py): one plain name for a check everywhere, never a code. "Outlier" is plain enough: not "Number far from the rest". (Decided 2027-01-02)
 - One problem gives one finding. When two checks find the same thing, keep the one the person wrote or already knows, and never drop a finding that says something more. (Decided 2027-01-02)
 - Add a sentence only if it helps the reader decide, act or trust the result. Under "No submissions yet", don't add "They come in from Kobo by themselves, in a few minutes". Say it once: a title, a hint and a button don't repeat each other. (Paul's review, 2026-12-29)
 - Name the thing. No "it", "they" or "its" for a form, a check or a submission: "good answers the form refuses", not "good answers it refuses". (Paul's review, 2026-12-29)

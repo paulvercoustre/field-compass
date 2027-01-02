@@ -69,7 +69,7 @@ describe('describeFindings', () => {
     expect(f.title).toBe('Monthly income is far above the rest');
     expect(f.range).toEqual({ lower: 4000, upper: 85000, value: 950000 });
     expect(f.question).toBe('income');
-    expect(f.source).toBe('Number far from the rest');
+    expect(f.source).toBe('Outlier');
     expect(f.stats).toContain('147 answers');
   });
 

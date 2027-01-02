@@ -20,6 +20,10 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Text, cast, func
+from sqlalchemy.orm import Session
 
 from database.models import SubmissionCurrent
 from services.submission_filters import answer_text
@@ -47,6 +51,23 @@ def review_state(sub: SubmissionCurrent) -> str:
     if status:
         return REVIEWED
     return NEEDS_REVIEW if sub.data_quality_issues else CLEAN
+
+
+def waiting_by_survey(db: Session, survey_ids: Sequence[UUID]) -> dict[UUID, int]:
+    """How many submissions need review in each survey, counted in the database: review_state's rule."""
+    if not survey_ids:
+        return {}
+    rows = (
+        db.query(SubmissionCurrent.survey_id, func.count())
+        .filter(
+            SubmissionCurrent.survey_id.in_(survey_ids),
+            func.trim(func.coalesce(SubmissionCurrent.kobo_validation_status, "")) == "",
+            cast(SubmissionCurrent.data_quality_issues, Text).notin_(("[]", "null")),
+        )
+        .group_by(SubmissionCurrent.survey_id)
+        .all()
+    )
+    return {row[0]: row[1] for row in rows}
 
 
 def default_tab(tab_counts: dict[str, int]) -> str:

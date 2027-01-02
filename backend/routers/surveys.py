@@ -49,6 +49,7 @@ from services.permissions import (
     revoke_survey_access,
 )
 from services.rate_limit import limiter
+from services.review_queue import waiting_by_survey
 from services.runs import run_summary
 from services.survey_config import has_checks_on
 from services.survey_deletion import delete_survey_and_data
@@ -145,6 +146,14 @@ def get_surveys(
         )
 
     return result
+
+
+@router.get("/surveys/to-review")
+def get_surveys_to_review(db: DbSession, current_user: CurrentUser) -> dict[str, int]:
+    """How many submissions need review in each survey the user can open, for the welcome page."""
+    ids = [survey.survey_id for survey in get_accessible_surveys(db, current_user)]
+    waiting = waiting_by_survey(db, ids)
+    return {str(survey_id): waiting.get(survey_id, 0) for survey_id in ids}
 
 
 @router.get("/surveys/{survey_id}")

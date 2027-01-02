@@ -21,7 +21,7 @@ from linter.form_source import schema_from_payload
 from linter.models import survey_label_language
 from linter.questions import headline_label
 
-OUTLIER_NAME = "Number far from the rest"
+OUTLIER_NAME = "Outlier"
 
 BUILT_IN_NAMES: dict[str, str] = {
     "missing_uuid": "Missing submission ID",

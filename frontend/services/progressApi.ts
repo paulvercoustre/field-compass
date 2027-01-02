@@ -142,6 +142,9 @@ export interface SurveyCreate {
 /** Surveys the user can open. */
 export const getSurveys = () => request<Survey[]>('/api/surveys');
 
+/** How many submissions need review in each survey, by survey id. */
+export const getSurveysToReview = () => request<Record<string, number>>('/api/surveys/to-review');
+
 export const progressApi = {
   /** Every submission but Not approved, against the targets, with the Approved part. */
   getProgressData: (surveyId: string) =>

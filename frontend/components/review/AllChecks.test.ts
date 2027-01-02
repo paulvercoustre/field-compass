@@ -46,7 +46,7 @@ describe('buildCheckList', () => {
     const byKey = lines(groups);
     expect(byKey.outlier_income.state).toBe('flagged');
     expect(byKey['outliers-in-range']).toMatchObject({
-      label: 'Number far from the rest · 2 other questions',
+      label: 'Outlier · 2 other questions',
       state: 'passed',
     });
   });

@@ -117,7 +117,7 @@ SHORT_MIN_MINUTES = 5
 # --- Too many "don't know" ------------------------------------------------------
 DK_THRESHOLD = 30
 
-# --- Number far from the rest ------------------------------------------------------
+# --- Outlier ------------------------------------------------------
 #
 # Automatic limits (etl/hfc_engine.py). The threshold is what someone who then
 # picks IQR starts from: × 3, "far out", since 1.5 flags a few percent of any

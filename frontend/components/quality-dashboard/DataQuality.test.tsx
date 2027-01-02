@@ -93,7 +93,7 @@ describe('ByCheckTable', () => {
       undefined, // the header
       'Interview too short',
       'My rule',
-      'Number far from the rest',
+      'Outlier',
       'Off: these checks did not run',
       'Interview on a weekend',
     ]);
