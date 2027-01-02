@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import Banner from '../ui/Banner';
 import { sendVerificationEmail } from '../../services/accountApi';
+import type { Notice } from './NoticeLine';
 
 /**
  * Asks, on every page, for the account's address to be confirmed, with a way
@@ -9,10 +9,11 @@ import { sendVerificationEmail } from '../../services/accountApi';
  * features are refused, saying why, when tried. Shown only when the server
  * sends email.
  */
-const VerifyEmailBanner: React.FC = () => {
+export const useVerifyEmailNotice = (): Notice | null => {
   const { user, emailEnabled, refreshUser } = useAuth();
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState(false);
   const refresh = useRef(refreshUser);
   refresh.current = refreshUser;
   const unconfirmed = emailEnabled && user?.email_verified === false;
@@ -25,7 +26,7 @@ const VerifyEmailBanner: React.FC = () => {
     return () => window.removeEventListener('focus', onFocus);
   }, [unconfirmed]);
 
-  if (!unconfirmed) return null;
+  if (!unconfirmed || dismissed) return null;
 
   const resend = async () => {
     setState('sending');
@@ -39,27 +40,26 @@ const VerifyEmailBanner: React.FC = () => {
     }
   };
 
-  return (
-    <div className="flex-shrink-0 px-4 pt-3">
-      <Banner tone={error ? 'error' : 'warning'}>
-        <span>
-          {error ?? `Confirm your email address: we sent a link to ${user.email}.`}{' '}
-          {state === 'sent' ? (
-            <span className="font-medium">Sent.</span>
-          ) : (
-            <button
-              type="button"
-              onClick={resend}
-              disabled={state === 'sending'}
-              className="font-medium underline underline-offset-2 hover:no-underline disabled:opacity-60"
-            >
-              {state === 'sending' ? 'Sending…' : 'Resend'}
-            </button>
-          )}
-        </span>
-      </Banner>
-    </div>
-  );
+  return {
+    id: 'verify-email',
+    tone: 'warning',
+    text:
+      state === 'sent'
+        ? `We sent a new link to ${user.email}. Open it to confirm your email address.`
+        : `Confirm your email address: we sent a link to ${user.email}.`,
+    short: state === 'sent' ? 'New link sent' : 'Confirm email',
+    error,
+    actions:
+      state === 'sent'
+        ? []
+        : [
+            {
+              label: state === 'sending' ? 'Sending…' : 'Resend',
+              onClick: () => void resend(),
+              disabled: state === 'sending',
+            },
+          ],
+    // For this visit: until the address is confirmed, some features are refused.
+    onDismiss: () => setDismissed(true),
+  };
 };
-
-export default VerifyEmailBanner;

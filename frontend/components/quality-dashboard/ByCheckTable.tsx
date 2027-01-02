@@ -7,6 +7,7 @@ import Sparkline, { SparkBar } from '../charts/Sparkline';
 import { shortDay } from '../../utils/daily';
 import TermInfo from '../ui/TermInfo';
 import TableFrame, { STICKY_HEAD } from '../ui/TableFrame';
+import { usePhone } from '../../hooks/useMediaQuery';
 
 const MOST_FROM: Term = {
   name: 'Most from',
@@ -65,6 +66,7 @@ const ByCheckTable: React.FC<ByCheckTableProps> = ({
   onOpenEnumerator,
   onOpenSettings,
 }) => {
+  const phone = usePhone();
   const end = lastDay ? shortDay(lastDay) : '';
   // The 14 days, oldest first, to name each bar.
   const dayNames = daySubmissions.map((_, i) => {
@@ -179,6 +181,90 @@ const ByCheckTable: React.FC<ByCheckTableProps> = ({
     );
   };
 
+  /** A row of the phone's list: the check, how often, and who the check flags most. */
+  const phoneRow = (r: CheckRow) => {
+    const name = checkName(r.check, config);
+    const top = r.top_enumerator;
+    const hiTop = !!top && highlightTopEnumerator(top, r.flagged, submissions);
+    const small = `${link} min-h-8 text-[13px]`;
+    return (
+      <li key={r.check} className="px-4 py-2 text-gray-700 dark:text-gray-300">
+        <div className="flex min-h-8 items-center justify-between gap-3">
+          {r.flagged > 0 && onOpenCheck ? (
+            <button
+              type="button"
+              onClick={() => onOpenCheck(r.check)}
+              aria-label={`Open the ${r.flagged} submissions ${name} flagged`}
+              className={`${link} min-h-8 text-left text-[15px] font-medium`}
+            >
+              {name}
+            </button>
+          ) : (
+            <span className="text-[15px] font-medium">{name}</span>
+          )}
+          <span className="tabular flex-shrink-0 text-sm">
+            {formatPercent(percentOf(r.flagged, submissions))} flagged
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 text-[13px] text-gray-600 dark:text-gray-400">
+          <span className="tabular">
+            {r.flagged} {r.flagged === 1 ? 'submission' : 'submissions'}
+            {r.on === false && ' · Off now'}
+          </span>
+          {r.needs_review > 0 && onNeedsReview && (
+            <button
+              type="button"
+              onClick={() => onNeedsReview(r.check)}
+              aria-label={`Open ${r.needs_review} in ${GLOSSARY.needsReview.name} for ${name}`}
+              className={`${small} tabular`}
+            >
+              {GLOSSARY.needsReview.name}: {r.needs_review}
+            </button>
+          )}
+          {top && (
+            <span className="tabular flex items-center gap-1">
+              {MOST_FROM.name}
+              {onOpenEnumerator ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenEnumerator(top.id)}
+                  aria-label={`Open ${top.id}’s call sheet`}
+                  className={
+                    hiTop
+                      ? 'rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'
+                      : small
+                  }
+                >
+                  {top.id}
+                </button>
+              ) : (
+                <span className={hiTop ? 'font-semibold' : ''}>{top.id}</span>
+              )}
+              {top.flagged} of {top.submissions}
+            </span>
+          )}
+        </div>
+      </li>
+    );
+  };
+
+  const phoneList = () => (
+    <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+      {shown.map(phoneRow)}
+      {off.length > 0 && (
+        <li className="px-4 py-3 text-[13px] text-gray-500 dark:text-gray-400">
+          <span className="font-semibold">Off: these checks did not run.</span>{' '}
+          {off.map((r) => checkName(r.check, config)).join(', ')}
+          {onOpenSettings && (
+            <button type="button" onClick={onOpenSettings} className={`${link} block min-h-8 font-medium`}>
+              Turn on in Settings
+            </button>
+          )}
+        </li>
+      )}
+    </ul>
+  );
+
   return (
     <section
       aria-label="Issues by check"
@@ -187,46 +273,50 @@ const ByCheckTable: React.FC<ByCheckTableProps> = ({
       <div className="border-b border-gray-100 px-4 py-3 dark:border-gray-800">
         <h2 className="text-base font-semibold tracking-tight text-gray-900 dark:text-white">Issues by check</h2>
       </div>
-      <TableFrame>
-        <table className="min-w-full">
-          <thead className={STICKY_HEAD}>
-            <tr>
-              <Header label="Check" />
-              <Header label="Flagged submissions" term={GLOSSARY.flagged} />
-              <Header label="Share of submissions" />
-              <Header label={LAST_14_DAYS.name} term={LAST_14_DAYS} />
-              <Header label={MOST_FROM.name} term={MOST_FROM} />
-              <Header label={GLOSSARY.needsReview.name} term={GLOSSARY.needsReview} />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-            {shown.map(row)}
-            {off.length > 0 && (
+      {phone ? (
+        phoneList()
+      ) : (
+        <TableFrame>
+          <table className="min-w-full">
+            <thead className={STICKY_HEAD}>
               <tr>
-                <td colSpan={6} className="px-3 pb-1.5 pt-4 text-xs font-semibold text-gray-500 dark:text-gray-400">
-                  Off: these checks did not run
-                </td>
+                <Header label="Check" />
+                <Header label="Flagged submissions" term={GLOSSARY.flagged} />
+                <Header label="Share of submissions" />
+                <Header label={LAST_14_DAYS.name} term={LAST_14_DAYS} />
+                <Header label={MOST_FROM.name} term={MOST_FROM} />
+                <Header label={GLOSSARY.needsReview.name} term={GLOSSARY.needsReview} />
               </tr>
-            )}
-            {off.map((r) => (
-              <tr key={r.check} className="text-gray-500 dark:text-gray-400">
-                <td className="px-2.5 py-2 text-sm">{checkName(r.check, config)}</td>
-                <td colSpan={5} className="px-2.5 py-2 text-sm">
-                  Off
-                  {onOpenSettings && (
-                    <>
-                      {' · '}
-                      <button type="button" onClick={onOpenSettings} className={`${link} font-medium`}>
-                        Turn on in Settings
-                      </button>
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableFrame>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              {shown.map(row)}
+              {off.length > 0 && (
+                <tr>
+                  <td colSpan={6} className="px-3 pb-1.5 pt-4 text-xs font-semibold text-gray-500 dark:text-gray-400">
+                    Off: these checks did not run
+                  </td>
+                </tr>
+              )}
+              {off.map((r) => (
+                <tr key={r.check} className="text-gray-500 dark:text-gray-400">
+                  <td className="px-2.5 py-2 text-sm">{checkName(r.check, config)}</td>
+                  <td colSpan={5} className="px-2.5 py-2 text-sm">
+                    Off
+                    {onOpenSettings && (
+                      <>
+                        {' · '}
+                        <button type="button" onClick={onOpenSettings} className={`${link} font-medium`}>
+                          Turn on in Settings
+                        </button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableFrame>
+      )}
       <p className="border-t border-gray-100 px-4 py-3 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
         <span className="rounded bg-amber-100 px-1.5 font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
           Highlighted

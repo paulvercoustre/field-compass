@@ -264,9 +264,11 @@ const KoboConnection: React.FC = () => {
                 name="kobo-server"
                 checked={server === s.id}
                 onChange={() => setServer(s.id)}
-                className="h-4 w-4 border-gray-300 text-indigo-600 focus:ring-indigo-600 dark:border-gray-600 dark:bg-gray-800"
+                className="h-4 w-4 flex-shrink-0 border-gray-300 text-indigo-600 focus:ring-indigo-600 dark:border-gray-600 dark:bg-gray-800"
               />
-              {s.label} <span className="text-gray-500 dark:text-gray-400">— {s.host}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {s.label} <span className="text-gray-500 dark:text-gray-400">({s.host})</span>
+              </span>
             </label>
           ))}
           <label className="flex items-center gap-2 text-sm text-gray-900 dark:text-white">
@@ -275,7 +277,7 @@ const KoboConnection: React.FC = () => {
               name="kobo-server"
               checked={server === 'other'}
               onChange={() => setServer('other')}
-              className="h-4 w-4 border-gray-300 text-indigo-600 focus:ring-indigo-600 dark:border-gray-600 dark:bg-gray-800"
+              className="h-4 w-4 flex-shrink-0 border-gray-300 text-indigo-600 focus:ring-indigo-600 dark:border-gray-600 dark:bg-gray-800"
             />
             Your organisation's own server
           </label>

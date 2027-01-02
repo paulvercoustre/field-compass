@@ -11,8 +11,9 @@ import {
   mainIssue,
 } from '../../utils/fieldTeam';
 import TermInfo from '../ui/TermInfo';
-import { ChevronDownIcon, ChevronUpDownIcon } from '../ui/icons';
+import { ChevronDownIcon, ChevronRightIcon, ChevronUpDownIcon } from '../ui/icons';
 import TableFrame, { STICKY_HEAD } from '../ui/TableFrame';
+import { usePhone } from '../../hooks/useMediaQuery';
 
 type SortKey = 'id' | 'submissions' | 'flagged' | 'not_approved' | 'duration' | 'dk';
 type SortDirection = 'asc' | 'desc';
@@ -39,6 +40,16 @@ const sortValue = (row: EnumeratorSummary, key: SortKey): number | string | null
       return row.dk_rate;
   }
 };
+
+// The orders worth having on a phone, where there are no column headings to tap.
+const PHONE_SORTS: { label: string; key: SortKey; dir: SortDirection }[] = [
+  { label: 'Most flagged', key: 'flagged', dir: 'desc' },
+  { label: 'Most not approved', key: 'not_approved', dir: 'desc' },
+  { label: 'Most submissions', key: 'submissions', dir: 'desc' },
+  { label: 'Shortest interviews', key: 'duration', dir: 'asc' },
+  { label: 'Most “don’t know”', key: 'dk', dir: 'desc' },
+  { label: 'Enumerator ID', key: 'id', dir: 'asc' },
+];
 
 const Pill: React.FC<{ on: boolean; children: React.ReactNode }> = ({ on, children }) =>
   on ? (
@@ -112,6 +123,7 @@ const FollowUpTable: React.FC<FollowUpTableProps> = ({ data, config, onOpen, onN
   const [filter, setFilter] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDirection }>({ key: 'flagged', dir: 'desc' });
   const team = data.team;
+  const phone = usePhone();
 
   const [compared, tooFew] = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -230,109 +242,181 @@ const FollowUpTable: React.FC<FollowUpTableProps> = ({ data, config, onOpen, onN
     </tr>
   );
 
+  /** A row of the phone's list: who, how much was flagged, and the main issue. */
+  const phoneRow = (name: string, row: SubmissionSummary, enumerator: EnumeratorSummary | null, open?: () => void) => {
+    const issue = enumerator ? mainIssue(enumerator, team) : mainIssue(row, row);
+    const text = (
+      <>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center justify-between gap-3">
+            <span className="truncate text-[15px] font-medium text-gray-900 dark:text-white">{name}</span>
+            <span className="tabular flex-shrink-0 text-sm">
+              <Pill on={!!enumerator && highlightFlagged(enumerator, team)}>
+                {formatPercent(percentOf(row.flagged, row.submissions))} flagged
+              </Pill>
+            </span>
+          </span>
+          <span className="tabular mt-0.5 block text-[13px] text-gray-600 dark:text-gray-400">
+            {row.flagged} of {row.submissions} submissions
+            {issue && ` · ${checkName(issue.check, config)} ×${issue.count}`}
+          </span>
+        </span>
+        {open && <ChevronRightIcon className="h-4 w-4 flex-shrink-0 text-gray-400" />}
+      </>
+    );
+    const className = 'flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-gray-700 dark:text-gray-300';
+    return (
+      <li key={name} className={enumerator ? '' : 'bg-gray-50 dark:bg-gray-900'}>
+        {open ? (
+          <button type="button" onClick={open} className={`${className} active:bg-gray-50 dark:active:bg-gray-800`}>
+            {text}
+          </button>
+        ) : (
+          <div className={className}>{text}</div>
+        )}
+      </li>
+    );
+  };
+
+  const phoneList = () => (
+    <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+      {phoneRow('Whole team', team, null)}
+      {compared.map((row) => phoneRow(row.id, row, row, () => onOpen(row.id)))}
+      {tooFew.length > 0 && (
+        <li className="px-4 pb-1.5 pt-4 text-xs font-semibold text-gray-500 dark:text-gray-400">
+          Too few submissions to compare (under {MIN_SUBMISSIONS})
+        </li>
+      )}
+      {tooFew.map((row) => phoneRow(row.id, row, row, () => onOpen(row.id)))}
+      {data.no_enumerator && !filter && phoneRow('No enumerator recorded', data.no_enumerator, null, onNoEnumerator)}
+    </ul>
+  );
+
   return (
     <section
       aria-label="Who to follow up with"
       className="rounded-xl border border-gray-200 bg-white shadow-card dark:border-gray-800 dark:bg-gray-950"
     >
-      <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
-        <h2 className="text-base font-semibold tracking-tight text-gray-900 dark:text-white">Who to follow up with</h2>
-        <span className="flex-1" />
+      <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-4 py-3 md:gap-3 dark:border-gray-800">
+        <h2 className="flex-1 whitespace-nowrap text-base font-semibold tracking-tight text-gray-900 dark:text-white">
+          Who to follow up with
+        </h2>
+        {phone && (
+          <select
+            aria-label="Sort by"
+            value={sort.key}
+            onChange={(e) => {
+              const chosen = PHONE_SORTS.find((s) => s.key === e.target.value);
+              if (chosen) setSort({ key: chosen.key, dir: chosen.dir });
+            }}
+            className="h-8 rounded-md border border-gray-300 bg-white pl-2 pr-7 text-sm text-gray-900 shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+          >
+            {PHONE_SORTS.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        )}
         <input
           type="search"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           aria-label="Find an enumerator ID"
           placeholder="Find an enumerator ID"
-          className="h-8 w-56 max-w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder-gray-500 shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+          className="h-8 w-full md:w-56 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder-gray-500 shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
         />
       </div>
-      <TableFrame>
-        <table className="min-w-full">
-          <thead className={STICKY_HEAD}>
-            <tr>
-              <SortHeader label="Enumerator" sortKey="id" sort={sort} onSort={handleSort} />
-              <SortHeader
-                label={GLOSSARY.submissions.name}
-                sortKey="submissions"
-                sort={sort}
-                onSort={handleSort}
-                term={GLOSSARY.submissions}
-              />
-              <SortHeader
-                label={GLOSSARY.flagged.name}
-                sortKey="flagged"
-                sort={sort}
-                onSort={handleSort}
-                term={GLOSSARY.flagged}
-              />
-              <SortHeader
-                label={GLOSSARY.notApproved.name}
-                sortKey="not_approved"
-                sort={sort}
-                onSort={handleSort}
-                term={GLOSSARY.notApproved}
-              />
-              <PlainHeader label={MAIN_ISSUE.name} term={MAIN_ISSUE} />
-              <SortHeader
-                label={GLOSSARY.duration.name}
-                sortKey="duration"
-                sort={sort}
-                onSort={handleSort}
-                term={GLOSSARY.duration}
-              />
-              <SortHeader
-                label={GLOSSARY.dkRate.name}
-                sortKey="dk"
-                sort={sort}
-                onSort={handleSort}
-                term={GLOSSARY.dkRate}
-              />
-              <PlainHeader label={GLOSSARY.reviewed.name} term={GLOSSARY.reviewed} />
-              <PlainHeader label={GLOSSARY.needsReview.name} term={GLOSSARY.needsReview} />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-            <tr className="bg-gray-50 text-gray-600 dark:bg-gray-900 dark:text-gray-300">
-              <td className="px-2.5 py-2.5 text-sm font-medium whitespace-nowrap">Whole team</td>
-              {cells(team, null)}
-              <td className="px-2.5 py-2.5">{needsReviewLink(team.needs_review, null)}</td>
-            </tr>
-            {compared.map(enumeratorRow)}
-            {tooFew.length > 0 && (
+      {phone ? (
+        phoneList()
+      ) : (
+        <TableFrame>
+          <table className="min-w-full">
+            <thead className={STICKY_HEAD}>
               <tr>
-                <td colSpan={9} className="px-3 pb-1.5 pt-4 text-xs font-semibold text-gray-500 dark:text-gray-400">
-                  Too few submissions to compare (under {MIN_SUBMISSIONS})
-                </td>
+                <SortHeader label="Enumerator" sortKey="id" sort={sort} onSort={handleSort} />
+                <SortHeader
+                  label={GLOSSARY.submissions.name}
+                  sortKey="submissions"
+                  sort={sort}
+                  onSort={handleSort}
+                  term={GLOSSARY.submissions}
+                />
+                <SortHeader
+                  label={GLOSSARY.flagged.name}
+                  sortKey="flagged"
+                  sort={sort}
+                  onSort={handleSort}
+                  term={GLOSSARY.flagged}
+                />
+                <SortHeader
+                  label={GLOSSARY.notApproved.name}
+                  sortKey="not_approved"
+                  sort={sort}
+                  onSort={handleSort}
+                  term={GLOSSARY.notApproved}
+                />
+                <PlainHeader label={MAIN_ISSUE.name} term={MAIN_ISSUE} />
+                <SortHeader
+                  label={GLOSSARY.duration.name}
+                  sortKey="duration"
+                  sort={sort}
+                  onSort={handleSort}
+                  term={GLOSSARY.duration}
+                />
+                <SortHeader
+                  label={GLOSSARY.dkRate.name}
+                  sortKey="dk"
+                  sort={sort}
+                  onSort={handleSort}
+                  term={GLOSSARY.dkRate}
+                />
+                <PlainHeader label={GLOSSARY.reviewed.name} term={GLOSSARY.reviewed} />
+                <PlainHeader label={GLOSSARY.needsReview.name} term={GLOSSARY.needsReview} />
               </tr>
-            )}
-            {tooFew.map(enumeratorRow)}
-            {data.no_enumerator && !filter && (
-              // Part of the team's figures, set apart: not an enumerator, so
-              // never sorted among them, compared or highlighted.
-              <tr className="border-t-2 border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-300">
-                <td className="px-2.5 py-2.5 text-sm italic whitespace-nowrap">
-                  {onNoEnumerator ? (
-                    <button
-                      type="button"
-                      onClick={onNoEnumerator}
-                      className="rounded italic text-indigo-700 hover:underline dark:text-indigo-300"
-                    >
-                      No enumerator recorded
-                    </button>
-                  ) : (
-                    'No enumerator recorded'
-                  )}
-                </td>
-                {cells(data.no_enumerator, null)}
-                <td className="px-2.5 py-2.5">
-                  <span className="text-gray-400">—</span>
-                </td>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              <tr className="bg-gray-50 text-gray-600 dark:bg-gray-900 dark:text-gray-300">
+                <td className="px-2.5 py-2.5 text-sm font-medium whitespace-nowrap">Whole team</td>
+                {cells(team, null)}
+                <td className="px-2.5 py-2.5">{needsReviewLink(team.needs_review, null)}</td>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </TableFrame>
+              {compared.map(enumeratorRow)}
+              {tooFew.length > 0 && (
+                <tr>
+                  <td colSpan={9} className="px-3 pb-1.5 pt-4 text-xs font-semibold text-gray-500 dark:text-gray-400">
+                    Too few submissions to compare (under {MIN_SUBMISSIONS})
+                  </td>
+                </tr>
+              )}
+              {tooFew.map(enumeratorRow)}
+              {data.no_enumerator && !filter && (
+                // Part of the team's figures, set apart: not an enumerator, so
+                // never sorted among them, compared or highlighted.
+                <tr className="border-t-2 border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-300">
+                  <td className="px-2.5 py-2.5 text-sm italic whitespace-nowrap">
+                    {onNoEnumerator ? (
+                      <button
+                        type="button"
+                        onClick={onNoEnumerator}
+                        className="rounded italic text-indigo-700 hover:underline dark:text-indigo-300"
+                      >
+                        No enumerator recorded
+                      </button>
+                    ) : (
+                      'No enumerator recorded'
+                    )}
+                  </td>
+                  {cells(data.no_enumerator, null)}
+                  <td className="px-2.5 py-2.5">
+                    <span className="text-gray-400">—</span>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </TableFrame>
+      )}
       <p className="border-t border-gray-100 px-4 py-3 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
         <span className="rounded bg-amber-100 px-1.5 font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
           Highlighted

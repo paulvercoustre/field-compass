@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSetup } from '../../contexts/SetupContext';
 import { useSurvey } from '../../contexts/SurveyContext';
-import SetupSteps from './SetupSteps';
+import NoticeLine from './NoticeLine';
+import { useSetupNotice } from './useSetupNotice';
 
 const navigate = vi.fn();
 vi.mock('../../contexts/NavigationContext', () => ({ useNavigation: () => ({ navigate }) }));
@@ -27,9 +28,14 @@ const as = (permission: 'owner' | 'editor' | 'viewer', is_sample = false) =>
     selectedSurvey: { survey_id: 's1', survey_name: 'S', kobo_asset_id: 'a', permission, is_sample },
   } as unknown as ReturnType<typeof useSurvey>);
 
-const current = (container: HTMLElement) => container.querySelector('[aria-current="step"]')?.textContent;
+const Shown = () => {
+  const notice = useSetupNotice();
+  return notice && <NoticeLine notice={notice} />;
+};
 
-describe('SetupSteps', () => {
+const current = (container: HTMLElement) => container.querySelector('p')?.textContent;
+
+describe('useSetupNotice', () => {
   beforeEach(() => as('owner'));
   afterEach(() => {
     cleanup();
@@ -38,55 +44,55 @@ describe('SetupSteps', () => {
 
   it('marks the next step and offers it', () => {
     setup({ checks_on: false });
-    const view = render(<SetupSteps />);
-    expect(current(view.container)).toContain('Turn on checks');
-    fireEvent.click(view.getByRole('button', { name: 'Turn on checks' }));
+    const view = render(<Shown />);
+    expect(current(view.container)).toBe('Step 3 of 4: turn on checks');
+    fireEvent.click(view.getByRole('button', { name: 'Choose checks' }));
     expect(navigate).toHaveBeenCalledWith({ view: 'settings', tab: 'quality' });
   });
 
   it('sends a person without a Kobo key to connect it first', () => {
     setup({ kobo_connected: false });
-    const view = render(<SetupSteps />);
-    expect(current(view.container)).toContain('Connect Kobo');
-    fireEvent.click(view.getByRole('button', { name: 'Connect Kobo' }));
+    const view = render(<Shown />);
+    expect(current(view.container)).toBe('Step 1 of 4: connect Kobo');
+    fireEvent.click(view.getByRole('button', { name: 'Connect' }));
     expect(navigate).toHaveBeenCalledWith({ view: 'userSettings', tab: 'kobo' });
   });
 
   it('leads a sample survey to its first review, and to Kobo only after', () => {
     as('owner', true);
     setup({ kobo_connected: false, checks_on: true });
-    const view = render(<SetupSteps />);
-    expect(current(view.container)).toContain('Review your first submission');
+    const view = render(<Shown />);
+    expect(current(view.container)).toBe('Step 3 of 4: review your first submission');
     expect(view.getByRole('button', { name: 'Review one' })).toBeTruthy();
     cleanup();
     setup({ kobo_connected: false, checks_on: true, decided: true });
-    expect(current(render(<SetupSteps />).container)).toContain('Connect Kobo');
+    expect(current(render(<Shown />).container)).toBe('Step 4 of 4: connect Kobo');
   });
 
   it('opens the queue for the first review, or says submissions are on their way', () => {
     setup({ checks_on: true });
-    const view = render(<SetupSteps />);
+    const view = render(<Shown />);
     fireEvent.click(view.getByRole('button', { name: 'Review one' }));
     expect(navigate).toHaveBeenCalledWith({ view: 'dashboard', filters: { review: 'needs_review' } });
     cleanup();
     setup({ checks_on: true, has_submissions: false });
-    expect(render(<SetupSteps />).getByText('Waiting for submissions from Kobo')).toBeTruthy();
+    expect(render(<Shown />).getByText('Step 4 of 4: waiting for submissions from Kobo')).toBeTruthy();
   });
 
   it('hides when asked, when done, and from viewers', () => {
     setup({});
-    const view = render(<SetupSteps />);
-    fireEvent.click(view.getByRole('button', { name: 'Hide' }));
+    const view = render(<Shown />);
+    fireEvent.click(view.getByRole('button', { name: 'Hide the setup steps' }));
     expect(hide).toHaveBeenCalled();
     cleanup();
     setup({}, true);
-    expect(render(<SetupSteps />).container.textContent).toBe('');
+    expect(render(<Shown />).container.textContent).toBe('');
     cleanup();
     setup({ checks_on: true, decided: true });
-    expect(render(<SetupSteps />).container.textContent).toBe('');
+    expect(render(<Shown />).container.textContent).toBe('');
     cleanup();
     setup({});
     as('viewer');
-    expect(render(<SetupSteps />).container.textContent).toBe('');
+    expect(render(<Shown />).container.textContent).toBe('');
   });
 });

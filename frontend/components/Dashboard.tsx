@@ -694,17 +694,20 @@ const Dashboard: React.FC<DashboardProps> = ({ initialFilters }) => {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader
-        title="Submissions"
-        actions={
-          <>
-            <AskClaude topic="submissions" config={surveyConfig} />
-            <UpdateStatus updates={updates} />
-          </>
-        }
-      >
-        <UpdateNotices updates={updates} />
-      </PageHeader>
+      {/* On a phone an open submission has the screen to itself, with its own way back to the list. */}
+      <div className={selected ? 'max-md:hidden' : ''}>
+        <PageHeader
+          title="Submissions"
+          actions={
+            <>
+              <AskClaude topic="submissions" config={surveyConfig} />
+              <UpdateStatus updates={updates} />
+            </>
+          }
+        >
+          <UpdateNotices updates={updates} />
+        </PageHeader>
+      </div>
 
       <div className="flex min-h-0 flex-1">
         <section

@@ -59,9 +59,12 @@ const AskClaude: React.FC<AskClaudeProps> = ({ topic, config, period }) => {
         size="sm"
         icon={<AssistantLogo assistant="claude" className="h-3.5 w-3.5" />}
         title="Opens Claude in a new tab, with a question ready to send"
+        aria-label="Ask Claude"
+        className="max-md:h-9 max-md:w-9 max-md:px-0"
         onClick={() => (connected ? openClaude() : setAsking(true))}
       >
-        Ask Claude
+        {/* The logo alone on a phone, where the title and the filters need the room. */}
+        <span className="max-md:hidden">Ask Claude</span>
       </Button>
       <Dialog
         open={asking}

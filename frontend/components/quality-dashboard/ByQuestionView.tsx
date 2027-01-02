@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { QuestionAttention, QuestionRow, QuestionsResponse } from '../../types';
 import { SurveyConfig } from '../../services/progressApi';
 import { Term } from '../../utils/glossary';
@@ -13,6 +13,7 @@ import {
   shareText,
   signals,
 } from '../../utils/questions';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import QuestionDetail from './QuestionDetail';
 import Dialog from '../ui/Dialog';
 import TableFrame, { STICKY_HEAD } from '../ui/TableFrame';
@@ -79,18 +80,7 @@ const TimeStrip: React.FC<{ time: NonNullable<QuestionRow['time']> }> = ({ time 
 };
 
 /** Wide enough for the panel beside the list; else a question opens in a sheet. */
-const useWide = (): boolean => {
-  const query = '(min-width: 1024px)';
-  const [wide, setWide] = useState(() => !window.matchMedia || window.matchMedia(query).matches);
-  useEffect(() => {
-    if (!window.matchMedia) return;
-    const media = window.matchMedia(query);
-    const update = () => setWide(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
-  return wide;
-};
+const useWide = () => useMediaQuery('(min-width: 1024px)', true);
 
 const HEADINGS: Record<Lens, string[]> = {
   look: ['Question', 'What stands out'],

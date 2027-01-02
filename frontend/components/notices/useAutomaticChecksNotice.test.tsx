@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSetup } from '../../contexts/SetupContext';
 import { useSurvey } from '../../contexts/SurveyContext';
 import * as api from '../../services/suggestedChecksApi';
-import AutomaticChecksNotice from './AutomaticChecksNotice';
+import NoticeLine from './NoticeLine';
+import { useAutomaticChecksNotice } from './useAutomaticChecksNotice';
 
 const navigate = vi.fn();
 vi.mock('../../contexts/NavigationContext', () => ({ useNavigation: () => ({ navigate }) }));
@@ -40,7 +41,12 @@ const as = (permission: 'owner' | 'editor' | 'viewer') =>
     selectedSurvey: { survey_id: 's1', survey_name: 'S', kobo_asset_id: 'a', permission },
   } as unknown as ReturnType<typeof useSurvey>);
 
-describe('AutomaticChecksNotice', () => {
+const Shown = () => {
+  const notice = useAutomaticChecksNotice();
+  return notice && <NoticeLine notice={notice} />;
+};
+
+describe('useAutomaticChecksNotice', () => {
   beforeEach(() => {
     localStorage.clear();
     as('editor');
@@ -52,7 +58,7 @@ describe('AutomaticChecksNotice', () => {
   });
 
   it('says what was turned on, and leads to review them', () => {
-    const view = render(<AutomaticChecksNotice />);
+    const view = render(<Shown />);
     expect(view.getByText(/We turned on 5 checks based on your first 120 submissions/)).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Review them' }));
     expect(navigate).toHaveBeenCalledWith({ view: 'settings', tab: 'quality' });
@@ -61,26 +67,26 @@ describe('AutomaticChecksNotice', () => {
 
   it('undoes them', async () => {
     vi.mocked(api.undoSuggestedChecks).mockResolvedValue({ skipped: false, turned_on: null, config_data: {} });
-    const view = render(<AutomaticChecksNotice />);
+    const view = render(<Shown />);
     fireEvent.click(view.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(api.undoSuggestedChecks).toHaveBeenCalledWith('s1'));
     expect(refresh).toHaveBeenCalled();
   });
 
   it('stays dismissed', () => {
-    const view = render(<AutomaticChecksNotice />);
+    const view = render(<Shown />);
     fireEvent.click(view.getByRole('button', { name: 'Dismiss' }));
     expect(view.container.textContent).toBe('');
     cleanup();
-    expect(render(<AutomaticChecksNotice />).container.textContent).toBe('');
+    expect(render(<Shown />).container.textContent).toBe('');
   });
 
   it('shows nothing to viewers, or when nothing was turned on by itself', () => {
     as('viewer');
-    expect(render(<AutomaticChecksNotice />).container.textContent).toBe('');
+    expect(render(<Shown />).container.textContent).toBe('');
     cleanup();
     as('owner');
     setup(null);
-    expect(render(<AutomaticChecksNotice />).container.textContent).toBe('');
+    expect(render(<Shown />).container.textContent).toBe('');
   });
 });

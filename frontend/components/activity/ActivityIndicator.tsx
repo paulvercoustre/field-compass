@@ -10,21 +10,24 @@ import { needReview } from '../../utils/glossary';
 const submissions = (count: number | undefined) =>
   count ? `${count.toLocaleString()} ${count === 1 ? 'submission' : 'submissions'}` : 'submissions';
 
+/** "Checking", or "Households: checking" where no survey is open to say which one. */
+const about = (run: RunSummary, text: string, named: boolean) =>
+  named ? `${run.survey_name || 'Survey'}: ${text}` : text.charAt(0).toUpperCase() + text.slice(1);
+
 /**
  * One line for the header: what is running, briefly. Automatic updates from
  * Kobo stay out of it: they run every hour, and the survey's own pages say
  * when they do. The panel lists them.
  */
-const headline = (runs: RunSummary[]): string | null => {
+const headline = (runs: RunSummary[], named: boolean): string | null => {
   const open = runs.filter((run) => isOpen(run) && !run.automatic);
   if (open.length === 0) return null;
   if (open.length > 1) return `${open.length} things running`;
   const run = open[0];
-  const name = run.survey_name || 'Survey';
-  if (run.status === 'queued') return `${name}: starting`;
+  if (run.status === 'queued') return about(run, 'starting', named);
   if (run.status === 'running') {
-    if (run.kind === 'recheck') return `${name}: re-checking ${submissions(run.recheck?.total)}`;
-    return run.stage === 'fetching' ? `${name}: updating from Kobo` : `${name}: checking`;
+    if (run.kind === 'recheck') return about(run, `re-checking ${submissions(run.recheck?.total)}`, named);
+    return about(run, run.stage === 'fetching' ? 'updating from Kobo' : 'checking', named);
   }
   const parts: string[] = [];
   if (run.transcripts && run.transcripts.open > 0) {
@@ -37,19 +40,18 @@ const headline = (runs: RunSummary[]): string | null => {
     parts.push(`AI review ${run.ai_checks.done} of ${run.ai_checks.queued - run.ai_checks.handed_off}`);
   }
   if (run.kobo && run.kobo.open > 0) parts.push(`to Kobo ${run.kobo.done} of ${run.kobo.queued}`);
-  return `${name}: ${parts.join(', ') || 'finishing'}`;
+  return about(run, parts.join(', ') || 'finishing', named);
 };
 
 /** How one of your own runs ended, for the header until you have seen it. */
-const outcome = (run: RunSummary): { tone: 'ok' | 'warn' | 'error' | 'muted'; text: string } => {
-  const name = run.survey_name || 'Survey';
+const outcome = (run: RunSummary, named: boolean): { tone: 'ok' | 'warn' | 'error' | 'muted'; text: string } => {
   if (run.status === 'failed')
-    return { tone: 'error', text: run.kind === 'pull' ? `Couldn't pull ${name}` : `${name}: failed` };
-  if (run.status === 'stopped') return { tone: 'muted', text: `${name}: stopped` };
-  if (run.problems.length) return { tone: 'warn', text: `${name}: finished with problems` };
+    return { tone: 'error', text: about(run, run.kind === 'pull' ? 'could not update from Kobo' : 'failed', named) };
+  if (run.status === 'stopped') return { tone: 'muted', text: about(run, 'stopped', named) };
+  if (run.problems.length) return { tone: 'warn', text: about(run, 'finished with problems', named) };
   if (run.kind === 'pull' && run.pull)
-    return { tone: 'ok', text: `${name}: ${run.pull.new} new, ${needReview(run.pull.needs_review)}` };
-  return { tone: 'ok', text: `${name}: finished` };
+    return { tone: 'ok', text: about(run, `${run.pull.new} new, ${needReview(run.pull.needs_review)}`, named) };
+  return { tone: 'ok', text: about(run, 'finished', named) };
 };
 
 const outcomeClass = {
@@ -98,12 +100,17 @@ const readSeen = (): string[] => {
  * the panel, or for the ten minutes the server keeps a finished run. This is
  * where a pull reports back, whichever page started it. Below a laptop's width it
  * is the icon alone: the line would push the page's tabs off the screen.
+ * With a survey open, only that survey's: another one's news is in the bell,
+ * and the panel lists everything.
  */
 const ActivityIndicator: React.FC = () => {
   const { runs, panelOpen, setPanelOpen } = useActivity();
+  const { selectedSurvey } = useSurvey();
   const { user } = useAuth();
   const [seen, setSeen] = useState<string[]>(readSeen);
-  const line = headline(runs);
+  const named = !selectedSurvey;
+  const shown = named ? runs : runs.filter((run) => run.survey_id === selectedSurvey.survey_id);
+  const line = headline(shown, named);
 
   // Opening the panel shows every finished run in full: they are seen.
   useEffect(() => {
@@ -123,9 +130,9 @@ const ActivityIndicator: React.FC = () => {
 
   const ended = line
     ? null
-    : (runs.find((run) => !isOpen(run) && run.started_by.user_id === user?.user_id && !seen.includes(run.run_id)) ??
+    : (shown.find((run) => !isOpen(run) && run.started_by.user_id === user?.user_id && !seen.includes(run.run_id)) ??
       null);
-  const result = ended ? outcome(ended) : null;
+  const result = ended ? outcome(ended, named) : null;
 
   let control: React.ReactNode;
   if (line) {

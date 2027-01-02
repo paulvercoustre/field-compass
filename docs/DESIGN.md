@@ -45,6 +45,8 @@ A calm work tool that people use for hours. Grey and quiet, so that the few colo
 - Leaving a page with unsaved settings asks first: "Keep editing" or "Leave without saving" (`UnsavedChangesContext`).
 - Never mix the two in one section: a switch beside a Save button leaves people unsure what is saved.
 
+**One notice at a time.** **Built** (2027-01-02), as in the mock-up Paul saw. Under the header there is one line at most, each notice with its action and a way to dismiss it, the rest behind "2 more". In order: the form changed in Kobo, the next setup step, the email to confirm, checks turned on. Another survey's news goes to the bell. "Sample" and "Test data" are labels beside the survey's name, always visible, which open what the label means.
+
 ### 10. A page has one job
 **Decided** for the four main pages (2026-10-09). Before adding a page, a tab or a card, say which question it answers and for whom. If an existing page already answers it, improve that one.
 
@@ -58,6 +60,7 @@ Look in [`frontend/components/ui/`](../frontend/components/ui) before writing ma
 | Title bar | `PageHeader`: title, one-line description, actions on the right. |
 | Container | `Card` and `CardHeader`; `flush` for tables and charts. |
 | Outcome or warning | `Banner`, in place. `info`, `success`, `warning`, `error`. |
+| Something to know or do about the survey or the account, on every page | A hook in `components/notices/`, added to `Notices` in order of importance. |
 | Asking to confirm | `ConfirmDialog`. Never the browser's `confirm()`. |
 | Any other overlay | `Dialog`, which traps and returns focus; `sheet` for long content on a phone. |
 | Form field | `FieldLabel` with a one-line hint. Pairs of fields go in `.field-grid`. |
@@ -149,6 +152,7 @@ What a new or changed screen must meet. Some older ones don't yet, so fix what y
 - Text contrast is at least 4.5:1 in both themes.
 - Usable at 200% zoom, on a small laptop and on a tablet.
 - On a phone, nobody is blocked. Signing in, reviewing, progress, call sheets and notifications work well at 375 px; settings and check building can say "best on a computer".
+- **Getting around on a phone.** **Decided** (2027-01-02). A bar along the bottom: Review, Progress, Quality and Team one tap away, Form and Settings under More. The survey's name, at the top, switches survey. No sidebar. A wide table becomes a list (`usePhone`).
 - On a slow connection, show the page first and fill it in. Load long lists in parts, and keep what's on screen while refreshing.
 
 ## Working on a design

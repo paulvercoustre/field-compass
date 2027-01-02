@@ -93,6 +93,20 @@ describe('FollowUpTable', () => {
     expect(onNeedsReview).toHaveBeenCalledWith('enum_07');
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
+
+  it('is a list on a phone, in the same order, each row opening its call sheet', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const onOpen = vi.fn();
+    const view = render(<FollowUpTable data={data()} config={null} onOpen={onOpen} />);
+    vi.unstubAllGlobals();
+    expect(view.queryByRole('table')).toBeNull();
+    const ids = () => view.getAllByRole('button').map((b) => b.textContent?.match(/enum_\d\d/)?.[0]);
+    expect(ids()).toEqual(['enum_07', 'enum_03', 'enum_08']);
+    fireEvent.change(view.getByRole('combobox', { name: 'Sort by' }), { target: { value: 'id' } });
+    expect(ids()).toEqual(['enum_03', 'enum_07', 'enum_08']);
+    fireEvent.click(view.getByRole('button', { name: /enum_03/ }));
+    expect(onOpen).toHaveBeenCalledWith('enum_03');
+  });
 });
 
 describe('CallSheet', () => {

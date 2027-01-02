@@ -19,6 +19,9 @@ const until = async (what, ask, seconds = 30) => {
   }
 };
 
+/** In the header of a test survey or a test copy. */
+const sampleLabel = (page) => page.getByRole('button', { name: 'Test data', exact: true });
+
 const FLOWS = {
   /** Someone new: an account, a first survey with findings in it, a confirmed address. */
   async signup({ open, assert, emails }) {
@@ -211,7 +214,7 @@ const FLOWS = {
     await page.getByRole('button', { name: 'Generate simulated responses' }).click();
     await page.getByText('Generating simulated responses…').waitFor();
     assert(new URL(page.url()).pathname === '/simulate', 'simulate: the button leads into the app at once');
-    await page.getByText('Test survey.').waitFor({ timeout: 60_000 });
+    await sampleLabel(page).waitFor({ timeout: 60_000 });
     const made = new URL(page.url()).pathname.split('/')[2];
     const { body } = await app.api('GET', `/submissions/facets?survey_id=${made}`);
     assert(body.tabs.all > 80, 'simulate: then its survey opens, full of simulated responses');
@@ -223,13 +226,15 @@ const FLOWS = {
 
     await page.getByRole('button', { name: 'See what to fix' }).click();
     await page.getByRole('button', { name: 'Test the corrected form' }).waitFor({ timeout: 60_000 });
+    await page.getByText(/^What the \d+ simulated respondents answered$/).click();
     await page.getByText('Widow, 68, lives alone').first().waitFor();
     await app.shot('flow-simulate-fix', { fullPage: true });
     assert(true, 'simulate: what to fix is listed, with who met it');
 
+    await sampleLabel(page).click();
     await page.getByRole('button', { name: 'Delete this test survey' }).click();
     await page.getByRole('button', { name: 'Delete test survey', exact: true }).click();
-    await page.getByText('Test survey.').waitFor({ state: 'hidden' });
+    await sampleLabel(page).waitFor({ state: 'hidden' });
     assert((await app.api('GET', `/surveys/${made}`)).status === 404, 'simulate: the survey can be deleted');
   },
 
@@ -257,7 +262,7 @@ const FLOWS = {
     await page.getByRole('button', { name: 'Make a test copy' }).click();
     await page.getByRole('button', { name: 'Make test copy' }).click();
     // It opens by itself, on its submissions.
-    await page.getByText('Test copy.').waitFor({ timeout: 60_000 });
+    await sampleLabel(page).waitFor({ timeout: 60_000 });
     const copy = new URL(page.url()).pathname.split('/')[2];
     assert((await submissions(copy)) > 80, 'ai: a test copy is full of simulated interviews');
     assert((await submissions('{kobo}')) === before, 'ai: the survey it copies gets none of them');
@@ -273,9 +278,10 @@ const FLOWS = {
     await app.shot('flow-ai-fix', { fullPage: true });
     assert(true, 'ai: what the simulated respondents answered can be read');
 
+    await sampleLabel(page).click();
     await page.getByRole('button', { name: 'Delete this copy' }).click();
     await page.getByRole('button', { name: 'Delete copy', exact: true }).click();
-    await page.getByText('Test copy.').waitFor({ state: 'hidden' });
+    await sampleLabel(page).waitFor({ state: 'hidden' });
     assert((await app.api('GET', `/surveys/${copy}`)).status === 404, 'ai: a test copy can be deleted');
   },
 };
