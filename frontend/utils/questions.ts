@@ -7,6 +7,7 @@
 import { QuestionAttention, QuestionRow } from '../types';
 import { SurveyConfig } from '../services/progressApi';
 import { checkName } from './fieldTeam';
+import { OUTLIER_NAME } from './issueNames';
 import { formatPercent, percentOf } from './glossary';
 
 /** A number as people write it: 22,000, 2.5, no more than two decimals. */
@@ -18,7 +19,7 @@ export const shareText = (part: number, whole: number): string =>
 
 /** A check's name on a question's row, where the outlier check needs no question. */
 export const flagName = (check: string, config: SurveyConfig | null): string =>
-  check.startsWith('outlier_') ? 'Outlier' : checkName(check, config);
+  check.startsWith('outlier_') ? OUTLIER_NAME : checkName(check, config);
 
 const topCheck = (q: QuestionRow): string | undefined =>
   Object.entries(q.flagged_by).sort((a, b) => b[1] - a[1])[0]?.[0];

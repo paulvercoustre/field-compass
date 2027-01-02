@@ -4,10 +4,8 @@ Provides access to survey configurations with permission-based access control.
 """
 
 import logging
-import re
 from datetime import datetime
 from typing import Any, Literal
-from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field
@@ -37,6 +35,7 @@ from services import (
 )
 from services.ai_providers import survey_connection
 from services.auth import CurrentUser, get_user_by_email
+from services.check_names import CheckNames
 from services.database import DbSession
 from services.email_confirmation import require_confirmed_for_ai
 from services.permissions import (
@@ -50,6 +49,7 @@ from services.permissions import (
     revoke_survey_access,
 )
 from services.rate_limit import limiter
+from services.review_queue import waiting_by_survey
 from services.runs import run_summary
 from services.survey_config import has_checks_on
 from services.survey_deletion import delete_survey_and_data
@@ -148,6 +148,14 @@ def get_surveys(
     return result
 
 
+@router.get("/surveys/to-review")
+def get_surveys_to_review(db: DbSession, current_user: CurrentUser) -> dict[str, int]:
+    """How many submissions need review in each survey the user can open, for the welcome page."""
+    ids = [survey.survey_id for survey in get_accessible_surveys(db, current_user)]
+    waiting = waiting_by_survey(db, ids)
+    return {str(survey_id): waiting.get(survey_id, 0) for survey_id in ids}
+
+
 @router.get("/surveys/{survey_id}")
 def get_survey(
     survey: ViewableSurvey,
@@ -173,33 +181,9 @@ def get_survey(
         "created_at": survey.created_at.isoformat() if survey.created_at else None,
         "updated_at": updated_at.isoformat() if (updated_at := survey.updated_at) else None,
         # Custom checks' names by check id, so every page can name a flag.
-        "check_names": _check_names(db, survey.survey_id),
-    }
-
-
-_LINTER_RULE_RE = re.compile(r"^linter:([^:]+):(.*)$")
-
-
-def _friendly_rule_name(rule_name: str, source: str | None) -> str:
-    if source == "linter" or rule_name.startswith("linter:"):
-        match = _LINTER_RULE_RE.match(rule_name)
-        if match:
-            what = match.group(1).replace("_", " ")
-            question = match.group(2).rsplit("/", 1)[-1]
-            prefix = f"{what[:1].upper()}{what[1:]}"
-            if question and question != "_form":
-                return f"{prefix}: {question}"
-            return prefix
-    return rule_name
-
-
-def _check_names(db: Session, survey_id: UUID) -> dict[str, str]:
-    rules = db.query(ValidationRule).filter(ValidationRule.survey_id == survey_id).all()
-    return {
-        str((rule.rule_data or {}).get("check_id") or rule.rule_name): _friendly_rule_name(
-            rule.rule_name, (rule.rule_data or {}).get("source")
-        )
-        for rule in rules
+        "check_names": CheckNames(survey.config_data).by_key(
+            db.query(ValidationRule).filter(ValidationRule.survey_id == survey.survey_id)
+        ),
     }
 
 

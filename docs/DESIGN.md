@@ -25,7 +25,7 @@ A calm work tool that people use for hours. Grey and quiet, so that the few colo
 **Built.** Every save, refresh and decision shows its outcome where the person is looking, and an error stays until it's dismissed. Work in the background survives a reload and has a clear end. Data pages say when they were last updated from Kobo.
 
 ### 5. An empty screen explains itself
-**Built.** An empty chart reads as "no data" or "no problems". Say which it is, and what to do: no submissions yet, too few to judge, a setting missing, checks off, nothing found. Use `CapabilityNotice` for a missing setting, and never show the name of the configuration key.
+**Built.** An empty chart reads as "no data" or "no problems". Say which it is, and what to do: no submissions yet, too few to judge, a setting missing, checks off, nothing found. With no survey open, the page greets the person by name and offers their surveys, with how many submissions each has to review (**Decided** 2027-01-02). Use `CapabilityNotice` for a missing setting, and never show the name of the configuration key.
 
 ### 6. Say less
 **Built.** One idea per sentence, one line per hint. Cut a label that repeats its heading. If a control needs a paragraph, redesign the control.
@@ -103,7 +103,8 @@ A decision button is neutral until chosen. Never rely on colour alone: add a wor
 **Decided** (2026-10-09 and 10-10) for the data pages:
 - Compare days by share, not by count. Progress is where counts belong.
 - Use the median. Show the whole team or period as a dashed line, named in the legend.
-- Highlight from twice the team's share, and only what a check found. Leave duration and don't-know rates plain.
+- Highlight from twice the team's share, and only what a check found. Leave duration and don't-know rates plain. Never on one or two submissions: at least 3 flagged, out of at least 5. (2027-01-02; the figure 3, here and below, is a default, not yet confirmed)
+- A day with under 3 submissions is drawn grey: one flagged out of one is 100%, and says nothing. (2027-01-02)
 - Review progress is grey, and never ranked.
 
 **Built**:
@@ -124,7 +125,8 @@ Write for someone who knows surveys, reads English as a second or third language
 | "Not checked yet: needs at least 30 answers." | An empty box, or 0 |
 | "Worth a look", "flagged" | "Bad", "fraud", "failed enumerator" |
 
-- Count names come from [`glossary.ts`](../frontend/utils/glossary.ts), word for word. Check names come from [`issueNames.ts`](../frontend/utils/issueNames.ts).
+- Count names come from [`glossary.ts`](../frontend/utils/glossary.ts), word for word. Check names come from [`issueNames.ts`](../frontend/utils/issueNames.ts), and for checks adopted from the form from [`check_names.py`](../backend/services/check_names.py): one plain name for a check everywhere, never a code. "Outlier" is plain enough: not "Number far from the rest". (Decided 2027-01-02)
+- One problem gives one finding. When two checks find the same thing, keep the one the person wrote or already knows, and never drop a finding that says something more. (Decided 2027-01-02)
 - Add a sentence only if it helps the reader decide, act or trust the result. Under "No submissions yet", don't add "They come in from Kobo by themselves, in a few minutes". Say it once: a title, a hint and a button don't repeat each other. (Paul's review, 2026-12-29)
 - Name the thing. No "it", "they" or "its" for a form, a check or a submission: "good answers the form refuses", not "good answers it refuses". (Paul's review, 2026-12-29)
 - Cut words the sentence works without: "runs simulated interviews", not "runs simulated interviews through it". (Paul's review, 2026-12-29)

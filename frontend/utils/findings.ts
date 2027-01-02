@@ -1,6 +1,6 @@
 import { QualityIssue } from '../types';
 import { SurveyConfig, ValidationRule } from '../services/progressApi';
-import { aiFindingName, issueName } from './issueNames';
+import { OUTLIER_NAME, aiFindingName, issueName } from './issueNames';
 import { formatValueForDisplay, questionText } from './koboLabelUtils';
 import { findAnswer } from './answers';
 
@@ -10,7 +10,7 @@ import { findAnswer } from './answers';
  * review card lists them; the answers show each under the answer it is about.
  */
 
-export type FindingSource = 'Check' | 'Outlier' | 'Custom check' | 'AI review' | 'Audio' | 'Targets';
+export type FindingSource = 'Check' | typeof OUTLIER_NAME | 'Custom check' | 'AI review' | 'Audio' | 'Targets';
 
 export interface Finding {
   key: string;
@@ -60,7 +60,7 @@ const questionName = (field: string | null | undefined): string | undefined => {
 };
 
 const sourceOf = (issue: QualityIssue): FindingSource => {
-  if (issue.check.startsWith('outlier_')) return 'Outlier';
+  if (issue.check.startsWith('outlier_')) return OUTLIER_NAME;
   if (isAiReviewIssue(issue)) return 'AI review';
   if (issue.check.startsWith('audio_')) return 'Audio';
   if (TARGET_CHECKS.has(issue.check)) return 'Targets';
@@ -176,13 +176,16 @@ function describeOutlier(issue: QualityIssue, ctx: Context): Partial<Finding> {
 
 function describeCustom(issue: QualityIssue, ctx: Context): Partial<Finding> {
   const rule = ctx.rules.find((r) => (r.rule_data.check_id || r.rule_name) === issue.check);
+  // A check from the form is named for what is wrong; its message only says it again, in the form's codes.
   const message = issue.message || rule?.rule_data.issue;
   const isLinter = rule?.rule_data.source === 'linter' || rule?.rule_name.startsWith('linter:');
+  // Its question is in the detail, with the answer: the title need not say it again.
   const title =
+    (isLinter ? rule?.name?.split(' · ')[0] : undefined) ||
+    rule?.name ||
     (!isLinter ? rule?.rule_name : undefined) ||
     ctx.config?.check_names?.[issue.check] ||
-    (isLinter ? issueName(issue.check, undefined, ctx.config?.check_names) : undefined) ||
-    message ||
+    (!isLinter ? message : undefined) ||
     issueName(issue.check, undefined, ctx.config?.check_names);
   // A formula check keeps the values it read when it ran: those, not today's answers.
   const recorded = metadataOf(issue).values as Record<string, unknown> | undefined;
@@ -200,7 +203,9 @@ function describeCustom(issue: QualityIssue, ctx: Context): Partial<Finding> {
       return /[?:]$/.test(name) ? `${name} ${shown}` : `${name}: ${shown}`;
     })
     .join(' · ');
-  const detail = [message && message !== title ? message : undefined, values || undefined].filter(Boolean).join(' ');
+  const detail = [!isLinter && message && message !== title ? message : undefined, values || undefined]
+    .filter(Boolean)
+    .join(' ');
   return { title, detail: detail || undefined };
 }
 
@@ -210,7 +215,7 @@ export function describeFindings(issues: QualityIssue[], ctx: Context): Finding[
     const source = sourceOf(issue);
     const base = { key: `${issue.check}-${index}`, check: issue.check, source, question: questionName(issue.field) };
     switch (source) {
-      case 'Outlier':
+      case OUTLIER_NAME:
         return { ...base, title: issue.check, ...describeOutlier(issue, ctx) } as Finding;
       case 'AI review': {
         const reasoning = metadataOf(issue).llm_reasoning || issue.message;

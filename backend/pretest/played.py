@@ -19,6 +19,7 @@ from linter.dk import classify_choice
 from pretest.interview import Form, Item, Walk
 from pretest.report import Pretest
 from pretest.respondents import Played
+from services.check_names import CheckNames
 from services.survey_config import built_in_check_of
 
 MAX_PEOPLE = 25
@@ -193,7 +194,9 @@ def _mixes(item: Item, answer: str) -> bool:
 
 
 def _flags(pretest: Pretest, walk: Walk) -> Iterator[tuple[str, str, str, str | None]]:
-    names = {str(rule.rule_id): rule.rule_name for rule in pretest.rules}
+    check_names = CheckNames(pretest.config)
+    names = {str(rule.rule_id): check_names.rule(rule) for rule in pretest.rules}
+    names |= check_names.by_key(pretest.rules)
     for issue in pretest.engine.run_checks(walk.data, "pretest"):
         built_in = built_in_check_of(issue.check)
         if built_in in _ABOUT_FIELDWORK or issue.check == "missing_enumerator":

@@ -39,22 +39,13 @@ export const SOURCE_LABELS: Record<CheckSource, string> = {
   manual: 'You',
   ai: 'AI',
   assistant: 'Assistant',
-  linter: 'Form lint',
+  linter: 'Form check',
 };
 
 const sourceOf = (rule: ValidationRule): CheckSource => {
   const source = rule.rule_data.source;
   if (source === 'ai' || source === 'assistant' || source === 'linter' || source === 'manual') return source;
   return rule.rule_name.startsWith('linter:') ? 'linter' : 'manual';
-};
-
-/** `linter:missing_required:household/age` reads "Missing required: age". */
-const friendlyName = (rule: ValidationRule): string => {
-  const match = /^linter:([^:]+):(.*)$/.exec(rule.rule_name);
-  if (!match) return rule.rule_name;
-  const what = match[1].replace(/_/g, ' ');
-  const question = match[2].split('/').pop();
-  return `${what.charAt(0).toUpperCase()}${what.slice(1)}${question && question !== '_form' ? `: ${question}` : ''}`;
 };
 
 export function toCustomCheck(rule: ValidationRule): CustomCheck {
@@ -64,7 +55,7 @@ export function toCustomCheck(rule: ValidationRule): CustomCheck {
   const formula = isFormula ? data.check_expression : legacyFormula(data.check_expression ?? '');
   return {
     id: rule.rule_id,
-    name: source === 'linter' ? friendlyName(rule) : rule.rule_name,
+    name: rule.name ?? rule.rule_name,
     message: data.issue ?? '',
     formula,
     expression: data.check_expression ?? '',

@@ -9,7 +9,7 @@ distinguishable from hand-authored ones.
 
 from typing import Any
 
-from forms.schema import Question
+from forms.schema import Choice, Question
 from linter.questions import is_valid_rule_identifier
 
 LINTER_SOURCE = "linter"
@@ -91,7 +91,7 @@ def unbounded_date_future_rule(
 
 
 def dk_not_exclusive_rule(
-    question: Question, choice_names: list[str], language: str | None = None
+    question: Question, choices: list[Choice], language: str | None = None
 ) -> dict[str, Any] | None:
     """
     Flag a select_multiple where an exclusive option is one of several answers.
@@ -107,7 +107,7 @@ def dk_not_exclusive_rule(
     """
     if not is_valid_rule_identifier(question.name):
         return None
-    codes = [name.replace('"', "") for name in choice_names]
+    codes = [choice.name.replace('"', "") for choice in choices]
     if not codes:
         return None
 
@@ -116,10 +116,10 @@ def dk_not_exclusive_rule(
         f'(("{code} " in {question.name}) or (" {code}" in {question.name})))'
         for code in codes
     ]
-    quoted = ", ".join(f"'{code}'" for code in codes)
+    ticked = " or ".join(f"“{choice.label_for(language)}”" for choice in choices)
     return _base_rule(
         "dk_not_exclusive",
         question,
-        issue=f"{question.label_for(language) or question.name} combines {quoted} with another option",
+        issue=f"{question.label_for(language) or question.name}: {ticked} ticked with other answers",
         check_expression=" or ".join(clauses),
     )

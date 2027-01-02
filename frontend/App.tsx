@@ -21,6 +21,7 @@ import Sidebar from './components/Sidebar';
 import { Spinner } from './components/Spinner';
 import SetupChecklist from './components/onboarding/SetupChecklist';
 import SampleLabel from './components/onboarding/SampleLabel';
+import Welcome from './components/Welcome';
 import BottomBar, { PhoneTitle } from './components/PhoneNav';
 import HelpPanel from './components/help/HelpPanel';
 import { SetupProvider } from './contexts/SetupContext';
@@ -95,14 +96,7 @@ const RequiresSurvey: React.FC<{ view: View; onAddSurvey: () => void; children: 
     return <SetupChecklist onAddSurvey={onAddSurvey} />;
   }
 
-  return (
-    <div className="flex items-center justify-center h-full">
-      <div className="text-center">
-        <p className="text-sm font-medium text-gray-900 dark:text-white mb-1">No survey selected</p>
-        <p className="text-gray-500 dark:text-gray-400 text-sm">Choose one from the list of surveys.</p>
-      </div>
-    </div>
-  );
+  return <Welcome onAddSurvey={onAddSurvey} />;
 };
 
 const NavButton: React.FC<{ active: boolean; onClick: () => void; children: React.ReactNode }> = ({

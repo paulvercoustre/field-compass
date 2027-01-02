@@ -46,6 +46,7 @@ from rules.guide import syntax_guide
 from rules.preview import preview_check
 from rules.service import RuleInvalid, RuleNameTaken, check_formula, create_rule, update_rule
 from services import app_events, kobo_updates, sample_survey
+from services.check_names import CheckNames, rule_key
 from services.database import SessionLocal
 from services.form_context import describe_form, repeats_of, stored_form, summarize_answers
 from services.permissions import get_own_permission
@@ -374,22 +375,21 @@ def list_checks(survey_id: SurveyId) -> dict[str, Any]:
             .order_by(ValidationRule.created_at)
             .all()
         )
+        names = CheckNames(survey.config_data)
         checks = []
         for rule in rules:
             data = rule.rule_data or {}
             checks.append(
                 {
                     "check_id": str(rule.rule_id),
-                    "name": rule.rule_name,
+                    "name": names.rule(rule),
                     "formula": data.get("check_expression", ""),
                     "syntax": data.get("syntax") or "legacy (Python-style, not XLSForm)",
                     "message": data.get("issue", ""),
                     "roster_name": data.get("roster_name"),
                     "written_by": data.get("source") or "user",
                     "active": bool(rule.is_active),
-                    "submissions_flagged": flagged.get(
-                        str(data.get("check_id") or rule.rule_name), 0
-                    ),
+                    "submissions_flagged": flagged.get(rule_key(rule), 0),
                 }
             )
         return {"checks": checks}
@@ -591,7 +591,7 @@ def delete_check(
         user = _caller(db)
         survey = _survey(db, user, survey_id, "editor")
         rule = _rule(db, survey, check_id)
-        name = rule.rule_name
+        name = CheckNames(survey.config_data).rule(rule)
         db.delete(rule)
         kobo_updates.update_soon(db, survey)
         db.commit()

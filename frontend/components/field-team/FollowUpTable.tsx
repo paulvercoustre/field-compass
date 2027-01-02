@@ -3,6 +3,7 @@ import { EnumeratorSummary, PerformanceData, SubmissionSummary } from '../../typ
 import { SurveyConfig } from '../../services/progressApi';
 import { GLOSSARY, Term, formatPercent, percentOf } from '../../utils/glossary';
 import {
+  MIN_HIGHLIGHTED,
   MIN_SUBMISSIONS,
   checkName,
   comparable,
@@ -169,16 +170,18 @@ const FollowUpTable: React.FC<FollowUpTableProps> = ({ data, config, onOpen, onN
           </Pill>{' '}
           <span className="text-xs text-gray-500 dark:text-gray-400">{row.not_approved}</span>
         </td>
-        <td className="px-2.5 py-2.5 text-sm">
+        <td className="min-w-[11rem] px-2.5 py-2.5 text-sm">
           {issue ? (
             <span
-              className={`inline-block max-w-[15rem] rounded-md border px-2 py-0.5 text-xs font-medium ${
+              title={checkName(issue.check, config)}
+              className={`inline-flex max-w-[15rem] items-end gap-1 rounded-md border px-2 py-0.5 text-xs font-medium ${
                 issue.highlighted
                   ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
                   : 'border-gray-200 bg-gray-50 text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'
               }`}
             >
-              {checkName(issue.check, config)} ×{issue.count}
+              {/* A check on a long question: two lines are enough to know it by. */}
+              <span className="line-clamp-2">{checkName(issue.check, config)}</span> <span>×{issue.count}</span>
             </span>
           ) : (
             <span className="text-gray-400">—</span>
@@ -421,8 +424,8 @@ const FollowUpTable: React.FC<FollowUpTableProps> = ({ data, config, onOpen, onN
         <span className="rounded bg-amber-100 px-1.5 font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
           Highlighted
         </span>{' '}
-        at least twice the team’s share, for enumerators with {MIN_SUBMISSIONS} or more submissions. A row opens the
-        enumerator’s call sheet.
+        at least twice the team’s share, on {MIN_HIGHLIGHTED} or more of at least {MIN_SUBMISSIONS} submissions. A row
+        opens the enumerator’s call sheet.
       </p>
     </section>
   );

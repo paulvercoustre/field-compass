@@ -3,7 +3,7 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recha
 import { QuestionAttention, QuestionRow } from '../../types';
 import { SurveyConfig } from '../../services/progressApi';
 import { Term, formatPercent, percentOf } from '../../utils/glossary';
-import { daysBefore, shortDay } from '../../utils/daily';
+import { MIN_A_DAY, daysBefore, shortDay } from '../../utils/daily';
 import { answerText, flagName, plainNumber as plain, secondsText, shareText } from '../../utils/questions';
 import { axisProps, tooltipProps, CHART_ACCENT } from '../charts/chartTheme';
 import Sparkline, { SparkBar } from '../charts/Sparkline';
@@ -176,6 +176,7 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
   const dayName = (i: number) => shortDay(daysBefore(lastDay, days - 1 - i));
   const flagDays: SparkBar[] = q.asked_days.map((asked, i) => ({
     share: asked ? Math.min(100, percentOf(q.flagged_days[i], asked) ?? 0) : null,
+    few: asked < MIN_A_DAY,
     title: asked ? `${dayName(i)}: ${q.flagged_days[i]} of ${asked} flagged` : `${dayName(i)}: not asked`,
   }));
   const time = q.time;
@@ -276,7 +277,8 @@ const QuestionDetail: React.FC<QuestionDetailProps> = ({
         {days > 0 && q.flagged > 0 && (
           <div>
             <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">
-              Share flagged, out of the submissions where the question was asked, last 14 days
+              Share flagged, out of the submissions where the question was asked, last 14 days. Grey: under {MIN_A_DAY}{' '}
+              that day.
             </p>
             <Sparkline
               bars={flagDays}

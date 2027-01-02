@@ -45,7 +45,10 @@ describe('buildCheckList', () => {
     });
     const byKey = lines(groups);
     expect(byKey.outlier_income.state).toBe('flagged');
-    expect(byKey['outliers-in-range']).toMatchObject({ label: 'Outliers · 2 other questions', state: 'passed' });
+    expect(byKey['outliers-in-range']).toMatchObject({
+      label: 'Outlier · 2 other questions',
+      state: 'passed',
+    });
   });
 
   it('marks custom checks that fired and counts what passed', () => {
@@ -67,5 +70,18 @@ describe('buildCheckList', () => {
     // missing_uuid and r2 passed; the duration check has nothing to measure.
     expect(passedCount(groups)).toBe(2);
     expect(lines(groups).duration_too_short.state).toBe('not_run');
+  });
+
+  it('never says a check passed when another one told what it found', () => {
+    const one = submission(['missing_enumerator']);
+    one.data_quality_issues[0].metadata = { also: ['linter_blank'] };
+    const rule = {
+      rule_id: 'r',
+      rule_name: 'linter:missing_required:enum',
+      name: 'Left blank · Enumerator',
+      rule_data: { check_id: 'linter_blank', issue: '', check_expression: '' },
+    } as ValidationRule;
+    const groups = buildCheckList({ submission: one, config: config({}), rules: [rule] });
+    expect(lines(groups)['rule-r']).toMatchObject({ label: 'Left blank · Enumerator', state: 'flagged' });
   });
 });

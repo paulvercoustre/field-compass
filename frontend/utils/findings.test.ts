@@ -154,4 +154,18 @@ describe('describeFindings', () => {
       describe1(issue('interview_on_weekend', { message: 'Interview conducted on weekend: Saturday' })).detail
     ).toBe('Interviewed on a Saturday.');
   });
+
+  it('names a check from the form in words, and leaves out its message, which has codes in it', () => {
+    const message = "Income combines 'none', 'dont_know' with another option";
+    const rule = {
+      rule_id: 'r',
+      rule_name: 'linter:dk_not_exclusive:income',
+      name: '“Don’t know” or “None” ticked with other answers · Monthly income',
+      rule_data: { check_id: 'linter_dk', issue: message, source: 'linter', variables_involved: ['income'] },
+      is_active: true,
+    } as unknown as ValidationRule;
+    const f = describe1(issue('linter_dk', { field: 'income', message }), [rule], { income: 300 });
+    expect(f.title).toBe('“Don’t know” or “None” ticked with other answers');
+    expect(f.detail).toBe('Monthly income: 300');
+  });
 });

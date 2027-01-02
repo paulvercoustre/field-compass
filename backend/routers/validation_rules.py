@@ -25,6 +25,7 @@ from rules.service import (
 )
 from services import app_events, kobo_updates
 from services.auth import CurrentUser
+from services.check_names import CheckNames
 from services.database import DbSession
 from services.permissions import EditableSurvey, ViewableSurvey, parse_uuid
 from services.rate_limit import limiter
@@ -53,6 +54,8 @@ class ValidationRuleResponse(BaseModel):
     rule_id: str
     survey_id: str
     rule_name: str
+    # What people read: an adopted check's rule_name is technical.
+    name: str
     rule_data: dict[str, Any]
     is_active: bool
     created_at: str | None = None
@@ -94,11 +97,14 @@ class PreviewResponse(BaseModel):
     examples: list[PreviewExample] = []
 
 
-def _serialize(rule: ValidationRule, warnings: list[Any] | None = None) -> dict[str, Any]:
+def _serialize(
+    rule: ValidationRule, names: CheckNames, warnings: list[Any] | None = None
+) -> dict[str, Any]:
     return {
         "rule_id": str(rule.rule_id),
         "survey_id": str(rule.survey_id),
         "rule_name": rule.rule_name,
+        "name": names.rule(rule),
         "rule_data": rule.rule_data,
         "is_active": bool(rule.is_active),
         "created_at": rule.created_at.isoformat() if rule.created_at else None,
@@ -129,7 +135,8 @@ def get_validation_rules(
         .order_by(ValidationRule.created_at, ValidationRule.rule_id)
         .all()
     )
-    return [_serialize(rule) for rule in rules]
+    names = CheckNames(survey.config_data)
+    return [_serialize(rule, names) for rule in rules]
 
 
 @router.post("/surveys/{survey_id}/rules/validate", response_model=ValidationReportResponse)
@@ -174,7 +181,7 @@ def get_validation_rule(
     db: DbSession,
 ):
     """One check. Viewer access."""
-    return _serialize(_find(db, survey.survey_id, rule_id))
+    return _serialize(_find(db, survey.survey_id, rule_id), CheckNames(survey.config_data))
 
 
 def _find(db: Any, survey_id: Any, rule_id: str) -> ValidationRule:
@@ -221,7 +228,7 @@ def create_validation_rule(
     kobo_updates.update_soon(db, survey)
     db.commit()
     db.refresh(rule)
-    return _serialize(rule, report.warnings)
+    return _serialize(rule, CheckNames(survey.config_data), report.warnings)
 
 
 @router.put("/surveys/{survey_id}/rules/{rule_id}", response_model=ValidationRuleResponse)
@@ -257,7 +264,7 @@ def update_validation_rule(
     kobo_updates.update_soon(db, survey)
     db.commit()
     db.refresh(rule)
-    return _serialize(rule, report.warnings)
+    return _serialize(rule, CheckNames(survey.config_data), report.warnings)
 
 
 @router.delete("/surveys/{survey_id}/rules/{rule_id}")

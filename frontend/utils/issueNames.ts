@@ -15,6 +15,10 @@ const AI_FINDING_NAMES: Record<string, string> = {
   completeness: 'Too vague to use',
 };
 
+/** The check that compares a number with the other interviews' answers. */
+export const OUTLIER_NAME = 'Outlier';
+
+// The server writes the same names (backend/services/check_names.py); a test there keeps the two alike.
 const GENERAL_CHECK_NAMES: Record<string, string> = {
   missing_uuid: 'Missing submission ID',
   missing_enumerator: 'Missing enumerator',
@@ -27,6 +31,10 @@ const GENERAL_CHECK_NAMES: Record<string, string> = {
   duration_too_long: 'Interview too long',
   sampling_frame_mismatch: 'Group not in targets file',
   strata_value_not_in_form: 'Answer not among the question’s options',
+  // Built-in checks that write several issues have a key of their own.
+  outliers: OUTLIER_NAME,
+  sampling: 'Outside the collection targets',
+  ai_review: 'AI review',
   audio_no_speech: 'Recording has no speech',
   audio_language_mismatch: 'Answer in another language',
 };
@@ -64,14 +72,6 @@ const humanize = (id: string): string => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-const formatLinterName = (check: string): string | null => {
-  const match = /^linter:([^:]+):(.*)$/.exec(check);
-  if (!match) return null;
-  const what = match[1].replace(/_/g, ' ');
-  const question = match[2].split('/').pop();
-  return `${what.charAt(0).toUpperCase()}${what.slice(1)}${question && question !== '_form' ? `: ${question}` : ''}`;
-};
-
 const isAiReviewCheck = (check: string): boolean => check.startsWith('qual_');
 
 /** The finding's own name, without the "AI review" source, for use inside the AI review section. */
@@ -92,14 +92,13 @@ export const issueName = (
   if (isAiReviewCheck(check)) return `${AI_REVIEW} · ${aiFindingName(check)}`;
   if (check.startsWith('outlier_')) {
     const name = check.replace(/^outlier_/, '');
-    return `Outlier · ${questionLabel ? questionLabel(name) : name}`;
+    return `${OUTLIER_NAME} · ${questionLabel ? questionLabel(name) : name}`;
   }
   return (
     GENERAL_CHECK_NAMES[check] ??
     checkNames?.[check] ??
     (currentSurveyId ? namesBySurvey.get(currentSurveyId)?.get(check) : undefined) ??
     unscopedNames.get(check) ??
-    formatLinterName(check) ??
     humanize(check)
   );
 };

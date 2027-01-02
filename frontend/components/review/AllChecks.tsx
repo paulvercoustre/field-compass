@@ -1,7 +1,7 @@
 import React from 'react';
 import { Submission } from '../../types';
 import { SurveyConfig, ValidationRule } from '../../services/progressApi';
-import { issueName } from '../../utils/issueNames';
+import { OUTLIER_NAME, issueName } from '../../utils/issueNames';
 import { questionText } from '../../utils/koboLabelUtils';
 import { inferSamplingMode } from '../../utils/samplingMode';
 import { describeAiCheck } from '../../utils/aiReviewStatus';
@@ -41,7 +41,8 @@ export function buildCheckList({ submission, config, rules }: Inputs): CheckGrou
   const params = data?.global_parameters ?? {};
   const checks = data?.quality_checks ?? {};
   const issues = submission.data_quality_issues;
-  const fired = new Set(issues.map((i) => i.check));
+  // A finding says once what two checks found: `also` names the other one.
+  const fired = new Set(issues.flatMap((i) => [i.check, ...(i.metadata?.also ?? [])]));
   const state = (check: string): CheckState => (fired.has(check) ? 'flagged' : 'passed');
   const line = (check: string, needs?: string | false): CheckLine =>
     needs && !fired.has(check)
@@ -71,7 +72,7 @@ export function buildCheckList({ submission, config, rules }: Inputs): CheckGrou
     for (const variable of flagged) {
       answers.push({
         key: `outlier_${variable}`,
-        label: `Outlier · ${questionText(variable, config, submission.submission_data)}`,
+        label: `${OUTLIER_NAME} · ${questionText(variable, config, submission.submission_data)}`,
         state: 'flagged',
       });
     }
@@ -79,7 +80,9 @@ export function buildCheckList({ submission, config, rules }: Inputs): CheckGrou
     if (inRange > 0) {
       answers.push({
         key: 'outliers-in-range',
-        label: flagged.length ? `Outliers · ${inRange} other questions` : `Outliers · ${inRange} questions`,
+        label: flagged.length
+          ? `${OUTLIER_NAME} · ${inRange} other questions`
+          : `${OUTLIER_NAME} · ${inRange} questions`,
         state: 'passed',
         note: 'in range',
       });
@@ -93,7 +96,7 @@ export function buildCheckList({ submission, config, rules }: Inputs): CheckGrou
 
   const custom: CheckLine[] = rules.map((rule) => {
     const check = rule.rule_data.check_id || rule.rule_name;
-    return { key: `rule-${rule.rule_id}`, label: rule.rule_name || check, state: state(check) };
+    return { key: `rule-${rule.rule_id}`, label: rule.name || rule.rule_name || check, state: state(check) };
   });
 
   const aiAndAudio: CheckLine[] = [];

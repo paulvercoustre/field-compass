@@ -6,6 +6,9 @@
 import { DayPoint } from '../types';
 import { percentOf } from './glossary';
 
+/** A day with fewer submissions says little: one flagged out of one is 100%. */
+export const MIN_A_DAY = 3;
+
 export type DailyMeasure = 'flagged' | 'issues';
 
 export interface DayValue {
@@ -13,6 +16,8 @@ export interface DayValue {
   value: number;
   /** What the value is made of, for the tooltip: "3 of 8 flagged". */
   detail: string;
+  /** Too few submissions that day to read much into: drawn grey. */
+  few: boolean;
 }
 
 /** Each day with submissions: its share flagged, or its issues per submission. */
@@ -25,11 +30,13 @@ export const byDay = (daily: DayPoint[], measure: DailyMeasure): DayValue[] =>
             day: d.day,
             value: percentOf(d.flagged, d.submissions) ?? 0,
             detail: `${d.flagged} of ${d.submissions} flagged`,
+            few: d.submissions < MIN_A_DAY,
           }
         : {
             day: d.day,
             value: Math.round((d.issues / d.submissions) * 100) / 100,
             detail: `${d.issues} issues in ${d.submissions} submissions`,
+            few: d.submissions < MIN_A_DAY,
           }
     );
 

@@ -11,6 +11,8 @@ export interface QualityIssue {
   value: any;
   message: string;
   metadata?: {
+    /** Other checks that found the same problem, which is told once. */
+    also?: string[];
     method?: string;
     threshold?: number;
     bounds?: {

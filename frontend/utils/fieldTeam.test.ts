@@ -45,7 +45,9 @@ describe('highlighting, by the flags against the team', () => {
     // The team: 20% flagged, 5% not approved.
     expect(highlightFlagged(enumerator({ flagged: 4 }), team)).toBe(true);
     expect(highlightFlagged(enumerator({ flagged: 3 }), team)).toBe(false);
-    expect(highlightNotApproved(enumerator({ not_approved: 1 }), team)).toBe(true);
+    expect(highlightNotApproved(enumerator({ not_approved: 3 }), team)).toBe(true);
+    // One in ten is twice the team's 5%, and can be chance.
+    expect(highlightNotApproved(enumerator({ not_approved: 1 }), team)).toBe(false);
   });
 
   it('never highlights too few submissions to compare', () => {
@@ -58,25 +60,25 @@ describe('highlighting, by the flags against the team', () => {
 
   it('works per check', () => {
     // The team: 10% too short, 4% income outliers.
-    const row = enumerator({ checks: { duration_too_short: 1, outlier_income: 1 } });
+    const row = enumerator({ submissions: 20, checks: { duration_too_short: 3, outlier_income: 3 } });
     expect(highlightCheck(row, team, 'duration_too_short')).toBe(false);
     expect(highlightCheck(row, team, 'outlier_income')).toBe(true);
   });
 
   it('works for the enumerator a check flags most', () => {
     // The check flags 10 of 100 across the team: 10%.
-    expect(highlightTopEnumerator({ id: 'e1', flagged: 2, submissions: 10 }, 10, 100)).toBe(true);
-    expect(highlightTopEnumerator({ id: 'e1', flagged: 1, submissions: 10 }, 10, 100)).toBe(false);
+    expect(highlightTopEnumerator({ id: 'e1', flagged: 3, submissions: 10 }, 10, 100)).toBe(true);
+    expect(highlightTopEnumerator({ id: 'e1', flagged: 2, submissions: 10 }, 10, 100)).toBe(false);
     expect(highlightTopEnumerator({ id: 'e1', flagged: 4, submissions: 4 }, 10, 100)).toBe(false);
   });
 });
 
 describe('the main issue', () => {
   it('prefers a check at twice the team’s share over a more frequent one', () => {
-    // Weekends: 30% of theirs, but the team has none to compare with. Income
-    // outliers: 10% of theirs against the team's 4%.
-    const row = enumerator({ checks: { interview_on_weekend: 3, outlier_income: 1 } });
-    expect(mainIssue(row, team)).toEqual({ check: 'outlier_income', count: 1, highlighted: true });
+    // Weekends: 40% of theirs, but the team has none to compare with. Income
+    // outliers: 30% of theirs against the team's 4%.
+    const row = enumerator({ checks: { interview_on_weekend: 4, outlier_income: 3 } });
+    expect(mainIssue(row, team)).toEqual({ check: 'outlier_income', count: 3, highlighted: true });
   });
 
   it('is the most frequent otherwise, and none when nothing flagged them', () => {

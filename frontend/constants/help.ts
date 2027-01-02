@@ -35,7 +35,7 @@ export const PAGE_HELP: Partial<Record<View, PageHelp>> = {
     title: 'Field team',
     lines: [
       'Each enumerator’s submissions, flags and interview length, next to the team’s.',
-      'Numbers at least twice the team’s are highlighted.',
+      'Flags at least twice the team’s share are highlighted, once there are enough to compare.',
       'Open an enumerator for a call sheet to follow up with them.',
     ],
   },

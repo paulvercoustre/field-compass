@@ -5,6 +5,7 @@ import { AudioAnswer } from '../services/transcriptionApi';
 import { SubmissionTranslations, Translation } from '../services/translationApi';
 import { getChoices, getQuestionLabel, formatValueForDisplay, labelColumnOf } from '../utils/koboLabelUtils';
 import { Finding, answerAnchor } from '../utils/findings';
+import { OUTLIER_NAME } from '../utils/issueNames';
 import { AnswerText, formText } from '../utils/formText';
 import { FilterUnknown, holds, offeredChoices } from '../utils/choiceFilter';
 import FormText from './ui/FormText';
@@ -149,7 +150,7 @@ const InlineFindings: React.FC<{ findings: Finding[] }> = ({ findings }) =>
               {finding.source === 'AI review' ? `AI review: ${finding.title}` : finding.title}
             </span>
             {/* The card above has the rest; here the value against what was expected is enough. */}
-            {finding.detail && finding.source === 'Outlier' && <span>. {finding.detail}</span>}
+            {finding.detail && finding.source === OUTLIER_NAME && <span>. {finding.detail}</span>}
           </span>
         </li>
       ))}

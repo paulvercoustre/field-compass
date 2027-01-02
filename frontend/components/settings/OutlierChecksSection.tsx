@@ -114,7 +114,7 @@ const OutlierChecksSection: React.FC<OutlierChecksSectionProps> = ({
               onChange={(e) => setChecks({ ...checks, flag_outliers: e.target.checked })}
               className={CHECKBOX}
             />
-            Flag outlier values
+            Flag outliers
           </label>
 
           {checks.flag_outliers && (
