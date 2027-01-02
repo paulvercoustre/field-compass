@@ -25,8 +25,7 @@ export const useTestCopyNotice = (): Notice | null => {
     id: 'test-copy',
     tone: 'next',
     text: 'Your form was tested with simulated interviews.',
-    short: 'Form tested',
-    actions: [{ label: 'See what to fix', onClick: () => navigate({ view: 'form', tab: 'check' }) }],
+    actions: [{ label: 'See what to fix', onClick: () => navigate({ view: 'form', tab: 'check' }), leads: true }],
     onDismiss: () => {
       setDismissed(surveyId);
       try {

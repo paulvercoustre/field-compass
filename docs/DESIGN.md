@@ -45,7 +45,7 @@ A calm work tool that people use for hours. Grey and quiet, so that the few colo
 - Leaving a page with unsaved settings asks first: "Keep editing" or "Leave without saving" (`UnsavedChangesContext`).
 - Never mix the two in one section: a switch beside a Save button leaves people unsure what is saved.
 
-**One notice at a time.** **Built** (2027-01-02), as in the mock-up Paul saw. Under the header there is one line at most, each notice with its action and a way to dismiss it, the rest behind "2 more". In order: the form changed in Kobo, the next setup step, the email to confirm, checks turned on. Another survey's news goes to the bell. "Sample" and "Test data" are labels beside the survey's name, always visible, which open what the label means.
+**Nothing above the page: everything in the bell.** **Decided** (2027-01-02). No banners under the header. What to do about the open survey or the account comes first in the bell, each with an action and a way to dismiss it, and counts on the bell until done or dismissed; then finished updates and problems. In order: the form changed in Kobo, what a test copy found, the next setup step, the email to confirm, checks turned on. "Sample" and "Test data" are labels beside the survey's name, always visible, which open what the label means.
 
 ### 10. A page has one job
 **Decided** for the four main pages (2026-10-09). Before adding a page, a tab or a card, say which question it answers and for whom. If an existing page already answers it, improve that one.
@@ -60,7 +60,7 @@ Look in [`frontend/components/ui/`](../frontend/components/ui) before writing ma
 | Title bar | `PageHeader`: title, one-line description, actions on the right. |
 | Container | `Card` and `CardHeader`; `flush` for tables and charts. |
 | Outcome or warning | `Banner`, in place. `info`, `success`, `warning`, `error`. |
-| Something to know or do about the survey or the account, on every page | A hook in `components/notices/`, added to `Notices` in order of importance. |
+| Something to know or do about the survey or the account, on every page | A hook in `components/notices/`, added to `useNotices` in order of importance: the bell lists them. |
 | Asking to confirm | `ConfirmDialog`. Never the browser's `confirm()`. |
 | Any other overlay | `Dialog`, which traps and returns focus; `sheet` for long content on a phone. |
 | Form field | `FieldLabel` with a one-line hint. Pairs of fields go in `.field-grid`. |

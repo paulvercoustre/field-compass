@@ -47,7 +47,6 @@ export const useVerifyEmailNotice = (): Notice | null => {
       state === 'sent'
         ? `We sent a new link to ${user.email}. Open it to confirm your email address.`
         : `Confirm your email address: we sent a link to ${user.email}.`,
-    short: state === 'sent' ? 'New link sent' : 'Confirm email',
     error,
     actions:
       state === 'sent'

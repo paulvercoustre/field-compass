@@ -71,8 +71,7 @@ export const useFormChangeNotice = (): Notice | null => {
     text: `Form changed in Kobo during collection: ${summarizeChange(latestUnack)}${
       affected > 0 ? ` (${affected} ${affected === 1 ? 'check' : 'checks'} affected)` : ''
     }.`,
-    short: 'Form changed',
-    actions: [{ label: 'View changes', onClick: () => navigate({ view: 'form', tab: 'changes' }) }],
+    actions: [{ label: 'View changes', onClick: () => navigate({ view: 'form', tab: 'changes' }), leads: true }],
     onDismiss: () => void handleDismiss(),
   };
 };

@@ -37,13 +37,14 @@ export const useSetupNotice = (): Notice | null => {
 
   const action =
     current === 'kobo'
-      ? { label: 'Connect', onClick: () => navigate({ view: 'userSettings', tab: 'kobo' }) }
+      ? { label: 'Connect', onClick: () => navigate({ view: 'userSettings', tab: 'kobo' }), leads: true }
       : current === 'checks'
-        ? { label: 'Choose checks', onClick: () => navigate({ view: 'settings', tab: 'quality' }) }
+        ? { label: 'Choose checks', onClick: () => navigate({ view: 'settings', tab: 'quality' }), leads: true }
         : setup.has_submissions
           ? {
               label: 'Review one',
               onClick: () => navigate({ view: 'dashboard', filters: { review: 'needs_review' } }),
+              leads: true,
             }
           : null;
   const step = `Step ${steps.indexOf(current) + 1} of ${steps.length}`;
@@ -53,7 +54,6 @@ export const useSetupNotice = (): Notice | null => {
     text: action
       ? `${step}: ${NAMES[current].toLowerCase().replace('kobo', 'Kobo')}`
       : `${step}: waiting for submissions from Kobo`,
-    short: action ? (current === 'review' ? 'First review' : NAMES[current]) : 'Waiting for submissions',
     actions: action ? [action] : [],
     onDismiss: hide,
     dismissLabel: 'Hide the setup steps',

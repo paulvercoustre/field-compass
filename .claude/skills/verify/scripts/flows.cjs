@@ -224,6 +224,7 @@ const FLOWS = {
     });
     await app.shot('flow-simulate');
 
+    await page.getByRole('button', { name: /^Notifications/ }).click();
     await page.getByRole('button', { name: 'See what to fix' }).click();
     await page.getByRole('button', { name: 'Test the corrected form' }).waitFor({ timeout: 60_000 });
     await page.getByText(/^What the \d+ simulated respondents answered$/).click();
@@ -272,6 +273,7 @@ const FLOWS = {
     });
     await app.shot('flow-ai-copy');
 
+    await page.getByRole('button', { name: /^Notifications/ }).click();
     await page.getByRole('button', { name: 'See what to fix' }).click();
     await page.getByText(/^What the \d+ simulated respondents answered$/).click({ timeout: 60_000 });
     await page.getByText('Widow, 68, lives alone').first().waitFor();

@@ -61,11 +61,11 @@ export const useAutomaticChecksNotice = (): Notice | null => {
     id: 'automatic-checks',
     tone: 'done',
     text: `We turned on ${checks} based on your first ${turnedOn.submissions} submissions.`,
-    short: `${checks} on`,
     error: failed?.at === turnedOn.at ? failed.text : null,
     actions: [
       {
         label: 'Review them',
+        leads: true,
         onClick: () => {
           remember();
           navigate({ view: 'settings', tab: 'quality' });

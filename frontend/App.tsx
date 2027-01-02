@@ -21,7 +21,6 @@ import Sidebar from './components/Sidebar';
 import { Spinner } from './components/Spinner';
 import SetupChecklist from './components/onboarding/SetupChecklist';
 import SampleLabel from './components/onboarding/SampleLabel';
-import Notices from './components/notices/Notices';
 import BottomBar, { PhoneTitle } from './components/PhoneNav';
 import HelpPanel from './components/help/HelpPanel';
 import { SetupProvider } from './contexts/SetupContext';
@@ -269,8 +268,6 @@ const Shell: React.FC = () => {
               </div>
             </div>
           </header>
-
-          <Notices view={view} aboutSurvey={aboutSurvey} />
 
           <div className="flex flex-1 min-h-0">
             <main className="flex-1 min-w-0 min-h-0 overflow-hidden">
