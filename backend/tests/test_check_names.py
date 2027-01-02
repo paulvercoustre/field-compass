@@ -78,6 +78,20 @@ def test_a_check_from_the_form_is_named_in_words():
     assert "“None” or “Don't know” ticked with other answers" in _mixed().rule_data["issue"]
 
 
+def test_questions_of_the_same_name_keep_their_own_label():
+    rows = []
+    for group in ("head", "spouse"):
+        rows += [
+            {"type": "begin_group", "name": group},
+            {"type": "integer", "name": "age", "label": [f"Age of the {group}"]},
+            {"type": "end_group"},
+        ]
+    names = CheckNames({"kobo_tool": {"content": {"translations": [None], "survey": rows}}})
+    for group in ("head", "spouse"):
+        rule = _rule(f"linter:missing_required:{group}/age", {"source": "linter"})
+        assert names.rule(rule) == f"Left blank · Age of the {group}"
+
+
 def test_a_blank_enumerator_is_one_finding(test_db):
     rules = [_left_blank("enum_id"), _left_blank("village")]
     assert _found(test_db, rules, enum_id="", village="") == [

@@ -63,10 +63,15 @@ class CheckNames:
         return schema_from_payload(self._config.get("kobo_tool"))
 
     def question(self, name: str) -> str:
-        """A question by its label, in the language the app shows; its name when it has none."""
-        question = self._schema.get(name)
+        """
+        A question, by its name or its path, as its label in the language the
+        app shows; its name when it has none. Two groups can hold questions of
+        the same name: only the path tells them apart.
+        """
+        leaf = name.rsplit("/", 1)[-1]
+        question = self._schema.get(name) or self._schema.get(leaf)
         if question is None:
-            return name
+            return leaf
         return headline_label(question, survey_label_language(self._config, self._schema.languages))
 
     def outlier(self, name: str) -> str:
@@ -79,8 +84,7 @@ class CheckNames:
             return rule.rule_name
         kind, _, path = rest.partition(":")
         name = FORM_CHECK_NAMES.get(kind) or kind.replace("_", " ").capitalize()
-        question = path.rsplit("/", 1)[-1]
-        return name if question in ("", "_form") else f"{name} · {self.question(question)}"
+        return name if path in ("", "_form") else f"{name} · {self.question(path)}"
 
     def by_key(self, rules: Iterable[ValidationRule]) -> dict[str, str]:
         return {rule_key(rule): self.rule(rule) for rule in rules}
